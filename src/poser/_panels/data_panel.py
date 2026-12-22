@@ -389,6 +389,10 @@ class DataPanel(QWidget):
         if idx < 0:
             log.warning("Activate: no session row selected; nothing activated")
             return
+        self._open_entry(idx)
+
+    def _open_entry(self, idx: int) -> None:
+        """Activate entry idx, load its layers and pose, and tell the other panels."""
         entry = self._session.activate(idx)
         self._load_entry_layers(entry)
         self._refresh_table()
@@ -558,13 +562,16 @@ class DataPanel(QWidget):
             )
             QMessageBox.information(self, "Session complete", "All files have been processed!")
             return
-        self._session.activate(next_idx)
-        log.debug(
-            "Next pending: activated entry %s without loading its layers or pose file",
-            next_idx,
-        )
-        self._refresh_table()
-        self.active_entry_changed.emit(self._session.active)
+        if self._session.entries[next_idx] is self._session.active:
+            log.info("Next pending: only the active entry %s is left", next_idx)
+            QMessageBox.information(
+                self,
+                "Last file",
+                "This is the only file left. Select it and press Mark Done when it is "
+                "finished.",
+            )
+            return
+        self._open_entry(next_idx)
 
     def _on_save_session(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
