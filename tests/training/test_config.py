@@ -231,3 +231,13 @@ def test_a_class_to_ignore_keeps_its_name_and_number(tmp_path):
 
     assert config.data.labels_to_ignore == ["unclassified"]
     assert config.behaviour_schema.labels == {0: "swim", 1: "turn", 2: "unclassified"}
+
+
+@pytest.mark.parametrize("name", ["lr", "learning_rate"])
+def test_the_learning_rate_of_an_old_config_is_used(tmp_path, name):
+    # It was stored under a name that no setting has, so 0.001 was used instead.
+    (tmp_path / "decoder_config.yml").write_text(f"train_cfg: {{{name}: 0.01}}")
+
+    config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+
+    assert config.optimiser.learning_rate == 0.01
