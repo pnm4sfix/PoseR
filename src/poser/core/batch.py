@@ -38,10 +38,8 @@ class BatchJob(BaseModel):
             an ST-GCN classifier under "behaviour".
         config: A TrainingConfig, or a path to a config.yaml.
         output_dir: Where per-file outputs and batch_manifest.csv are written.
-        n_individuals: Upper bound on detections per frame, passed to YOLO as
-            max_det.
-        device: Where to run, for example "cpu". "auto" leaves it to
-            core.settings.resolve_device.
+        n_individuals: Most detections per frame, passed to YOLO as max_det.
+        device: Where to run, as core.settings.resolve_device takes it.
         progress_callback: Called as (completed, total, pose_path) after each
             file. Exceptions it raises are logged, not propagated.
     """
@@ -137,52 +135,11 @@ class BatchRunner:
 
     def _process_one(self, pose_path: str, video_path: str) -> BatchResult:
         """Run one input, returning an error result rather than raising."""
-        job = self._job
         try:
-            if job.mode is BatchMode.POSE_ESTIMATION:
-                named_after = video_path
-                if job.output_dir:
-                    named_after = str(Path(job.output_dir) / Path(video_path).name)
-                    if named_after in self._named_after:
-                        raise ValueError(
-                            f"{Path(video_path).name} is also the name of an earlier "
-                            f"video in this batch, and its coords file in "
-                            f"{job.output_dir} would replace that one."
-                        )
-                    self._named_after.add(named_after)
-                estimator = PoseEstimator()
-                # Open the video first, so a missing one fails before a model loads.
-                estimator.input_load(video_path)
-                estimator.model_load(
-                    job.checkpoint or "yolo11n-pose.pt", resolve_device(job.device)
-                )
-                records = list(
-                    estimator.iter_keypoints(
-                        InferenceMode.TRACK, max_individuals=job.n_individuals
-                    )
-                )
-                coords = estimator.coords_from_keypoints(records)
-                output = save_coords_to_h5(coords, named_after)
+            if self._job.mode is BatchMode.POSE_ESTIMATION:
+                output = self._estimate_poses(video_path)
             else:
-                folder = Path(job.output_dir) if job.output_dir else Path(pose_path).parent
-                named_after = str(folder / Path(pose_path).stem)
-                # Fish_bouts.csv and fish_bouts.csv are one file on Windows and macOS.
-                if named_after.lower() in self._named_after:
-                    raise ValueError(
-                        f"The bouts of {Path(pose_path).name} would replace those of an "
-                        f"earlier file in this batch, as both go to {named_after}"
-                        "_bouts.csv. Decode it in a run of its own, with another "
-                        "output folder."
-                    )
-                output = decode_behaviours(
-                    pose_path,
-                    job.checkpoint,
-                    job.config,
-                    job.output_dir,
-                    job.device,
-                )
-                if output:
-                    self._named_after.add(named_after.lower())
+                output = self._decode_behaviours(pose_path)
         except Exception as exc:
             log.error("Error processing %s: %s", pose_path, exc)
             return BatchResult(
@@ -199,6 +156,53 @@ class BatchRunner:
             output_path=output,
             status="ok",
         )
+
+    def _estimate_poses(self, video_path: str) -> str:
+        """Run YOLO-pose over one video and return the path of its coords file."""
+        job = self._job
+        named_after = video_path
+        if job.output_dir:
+            named_after = str(Path(job.output_dir) / Path(video_path).name)
+            if named_after in self._named_after:
+                raise ValueError(
+                    f"{Path(video_path).name} is also the name of an earlier "
+                    f"video in this batch, and its coords file in "
+                    f"{job.output_dir} would replace that one."
+                )
+            self._named_after.add(named_after)
+        estimator = PoseEstimator()
+        # Open the video first, so a missing one fails before a model loads.
+        estimator.input_load(video_path)
+        estimator.model_load(
+            job.checkpoint or "yolo11n-pose.pt", resolve_device(job.device)
+        )
+        records = list(
+            estimator.iter_keypoints(
+                InferenceMode.TRACK, max_individuals=job.n_individuals
+            )
+        )
+        coords = estimator.coords_from_keypoints(records)
+        return save_coords_to_h5(coords, named_after)
+
+    def _decode_behaviours(self, pose_path: str) -> str:
+        """Classify the bouts in one pose file and return the path of their table."""
+        job = self._job
+        folder = Path(job.output_dir) if job.output_dir else Path(pose_path).parent
+        named_after = str(folder / Path(pose_path).stem)
+        # Fish_bouts.csv and fish_bouts.csv are one file on Windows and macOS.
+        if named_after.lower() in self._named_after:
+            raise ValueError(
+                f"The bouts of {Path(pose_path).name} would replace those of an "
+                f"earlier file in this batch, as both go to {named_after}"
+                "_bouts.csv. Decode it in a run of its own, with another "
+                "output folder."
+            )
+        output = decode_behaviours(
+            pose_path, job.checkpoint, job.config, job.output_dir, job.device
+        )
+        if output:
+            self._named_after.add(named_after.lower())
+        return output
 
     def _report(self, completed: int, total: int, pose_path: str) -> None:
         """Notify the progress callback, if one was given."""
