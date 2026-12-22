@@ -222,6 +222,28 @@ def test_the_selected_row_stays_selected(tmp_path, monkeypatch, qtbot):
     assert rows.currentRow() == -1
 
 
+def test_only_the_active_row_is_bold_and_a_finished_file_stays_green(tmp_path, qtbot):
+    # Every row opened before stayed bold, and a finished one lost its green mark.
+    session = SessionManager()
+    for name in ("fish1", "fish2", "fish3"):
+        session.add(tmp_path / f"{name}.csv")
+    session.activate(0)
+    session.mark_done(0)
+    session.activate(1)
+    panel = DataPanel(None, session)
+    qtbot.addWidget(panel)
+
+    def rows() -> list[tuple[str, bool]]:
+        panel._refresh_table()
+        items = [panel._session_list.item(i) for i in range(3)]
+        return [(item.text().split()[0], item.font().bold()) for item in items]
+
+    assert rows() == [("🟢", False), ("🟡", True), ("⚪", False)]
+
+    session.activate(0)  # look at the finished file again
+    assert rows() == [("🟢", True), ("⚪", False), ("⚪", False)]
+
+
 def test_mark_done_and_remove_ask_for_a_file_when_none_is_selected(
     tmp_path, monkeypatch, qtbot
 ):
