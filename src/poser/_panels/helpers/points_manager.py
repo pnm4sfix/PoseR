@@ -93,14 +93,14 @@ class PointsLayerManager:
         # Remove old layer if it exists
         self.remove_individual(key)
 
-        # Placeholder empty array — shape ``(0, 2)``
-        empty = np.zeros((0, 2), dtype=np.float32)
+        # Placeholder empty array of [frame, y, x] rows, as flush() writes them
+        empty = np.zeros((0, 3), dtype=np.float32)
         layer = self._viewer.add_points(
             empty,
             name=layer_name,
             face_color=color,
             size=size,
-            edge_width=edge_width,
+            border_width=edge_width,
             symbol=symbol,
         )
         with self._lock:
