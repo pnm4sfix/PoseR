@@ -44,13 +44,16 @@ def test_loading_an_entry_logs_the_pose_file_and_its_points_layer(tmp_path, capl
     )
     pose = tmp_path / "rec_DLC.csv"
     pd.DataFrame(np.ones((4, 6)), columns=columns).to_csv(pose)  # 4 frames, 2 nodes
-    entry = SessionManager().add(pose)
+    session = SessionManager()
+    entry = session.add(pose)
     added = []
     viewer = SimpleNamespace(
         layers=[], add_points=lambda points, **kwargs: added.append(kwargs["name"])
     )
 
-    DataPanel._load_entry_layers(SimpleNamespace(_viewer=viewer), entry)
+    DataPanel._load_entry_layers(
+        SimpleNamespace(_viewer=viewer, _session=session), entry
+    )
 
     assert added == ["rec_DLC_points"]
     loaded, layer = [
@@ -80,10 +83,11 @@ def test_an_unreadable_pose_file_is_logged_with_its_traceback(
     )
     pose = tmp_path / "rec_DLC.csv"
     pose.write_text("not a pose table\n")
-    entry = SessionManager().add(pose)
+    session = SessionManager()
+    entry = session.add(pose)
 
     DataPanel._load_entry_layers(
-        SimpleNamespace(_viewer=SimpleNamespace(layers=[])), entry
+        SimpleNamespace(_viewer=SimpleNamespace(layers=[]), _session=session), entry
     )
 
     assert shown == [f"Could not parse pose file: {pose}"]

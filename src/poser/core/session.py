@@ -12,6 +12,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field, asdict
+from itertools import chain, count
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -63,7 +64,8 @@ class SessionEntry:
     classification_data:
         Annotation dict (populated during annotation).
     layer_names:
-        Set of napari layer names that belong to this entry.
+        Names of the napari layers that belong to this entry, set by
+        SessionManager.claim_layer_name. Not saved, as they are about one window.
     meta:
         Arbitrary extra metadata (fps, species, etc.).
     """
@@ -89,15 +91,18 @@ class SessionEntry:
     def layer_name(self, kind: str) -> str:
         """Return the napari layer name for this entry and layer kind.
 
+        Entries can have files of the same name, so ask
+        SessionManager.claim_layer_name for the name of a real layer.
+
         A video layer is named after the video, so that its name stays the same when
         a pose file is linked to the entry.
 
         Parameters
         ----------
         kind:
-            One of ``"video"``, ``"points"``, ``"tracks"``.
+            "points", "video", or "cam0" and so on for one camera of a zarr video.
         """
-        if kind == "video" and self.video_path:
+        if kind != "points" and self.video_path:
             return f"{Path(self.video_path).stem}_{kind}"
         return f"{self.stem}_{kind}"
 
@@ -116,7 +121,6 @@ class SessionEntry:
             "pose_path": self.pose_path,
             "video_path": self.video_path,
             "status": self.status,
-            "layer_names": self.layer_names,
             "bouts": bouts,
             "meta": self.meta,
         }
@@ -128,7 +132,6 @@ class SessionEntry:
             video_path=d.get("video_path", ""),
             # Older files also hold "active" and "loaded", which mean not done.
             status="done" if d.get("status") == "done" else "pending",
-            layer_names=d.get("layer_names", []),
             bouts=d.get("bouts", []),
             meta=d.get("meta", {}),
         )
@@ -162,6 +165,9 @@ class SessionManager:
         self.viewer = viewer
         self.entries: List[SessionEntry] = []
         self._active_idx: Optional[int] = None
+        # The file and kind each layer name was given to. Names of removed entries
+        # stay, because their layers stay in the viewer.
+        self._layer_files: dict[str, tuple[str, str]] = {}
         # Label 0 is also every frame outside a bout, so behaviours start at 1.
         self.behaviour_labels: dict[int, str] = {
             0: "other",
@@ -227,6 +233,29 @@ class SessionManager:
             len(self.entries) - n_before,
             len(self.entries),
         )
+
+    def claim_layer_name(self, entry: SessionEntry, kind: str) -> str:
+        """Return the name of entry's layer of this kind and add it to layer_names.
+
+        It is entry.layer_name(kind) unless another entry or another file has that
+        name. Then the file's folder goes in front, and a number behind if needed.
+        A layer that already has a name keeps it.
+        """
+        file = entry.pose_path if kind == "points" else entry.video_path
+        layer = (file, kind)
+        for name in entry.layer_names:
+            if self._layer_files.get(name) == layer:
+                return name
+        taken = {name for e in self.entries if e is not entry for name in e.layer_names}
+        plain = entry.layer_name(kind)
+        longer = f"{Path(file).parent.name}_{plain}"
+        numbered = (f"{longer}_{n}" for n in count(2))
+        for name in chain((plain, longer), numbered):
+            if name not in taken and self._layer_files.get(name, layer) == layer:
+                break
+        self._layer_files[name] = layer
+        entry.layer_names.append(name)
+        return name
 
     # ------------------------------------------------------------------
     # Activation (single-active model)
