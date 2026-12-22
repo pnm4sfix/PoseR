@@ -503,9 +503,13 @@ class AnalysisPanel(QWidget):
                 QMessageBox.warning(self, "No image", "No image layer found in viewer.")
                 return
 
-            # Prefer reading keypoints directly from the visible Points layer
-            # (already filtered, NaN-free) then fall back to coords_data
-            keypoints = self._get_keypoints_from_layer(frame_idx, individual)
+            # The visible Points layer comes first: it holds points corrected by hand.
+            try:
+                keypoints = self._get_keypoints_from_layer(frame_idx, individual, entry)
+            except ValueError as exc:
+                log.warning("YOLO frame export skipped: %s", exc)
+                QMessageBox.warning(self, "Two points for one body point", str(exc))
+                return
             if keypoints is None:
                 log.debug(
                     "No keypoints on a visible Points layer; trying the pose data"
@@ -630,16 +634,33 @@ class AnalysisPanel(QWidget):
             )
             return None
 
-    def _get_keypoints_from_layer(self, frame_idx: int, individual: str) -> Optional[np.ndarray]:
-        """Read (V, 3) keypoints for *frame_idx* from the visible napari Points layer.
+    def _get_keypoints_from_layer(
+        self, frame_idx: int, individual: str, entry: SessionEntry | None
+    ) -> Optional[np.ndarray]:
+        """Read (V, 3) keypoints for frame_idx from the entry's visible Points layer.
 
-        Returns array of shape (V, 3) with columns x, y, confidence, or None.
+        Returns:
+            Columns x, y, confidence, with NaN for a body point that has no point in
+            the layer. Without pose data, the points in the order they were added.
+            None if the entry has no such layer or no point at this frame.
+
+        Raises:
+            ValueError: If a body point has two points in the frame.
         """
         import napari.layers
-        visible_pts = [
-            lyr for lyr in self._viewer.layers
-            if isinstance(lyr, napari.layers.Points) and lyr.visible
+        poses = entry.coords_data if entry is not None else {}
+        layers = [
+            lyr for lyr in self._viewer.layers if isinstance(lyr, napari.layers.Points)
         ]
+        if entry is not None:
+            taken = {name for e in self._session.entries for name in e.layer_names}
+            layers = [lyr for lyr in layers if lyr.name in entry.layer_names] or [
+                # Renamed in napari, or drawn by hand on a video without pose data.
+                lyr
+                for lyr in layers
+                if lyr.name not in taken and ("node" in lyr.properties or not poses)
+            ]
+        visible_pts = [lyr for lyr in layers if lyr.visible]
         if not visible_pts:
             log.debug("No visible Points layer to read keypoints from")
             return None
@@ -656,8 +677,26 @@ class AnalysisPanel(QWidget):
 
         xs = pts[frame_mask, 2]
         ys = pts[frame_mask, 1]
-        confs = props.get("confidence", np.ones(len(xs)))[frame_mask]
-        inds  = props.get("ind",        np.zeros(len(xs), dtype=int))[frame_mask]
+        confs = props.get("confidence", np.ones(len(pts)))[frame_mask]
+        inds  = props.get("ind",        np.zeros(len(pts), dtype=int))[frame_mask]
+        if not poses:
+            return np.stack([xs, ys, confs], axis=-1)[inds == inds.min()]
+
+        n_nodes = len(poses[individual]["x"])
+        # The layer leaves out missing points, so node says which ones are there.
+        nodes = props["node"][frame_mask]
+        for place, name in enumerate(poses):
+            own, counts = np.unique(nodes[inds == place], return_counts=True)
+            # napari numbers every point added by hand like the last one in the layer.
+            if len(own) == 1 and counts[0] == n_nodes:
+                nodes[inds == place] = np.arange(n_nodes)  # all added, in their order
+            elif (counts > 1).any():
+                raise ValueError(
+                    f"Body point {own[counts > 1][0]} of {name} has two points in "
+                    f"frame {frame_idx}, so nothing was saved. Delete the point that "
+                    "you added. A missing body point is saved as not visible, and a "
+                    "wrong one can be moved."
+                )
 
         # map individual name to index
         ind_names = sorted(set(inds))
@@ -682,10 +721,16 @@ class AnalysisPanel(QWidget):
             )
             ind_mask = np.ones(len(xs), dtype=bool)
 
-        return np.stack([xs[ind_mask], ys[ind_mask], confs[ind_mask]], axis=-1)
+        keypoints = np.full((n_nodes, 3), np.nan)
+        keypoints[nodes[ind_mask]] = np.stack([xs, ys, confs], axis=-1)[ind_mask]
+        return keypoints
 
     def _get_keypoints(self, frame_idx: int, individual: str, entry) -> Optional[np.ndarray]:
-        """Return ``(V, 2)`` keypoints for *frame_idx* from session coords_data."""
+        """Return (V, 3) keypoints for frame_idx from session coords_data.
+
+        Columns are x, y, confidence, with NaN for a missing body point. Pose data
+        without confidence gives (V, 2).
+        """
         if entry is None or not entry.coords_data:
             log.debug("No session pose data to read keypoints from")
             return None
@@ -719,8 +764,11 @@ class AnalysisPanel(QWidget):
         ys = y.iloc[:, frame_idx].to_numpy(dtype=float)  # (V,)
         if ci is not None:
             cs = ci.iloc[:, frame_idx].to_numpy(dtype=float)
-            return np.stack([xs, ys, cs], axis=-1)  # (V, 3)
-        return np.stack([xs, ys], axis=-1)  # (V, 2)
+            keypoints = np.stack([xs, ys, cs], axis=-1)  # (V, 3)
+        else:
+            keypoints = np.stack([xs, ys], axis=-1)  # (V, 2)
+        keypoints[~keypoints.any(axis=1)] = np.nan  # some files store missing as 0
+        return keypoints
 
     def _ask_label(self):
         """Simple input dialog to ask for a behaviour label index."""
