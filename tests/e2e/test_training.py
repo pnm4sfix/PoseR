@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import re
 
 import numpy as np
 import pytest
@@ -224,3 +225,19 @@ def test_a_config_that_asks_for_interpolation_is_told_what_to_use(train):
 
     assert done.returncode != 0
     assert "which gives the same clips" in " ".join(done.stderr.split())
+
+
+def test_the_same_command_trains_the_same_decoder_again(train):
+    labels = np.arange(40) % 2
+
+    def numbers_of_every_epoch() -> list[float]:
+        done = train(_swim(1, labels, bend=0.2), labels, trainer={"max_epochs": 2})
+        assert done.returncode == 0, done.stdout + done.stderr
+        epochs = [line for line in done.stdout.splitlines() if line.startswith("Epoch")]
+        assert len(epochs) == 2
+        return [float(n) for line in epochs for n in re.findall(r"=(\S+)", line)]
+
+    first = numbers_of_every_epoch()
+
+    # Another first draw of the weights changes the losses by far more than this.
+    assert numbers_of_every_epoch() == pytest.approx(first, abs=1e-3)
