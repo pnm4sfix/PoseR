@@ -38,6 +38,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from poser.core.preprocessing import fill_missing
 from poser.core.scoring import (
     bout_classes,
     class_names_from_checkpoint,
@@ -774,7 +775,7 @@ class AnnotationPanel(QWidget):
             V, T = x.shape
 
             # Stack to (C, T, V, M=1)
-            pose = np.stack([x, y, ci], axis=0)  # (3, V, T)
+            pose = fill_missing(np.stack([x, y, ci], axis=0))  # (3, V, T)
             pose = pose.transpose(0, 2, 1)        # (3, T, V)
             pose = pose[:, :, :, np.newaxis]       # (3, T, V, 1) = (C, T, V, M)
 

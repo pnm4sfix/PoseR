@@ -14,7 +14,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from .bout_detection import orthogonal_variance
 from .exceptions import CheckpointError
 from .io import read_coords
-from .preprocessing import preprocess_bouts
+from .preprocessing import fill_missing, preprocess_bouts
 from .schemas.training import DataConfig, ModelConfig, TrainingConfig
 from .settings import resolve_device, settings
 
@@ -72,9 +72,6 @@ def decode_behaviours(
     if data_cfg.center_data:
         # preprocess_bouts mirrors and rotates about the origin but does not
         # centre, and decoders are trained on bouts centred on this node.
-        # NaN marks a missing detection: zeroed first, as the widget did, or
-        # one at the centre node would blank every node of its frame.
-        egocentric = np.nan_to_num(egocentric)
         center = egocentric[data_cfg.center_node, :, 1:]
         egocentric[:, :, 1:] = egocentric[:, :, 1:] - center[None, :, :]
 
@@ -104,13 +101,17 @@ def decode_behaviours(
 
 
 def _first_individual(coords_data: dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return x, y and ci for the first individual in the file.
+    """Return x, y and ci for the first individual, with missing points as 0.
 
     np.array handles both shapes core.io returns: DataFrames from read_dlc,
     ndarrays from read_sleap and read_poser_coords.
     """
     data = coords_data[next(iter(coords_data))]
-    return np.array(data["x"]), np.array(data["y"]), np.array(data["ci"])
+    return (
+        fill_missing(np.array(data["x"])),
+        fill_missing(np.array(data["y"])),
+        fill_missing(np.array(data["ci"])),
+    )
 
 
 def _points_from_coords(
