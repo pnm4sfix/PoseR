@@ -121,6 +121,70 @@ def test_linking_a_pose_file_keeps_the_name_of_the_video_layer():
     assert entry.layer_name("points") == "fish1.avi_poser_coords_points"
 
 
+def test_files_with_the_same_name_get_layers_with_different_names():
+    # The second file was taken for loaded already, so its points were never drawn.
+    session = SessionManager()
+    files = ["day1/fish1.h5", "day2/fish1.h5", "day2/fish1.csv", "day2/fish1.csv"]
+    entries = [session.add(file, "videos/rec.avi") for file in files]
+
+    def names(kind: str) -> list[str]:
+        return [session.claim_layer_name(entry, kind) for entry in entries]
+
+    points = [
+        "fish1_points",
+        "day2_fish1_points",
+        "day2_fish1_points_2",
+        "day2_fish1_points_3",
+    ]
+    assert names("points") == points
+    assert names("points") == points  # opening them again changes nothing
+    assert names("video") == [
+        "rec_video",
+        "videos_rec_video",
+        "videos_rec_video_2",
+        "videos_rec_video_3",
+    ]
+    assert entries[1].layer_names == ["day2_fish1_points", "videos_rec_video"]
+
+
+def test_a_layer_name_stays_with_its_file_after_the_entry_is_gone(tmp_path):
+    # The layers of a removed entry stay in the viewer, and so do those of the
+    # session before when another one is loaded.
+    path = tmp_path / "day2.json"
+    session = SessionManager()
+    session.add("day1/fish1.h5")
+    day2 = session.add("day2/fish1.h5")
+    for entry in session.entries:
+        session.claim_layer_name(entry, "points")
+
+    session.remove(0)
+    assert session.claim_layer_name(day2, "points") == "day2_fish1_points"
+
+    session.save(path)
+    session.load(path)
+    [day2] = session.entries
+    assert day2.layer_names == []
+    assert session.claim_layer_name(day2, "points") == "day2_fish1_points"
+
+    day1 = session.add("day1/fish1.h5")
+    assert session.claim_layer_name(day1, "points") == "fish1_points"
+
+
+def test_an_entry_keeps_its_layer_name_when_another_name_becomes_free():
+    # The same video is in the list three times. Opening the last one again after the
+    # first was removed loaded the video a second time, on top of the points.
+    session = SessionManager()
+    entries = [session.add(f"day1/pose{i}.h5", "day1/rec.avi") for i in range(3)]
+    names = [session.claim_layer_name(entry, "video") for entry in entries]
+    assert names == ["rec_video", "day1_rec_video", "day1_rec_video_2"]
+
+    session.remove(0)
+
+    for entry, name in zip(entries[1:], names[1:]):
+        assert session.claim_layer_name(entry, "video") == name
+        assert entry.layer_names == [name]
+
+
 def test_each_session_starts_with_its_own_behaviour_label_map():
     # Label names lived in the Annotation panel and were lost when it was reopened.
     first, second = SessionManager(), SessionManager()

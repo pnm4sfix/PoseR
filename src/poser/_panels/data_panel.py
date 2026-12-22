@@ -393,8 +393,10 @@ class DataPanel(QWidget):
 
     def _open_entry(self, idx: int) -> None:
         """Activate entry idx, load its layers and pose, and tell the other panels."""
-        entry = self._session.activate(idx)
+        entry = self._session.entries[idx]
+        # Loading first tells which layers are the entry's, and activating shows them.
         self._load_entry_layers(entry)
+        self._session.activate(idx)
         self._refresh_table()
         self._session_list.setCurrentRow(idx)
         self.active_entry_changed.emit(entry)
@@ -404,13 +406,14 @@ class DataPanel(QWidget):
         existing = {layer.name for layer in self._viewer.layers}
         log.debug(
             "Loading layers for %s: pose %s, video %s, coords cached for %d "
-            "individual(s), video layer present %s, points layer present %s",
+            "individual(s)",
             entry.stem,
             entry.pose_path or "(none)",
             entry.video_path or "(none)",
             len(entry.coords_data),
-            entry.layer_name("video") in existing,
-            entry.layer_name("points") in existing,
+        )
+        vid_name = (
+            self._session.claim_layer_name(entry, "video") if entry.video_path else None
         )
 
         # ── Video ────────────────────────────────────────────────────
@@ -423,7 +426,6 @@ class DataPanel(QWidget):
 
                     z = zarr.open_array(str(entry.video_path), mode="r")
                     zarr_da = da.from_zarr(z)
-                    stem = Path(entry.video_path).stem
                     log.debug(
                         "Zarr store %s: shape %s, dtype %s",
                         entry.video_path,
@@ -435,39 +437,35 @@ class DataPanel(QWidget):
                         # (frames, cameras, H, W, C)  — split by camera
                         n_cams = zarr_da.shape[1]
                         for cam in range(n_cams):
-                            cam_name = f"{stem}_cam{cam}"
+                            cam_name = self._session.claim_layer_name(
+                                entry, f"cam{cam}"
+                            )
                             if cam_name not in existing:
                                 self._viewer.add_image(
                                     zarr_da[:, cam, ...],
                                     name=cam_name,
                                     rgb=True,
                                 )
-                                entry.layer_names.append(cam_name)
                                 log.info("Added zarr camera layer %s", cam_name)
                     else:
                         # (frames, H, W) or (frames, H, W, C)
-                        vid_name = entry.layer_name("video")
                         if vid_name not in existing:
                             self._viewer.add_image(
                                 zarr_da,
                                 name=vid_name,
                                 rgb=(zarr_da.ndim == 4),
                             )
-                            entry.layer_names.append(vid_name)
                             log.info("Added zarr video layer %s", vid_name)
                 except Exception as _e:
                     log.exception("Could not load zarr video %s", entry.video_path)
                     QMessageBox.warning(self, "Zarr load error", str(_e))
             else:
                 # ── Standard video (av / imageio) ────────────────────
-                vid_name = entry.layer_name("video")
                 if vid_name not in existing:
-                    _vid_loaded = False
                     try:
                         vid_arr = read_video(entry.video_path)
                         is_rgb = vid_arr.ndim == 4
                         self._viewer.add_image(vid_arr, name=vid_name, rgb=is_rgb)
-                        _vid_loaded = True
                         log.info(
                             "Loaded video %s as layer %s: shape %s, dtype %s",
                             entry.video_path,
@@ -478,12 +476,10 @@ class DataPanel(QWidget):
                     except Exception as e:
                         log.exception("Could not load video %s", entry.video_path)
                         QMessageBox.warning(self, "Video load error", str(e))
-                    if _vid_loaded and vid_name not in entry.layer_names:
-                        entry.layer_names.append(vid_name)
 
         # ── Pose file ────────────────────────────────────────────────
         if entry.pose_path:
-            pts_name = entry.layer_name("points")
+            pts_name = self._session.claim_layer_name(entry, "points")
             # Parse the file if coords_data is not yet populated so other panels
             # (Analysis) can access it even when the Points layer already exists.
             _points_result = None
@@ -506,7 +502,7 @@ class DataPanel(QWidget):
                     # size: ~1 % of frame height if a video layer exists, else 3 px
                     size = 3
                     for lyr in self._viewer.layers:
-                        if lyr.name == entry.layer_name("video"):
+                        if lyr.name == vid_name:
                             try:
                                 size = lyr.data.shape[-2] / 100
                             except Exception:
@@ -522,8 +518,6 @@ class DataPanel(QWidget):
                         name=pts_name, size=size, ndim=3,
                         out_of_slice_display=False,
                     )
-                    if pts_name not in entry.layer_names:
-                        entry.layer_names.append(pts_name)
                     log.info(
                         "Added points layer %s: %d points, size %s",
                         pts_name,
@@ -605,16 +599,7 @@ class DataPanel(QWidget):
         if not path:
             return
         replaced = {name for e in self._session.entries for name in e.layer_names}
-        names = {
-            (e.pose_path, e.video_path): e.layer_names
-            for e in self._session.entries
-            if e.layer_names
-        }
         self._session.load(Path(path))
-        # The layers are still in the viewer, but older session files do not name them.
-        for entry in self._session.entries:
-            files = (entry.pose_path, entry.video_path)
-            entry.layer_names = names.get(files, entry.layer_names)
         # Opening an entry hides only the layers of the entries now in the session.
         for layer in self._viewer.layers:
             if layer.name in replaced:
