@@ -215,11 +215,13 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
     # Model
     migrated["model"] = {
         "layout": raw.get("layout", "zebrafish"),
-        "num_class": raw.get("num_class", 2),
         "num_nodes": raw.get("num_nodes", 9),
         "in_channels": raw.get("in_channels", 3),
         "dropout": raw.get("dropout", 0.5),
     }
+    # Only when the file names it: the Train panel keeps its box otherwise.
+    if "num_class" in raw:
+        migrated["model"]["num_class"] = raw["num_class"]
 
     # Data
     migrated["data"] = {
@@ -241,9 +243,10 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
 
     # Trainer
     migrated["trainer"] = {
-        "max_epochs": raw.get("max_epochs", 200),
         "batch_size": raw.get("batch_size", 32),
     }
+    if "max_epochs" in raw:
+        migrated["trainer"]["max_epochs"] = raw["max_epochs"]
 
     # Optimiser
     migrated["optimiser"] = {
@@ -298,24 +301,27 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
     # Model
-    n_labels = dc.get("numLabels", dc.get("num_class", 2))
     v_nodes = dc.get("V", 9)
     migrated["model"] = {
         "layout": tc.get("graph_layout_name", "custom"),
-        "num_class": n_labels,
         "num_nodes": v_nodes,
         "in_channels": dc.get("num_channels", 3),
         "dropout": tc.get("dropout", 0.5),
     }
+    # Only when the file names it: the Train panel keeps its box otherwise.
+    for key in ("num_class", "numLabels"):  # numLabels wins
+        if key in dc:
+            migrated["model"]["num_class"] = dc[key]
 
     # Trainer
     migrated["trainer"] = {
-        "max_epochs": tc.get("max_epochs", 200),
         "batch_size": tc.get("batch_size", 32),
         "accelerator": tc.get("accelerator", "auto"),
         "early_stopping_patience": tc.get("patience", 20),
         "weighted_random_sampler": bool(dc.get("weighted_random_sampler", True)),
     }
+    if "max_epochs" in tc:
+        migrated["trainer"]["max_epochs"] = tc["max_epochs"]
 
     # Optimiser
     migrated["optimiser"] = {

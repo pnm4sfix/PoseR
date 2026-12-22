@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from types import SimpleNamespace
 
+import pytest
+
 from poser._panels import train_panel
 from poser._panels.train_panel import TrainPanel
 from poser.core.session import SessionManager
@@ -170,3 +172,79 @@ def test_a_schema_with_a_removed_label_sets_num_class_past_its_highest_index(
     TrainPanel._on_add_numpy_folder(panel)
 
     assert chosen == [4]  # labels 0 to 3
+
+
+def _browse_config(panel: TrainPanel, monkeypatch, path) -> list[str]:
+    """Choose the file with Browse config YAML and return what a message box said."""
+    said = []
+    monkeypatch.setattr(
+        train_panel,
+        "QFileDialog",
+        SimpleNamespace(getOpenFileName=lambda *args: (str(path), "")),
+    )
+    monkeypatch.setattr(
+        train_panel,
+        "QMessageBox",
+        SimpleNamespace(warning=lambda *args: said.append(args[-1])),
+    )
+    panel._on_browse_config()
+    return said
+
+
+def _boxes(panel: TrainPanel) -> tuple[int, int, str]:
+    return (
+        panel._epochs_spin.value(),
+        panel._num_class_spin.value(),
+        panel._run_name_edit.text(),
+    )
+
+
+def test_a_chosen_config_fills_the_boxes_it_has_values_for(
+    qtbot, tmp_path, monkeypatch
+):
+    # The boxes kept 200, 2 and run_01, and those replaced what the config says.
+    panel = TrainPanel(SimpleNamespace(), session=SessionManager())
+    qtbot.addWidget(panel)
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(
+        "model: {num_class: 4}\ntrainer: {max_epochs: 50}\nrun_name: night_fish\n"
+    )
+
+    assert _browse_config(panel, monkeypatch, config) == []
+    assert _boxes(panel) == (50, 4, "night_fish")
+
+    config.write_text("trainer: {max_epochs: 7}\n")
+    _browse_config(panel, monkeypatch, config)
+    assert _boxes(panel) == (7, 4, "night_fish")
+    assert panel._config_path == config
+
+    # The two older layouts were read as naming 200 epochs and 2 classes.
+    for text, epochs, classes in (
+        ("layout: auto\nT: 10\n", 7, 4),
+        ("layout: auto\nnum_class: 5\nmax_epochs: 8\n", 8, 5),
+        ("data_cfg: {V: 5, T: 10}\ntrain_cfg: {accelerator: cpu}\n", 8, 5),
+        ("data_cfg: {numLabels: 6}\ntrain_cfg: {max_epochs: 9}\n", 9, 6),
+    ):
+        config.write_text(text)
+        _browse_config(panel, monkeypatch, config)
+        assert _boxes(panel) == (epochs, classes, "night_fish"), text
+
+
+@pytest.mark.parametrize(
+    "text", ["model: [", "model: {num_class: many}", "- 1\n- 2", "data_cfg: 5", None]
+)
+def test_a_config_that_cannot_be_read_changes_nothing(
+    qtbot, tmp_path, monkeypatch, text
+):
+    panel = TrainPanel(SimpleNamespace(), session=SessionManager())
+    qtbot.addWidget(panel)
+    before = _boxes(panel), panel._cfg_label.text()
+    config = tmp_path / "broken.yml"
+    if text is not None:  # None: the file is gone
+        config.write_text(text)
+
+    [message] = _browse_config(panel, monkeypatch, config)
+
+    assert "broken.yml cannot be used" in message
+    assert panel._config_path is None
+    assert (_boxes(panel), panel._cfg_label.text()) == before

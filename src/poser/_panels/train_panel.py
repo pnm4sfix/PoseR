@@ -33,6 +33,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from poser.core.schemas.training import TrainingConfig
 from poser.core.session import SessionManager
 from poser.core.settings import resolve_output_dir
 
@@ -296,10 +297,35 @@ class TrainPanel(QWidget):
             self, "Select config YAML", "", "YAML (*.yml *.yaml)"
         )
         log.debug("Config YAML dialog: %s", path or "cancelled")
-        if path:
-            self._config_path = Path(path)
-            self._cfg_label.setText(str(self._config_path))
-            log.info("Training config set to %s", self._config_path)
+        if not path:
+            return
+        try:
+            config = TrainingConfig.from_yaml(path)
+        except Exception as exc:
+            log.exception("Cannot read the training config %s", path)
+            QMessageBox.warning(
+                self, "Config not loaded",
+                f"{path} cannot be used, so nothing was changed. Correct the file "
+                f"or choose another one.\n\n{exc}",
+            )
+            return
+        self._config_path = Path(path)
+        self._cfg_label.setText(str(self._config_path))
+        # The boxes override the config, so they have to show its values. A value that
+        # the file leaves out stays as it is in the box.
+        if "max_epochs" in config.trainer.model_fields_set:
+            self._epochs_spin.setValue(config.trainer.max_epochs)
+        if "num_class" in config.model.model_fields_set:
+            self._num_class_spin.setValue(config.model.num_class)
+        if "run_name" in config.model_fields_set:
+            self._run_name_edit.setText(config.run_name)
+        log.info(
+            "Training config set to %s: %d epochs, %d classes, run name %s",
+            path,
+            self._epochs_spin.value(),
+            self._num_class_spin.value(),
+            self._run_name_edit.text(),
+        )
 
     def _on_start_training(self) -> None:
         log.debug(

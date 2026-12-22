@@ -10,7 +10,7 @@ import pytest
 import tables
 from qtpy.QtWidgets import QPushButton
 
-from poser._panels import analysis_panel, annotation_panel
+from poser._panels import analysis_panel, annotation_panel, train_panel
 from poser.core.frame_export import load_classification_frames
 from poser.core.session import get_session
 
@@ -252,3 +252,33 @@ def test_the_animal_chosen_by_name_is_saved_for_yolo(
 
     label = (tmp_path / "labels" / "mice_000003.txt").read_text().split()
     assert (float(label[5]), float(label[6])) == (0.4, 0.8)  # 80 of 200 and of 100
+
+
+def test_training_uses_the_epochs_classes_and_name_of_the_chosen_config(
+    viewer, open_panel, qtbot, tmp_path, data_dir, monkeypatch, messages
+):
+    rng = np.random.default_rng(0)
+    np.save(tmp_path / "fish_pose.npy", rng.normal(50, 5, (3, 80, 5, 1)))  # (C, T, V, M)
+    np.save(tmp_path / "fish_labels.npy", np.arange(80) // 10 % 4)
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(
+        "model: {num_class: 4, num_nodes: 5}\n"
+        "data: {T: 10, T2: 10}\n"
+        "trainer: {max_epochs: 2, accelerator: cpu}\n"
+        "run_name: four_behaviours\n"
+    )
+    dialogs = train_panel.QFileDialog
+    monkeypatch.setattr(dialogs, "getExistingDirectory", lambda *args: str(tmp_path))
+    monkeypatch.setattr(dialogs, "getOpenFileName", lambda *args: (str(config), ""))
+    train = open_panel("train")
+
+    _click(train, "Add numpy training folder")
+    _click(train, "Browse config")
+    _click(train, "Start Training")
+    qtbot.waitUntil(train._btn_train.isEnabled, timeout=300_000)
+
+    log = train._log_text.toPlainText()
+    assert "classes=4 | epochs=2" in log
+    assert "Training completed" in log
+    checkpoints = data_dir / "runs" / "four_behaviours" / "checkpoints"
+    assert list(checkpoints.glob("best-*.ckpt"))
