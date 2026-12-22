@@ -53,6 +53,7 @@ except ImportError:
 # import sys
 # sys.path.insert(1, "../")
 from .._loader import ZebData
+from ..skeletons import get_skeleton, list_skeletons
 from . import ConvTemporalGraphical, Graph
 from .registry import describe_checkpoint, register_model
 
@@ -361,9 +362,12 @@ class ST_GCN_18(LightningModule):
                 "classes. Give one weight per class, or null for no weights."
             )
 
+        strategy = "spatial"
+        if mcfg.layout in list_skeletons():
+            strategy = get_skeleton(mcfg.layout).partition_strategy
         graph_cfg = {
             "layout": mcfg.layout,
-            "strategy": "spatial",
+            "strategy": strategy,
             "center": dcfg.center_node,
             # Passed so 'auto' layout can build a graph of the right size.
             # For named layouts (zebrafish, rat, etc.) this is stored but ignored.

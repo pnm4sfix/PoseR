@@ -77,6 +77,18 @@ def test_an_old_config_gets_its_nodes_in_the_same_way(tmp_path, old_config, node
     assert (config.data.center_node, config.data.head_node) == nodes
 
 
+def test_a_skeleton_file_next_to_the_config_can_be_its_layout(tmp_path):
+    (tmp_path / "my_worm.yaml").write_text(
+        "name: my_worm\nnum_nodes: 3\nedges: [[0, 1], [1, 2]]\n"
+        "center_node: 1\nhead_node: 2"
+    )
+    (tmp_path / "decoder_config.yml").write_text("model: {layout: my_worm}")
+
+    data = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml").data
+
+    assert (data.center_node, data.head_node) == (1, 2)
+
+
 def test_an_old_config_with_augmentation_is_augmented_as_before(tmp_path):
     (tmp_path / "decoder_config.yml").write_text("data_cfg: {augmentation: true}")
 

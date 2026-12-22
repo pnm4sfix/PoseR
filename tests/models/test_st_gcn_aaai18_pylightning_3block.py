@@ -7,6 +7,9 @@ import torch
 import torch.nn.functional as F
 
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
+from poser.skeletons.base import YAMLSkeletonSpec
+from poser.skeletons.loader import yaml_to_graph
+from poser.skeletons.registry import SkeletonRegistry
 from poser.training.config import TrainingConfig
 
 
@@ -119,3 +122,26 @@ def test_reduce_on_plateau_can_be_chosen_and_lowers_the_rate():
         scheduler.step(1.0)  # the same validation loss, epoch after epoch
 
     assert optimizer.param_groups[0]["lr"] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize("strategy", ["spatial", "distance", "uniform"])
+def test_a_decoder_of_a_custom_skeleton_can_be_trained_and_opened(tmp_path, strategy):
+    # The strategy decides how many matrices the graph has, so opening needs it too.
+    skeleton = YAMLSkeletonSpec(
+        {
+            "name": "my_snake",
+            "num_nodes": 4,
+            "edges": [[0, 1], [1, 2], [2, 3]],
+            "center_node": 1,
+            "partition_strategy": strategy,
+        }
+    )
+    SkeletonRegistry.register(skeleton)
+    expected = torch.tensor(yaml_to_graph(skeleton).A, dtype=torch.float32)
+
+    model = ST_GCN_18.from_training_config(TrainingConfig(model={"layout": "my_snake"}))
+    torch.testing.assert_close(model.A, expected)
+
+    checkpoint = {"state_dict": model.state_dict(), "pytorch-lightning_version": "2.0"}
+    torch.save(checkpoint, tmp_path / "decoder.ckpt")
+    torch.testing.assert_close(ST_GCN_18.load_from(tmp_path / "decoder.ckpt").A, expected)

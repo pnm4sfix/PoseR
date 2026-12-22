@@ -11,7 +11,9 @@ import torch
 import yaml
 from typer.testing import CliRunner
 
+from poser.api import PoseR
 from poser.cli.main import app
+from poser.core.inference import Inference
 from poser.core.io import save_coords_as
 
 V = 9
@@ -241,3 +243,49 @@ def test_the_same_command_trains_the_same_decoder_again(train):
 
     # Another first draw of the weights changes the losses by far more than this.
     assert numbers_of_every_epoch() == pytest.approx(first, abs=1e-3)
+
+
+def test_a_decoder_is_trained_on_a_skeleton_file_of_the_project(
+    train, data_dir, tmp_path
+):
+    skeleton = {
+        "name": "my_fish",
+        "num_nodes": 7,
+        "edges": [[node, node + 1] for node in range(6)],
+        "center_node": 3,
+        "head_node": 0,
+    }
+    (tmp_path / "my_fish.yaml").write_text(yaml.safe_dump(skeleton))
+    labels = np.arange(400) // 20 % 2
+    pose = _swim(1, labels, bend=0.2)[:, :, :7]
+
+    done = train(pose, labels, model={"layout": "my_fish"}, trainer={"max_epochs": 3})
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    # What the Inference panel does. It is not told about the skeleton file.
+    inference = Inference()
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    inference.model_load(checkpoint, torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+    inference.input_adapt()
+    found = np.concatenate(list(inference.iter_predictions()))
+    assert (found == labels).mean() > 0.8
+
+
+def test_a_script_trains_on_a_skeleton_file_of_the_project(
+    tmp_path, data_dir, monkeypatch
+):
+    monkeypatch.setenv("POSER_DATA_DIR", str(data_dir))
+    (tmp_path / "my_worm.yaml").write_text(
+        "name: my_worm\nnum_nodes: 5\nedges: [[0, 1], [1, 2], [2, 3], [3, 4]]"
+    )
+    (tmp_path / "decoder_config.yml").write_text(
+        "data: {T: 10, T2: 10}\nmodel: {layout: my_worm}\ntrainer: {accelerator: cpu}"
+    )
+    labels = np.arange(40) % 2
+    np.save(tmp_path / "rec_pose.npy", _swim(1, labels, bend=0.2)[:, :, :5])
+    np.save(tmp_path / "rec_labels.npy", labels)
+
+    PoseR(tmp_path / "decoder_config.yml").train([tmp_path / "rec_pose.npy"], epochs=1)
+
+    assert (data_dir / "runs" / "run" / "checkpoints" / "last.ckpt").is_file()

@@ -326,7 +326,7 @@ class PoseR:
             Labelled HDF5 classification files.
         config_path:
             YAML config to pass to the CLI.  If ``None``, saves the current
-            :attr:`config` to a temp file.
+            :attr:`config` and its skeleton to a temp folder.
         epochs:
             Override ``trainer.max_epochs``.
         run_name:
@@ -341,13 +341,19 @@ class PoseR:
         """
         import tempfile
 
+        import yaml
+
+        from poser.skeletons.registry import get_skeleton, list_skeletons
+
         cfg_path = config_path
         if cfg_path is None:
-            tmp = tempfile.NamedTemporaryFile(
-                suffix=".yml", delete=False, mode="w"
-            )
-            self._config.to_yaml(tmp.name)
-            cfg_path = tmp.name
+            folder = Path(tempfile.mkdtemp())
+            cfg_path = self._config.to_yaml(folder / "decoder_config.yml")
+            layout = self._config.model.layout
+            if layout in list_skeletons():
+                # The new process finds a skeleton of the project next to the config.
+                skeleton = get_skeleton(layout).to_dict()
+                (folder / "skeleton.yaml").write_text(yaml.safe_dump(skeleton))
 
         cmd = [
             sys.executable, "-m", "poser.cli.main",

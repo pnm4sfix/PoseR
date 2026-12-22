@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -9,6 +12,7 @@ from poser.api import PoseR
 from poser.core.batch import BatchRunner
 from poser.core.io import save_coords_as
 from poser.core.settings import settings
+from poser.skeletons.registry import _SkeletonRegistry
 from poser.training.config import TrainingConfig
 
 
@@ -42,3 +46,23 @@ def test_load_uses_the_confidence_threshold(tmp_path, in_config, in_call, missin
     coords = poser.load(tmp_path / "rec.h5", confidence_threshold=in_call)
 
     assert np.isnan(coords["ind1"]["x"]).sum() == missing
+
+
+def test_train_hands_the_skeleton_of_the_project_on(tmp_path, monkeypatch):
+    # The config went to a folder without the skeleton file, so the training that
+    # was started there did not know the layout.
+    (tmp_path / "my_fish.yaml").write_text(
+        "name: my_fish\nnum_nodes: 3\nedges: [[0, 1], [1, 2]]\ncenter_node: 1"
+    )
+    (tmp_path / "decoder_config.yml").write_text("model: {layout: my_fish}")
+    commands = []
+    monkeypatch.setattr(subprocess, "Popen", commands.append)
+
+    PoseR(tmp_path / "decoder_config.yml").train(["rec_pose.npy"], blocking=False)
+
+    [command] = commands
+    config = Path(command[command.index("--config") + 1])
+    assert TrainingConfig.from_yaml(config).model.layout == "my_fish"
+    elsewhere = _SkeletonRegistry()  # that of the training process
+    elsewhere.register_folder(config.parent)
+    assert elsewhere.get("my_fish").edges == [[0, 1], [1, 2]]
