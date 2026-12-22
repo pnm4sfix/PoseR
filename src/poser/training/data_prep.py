@@ -290,7 +290,7 @@ def prepare_dataset(
     # ideal_sample_no inflates the virtual epoch — rare classes get
     # proportionally more draws, matching the legacy ZebData behaviour.
     sampler = None
-    if tcfg.weighted_random_sampler and len(y_all) > 0 and tcfg.class_weights is None:
+    if tcfg.weighted_random_sampler and len(y_all) > 0:
         train_idx = (
             train_ds.indices
             if isinstance(train_ds, Subset)
