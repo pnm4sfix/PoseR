@@ -7,12 +7,15 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
+import pandas as pd
+import torch
 
 from .bout_detection import orthogonal_variance
 from .exceptions import CheckpointError
 from .io import read_coords
 from .preprocessing import fill_missing
 from .schemas.training import DataConfig, TrainingConfig
+from .scoring import class_names_from_checkpoint
 from .settings import resolve_device, settings
 
 log = logging.getLogger(__name__)
@@ -25,20 +28,21 @@ def decode_behaviours(
     output_dir: str = "",
     device: str = "auto",
 ) -> str:
-    """Classify the bouts of every animal in one pose file and save the predictions.
+    """Classify the bouts of every animal in one pose file and save them as a table.
 
     Args:
         pose_path: Pose file to read, in any format core.io recognises.
         checkpoint: Trained classifier checkpoint. Required.
         config: Supplies the frame rate. The rest comes from the checkpoint,
             and from config only what the checkpoint does not store.
-        output_dir: Where to write the .npy. Empty writes beside pose_path.
+        output_dir: Where to write the table. Empty writes beside pose_path.
         device: Where to run, as core.settings.resolve_device takes it.
 
     Returns:
-        Path to the written predictions, one label per bout, animal after
-        animal in the order of the file, or an empty string when no bouts
-        were detected.
+        Path to the written <stem>_bouts.csv, or an empty string when no bouts
+        were detected. It has one row per bout, with columns animal, start, end
+        (one past the last frame) and label, and behaviour, the label's name, if
+        the checkpoint stores names.
 
     Raises:
         CheckpointError: If checkpoint is empty.
@@ -74,7 +78,7 @@ def decode_behaviours(
             Path(checkpoint).name,
         )
 
-    predictions, misfits = [], []
+    tables, misfits = [], []
     for individual, coords in coords_data.items():
         # np.array handles both shapes core.io returns: DataFrames from read_dlc,
         # ndarrays from read_sleap and read_poser_coords.
@@ -109,25 +113,28 @@ def decode_behaviours(
 
         # Decoders are trained on clips cut around the middle of a bout.
         middles = [(start + end) // 2 for start, end in bouts]
-        n_before = len(predictions)
-        for labels in inference.iter_predictions(settings.inference_batch_size, middles):
-            predictions.extend(labels)
-        log.info(
-            "%s: labels %d to %d are the bouts of %s",
-            Path(pose_path).name,
-            n_before,
-            len(predictions) - 1,
-            individual,
-        )
+        batches = inference.iter_predictions(settings.inference_batch_size, middles)
+        table = pd.DataFrame(bouts, columns=["start", "end"])
+        table.insert(0, "animal", individual)
+        table["label"] = np.concatenate(list(batches))
+        tables.append(table)
+        log.info("%s: %d bouts of %s", Path(pose_path).name, len(bouts), individual)
     if len(misfits) == len(coords_data):
         raise misfits[0]
-    if not predictions:
+    if not tables:
         return ""
+
+    table = pd.concat(tables)
+    classes = class_names_from_checkpoint(
+        torch.load(checkpoint, map_location="cpu", weights_only=False)
+    )
+    if classes is not None:
+        table["behaviour"] = table["label"].map(classes.names)
 
     pose_file = Path(pose_path)
     out_dir = Path(output_dir) if output_dir else pose_file.parent
-    out_path = out_dir / f"{pose_file.stem}_predictions.npy"
-    np.save(out_path, predictions)
+    out_path = out_dir / f"{pose_file.stem}_bouts.csv"
+    table.to_csv(out_path, index=False)
     return str(out_path)
 
 

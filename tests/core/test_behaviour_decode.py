@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
@@ -180,7 +181,7 @@ def test_bouts_with_a_median_confidence_below_the_threshold_are_dropped(
         device="cpu",
     )
 
-    assert (len(np.load(path)) if path else 0) == decoded
+    assert (len(pd.read_csv(path)) if path else 0) == decoded
 
 
 def test_the_settings_of_the_decoder_win_over_the_config(tmp_path, monkeypatch, xy_ci):
@@ -248,15 +249,18 @@ def test_an_individual_that_does_not_fit_the_decoder_is_left_out(
 
     saved = decode_behaviours(pose_paths[0], checkpoint, None, str(tmp_path), "cpu")
 
-    assert len(np.load(saved)) == 1  # the bout of the mouse
+    assert list(pd.read_csv(saved)["animal"]) == ["mouse"]
     assert "single is left out. The pose has 1 body points" in caplog.text
     with pytest.raises(ValueError, match="The pose has 1 body points"):
         decode_behaviours(pose_paths[1], checkpoint, None, str(tmp_path), "cpu")
 
 
-def test_every_animal_of_the_file_is_decoded(tmp_path, monkeypatch, xy_ci, caplog):
-    # Only the first one was, and the run said it had succeeded.
-    caplog.set_level(logging.INFO)
+@pytest.mark.parametrize("names", [None, {0: "forward", 1: "turn"}])
+def test_the_bouts_of_every_animal_are_saved_with_their_frames(
+    tmp_path, monkeypatch, xy_ci, names
+):
+    # Only the first animal was decoded, and only the labels were saved, so
+    # nobody could tell which frames they were about.
     x, y, ci = xy_ci
     coords = {
         "mouse1": {"x": x, "y": y, "ci": ci},
@@ -264,7 +268,10 @@ def test_every_animal_of_the_file_is_decoded(tmp_path, monkeypatch, xy_ci, caplo
     }
     pose_path = save_coords_to_h5(coords, tmp_path / "mice")
     steps = {"center_data": False, "align_data": False}
-    checkpoint = _checkpoint(tmp_path, T=10, T2=10, **steps)
+    path = _checkpoint(tmp_path, T=10, T2=10, **steps)
+    checkpoint = torch.load(path, weights_only=False)
+    checkpoint["hyper_parameters"]["data_cfg"]["label_dict"] = names
+    torch.save(checkpoint, path)
 
     def detect(points, **kwargs):
         is_first = points[:, 2].mean() < 250
@@ -277,8 +284,13 @@ def test_every_animal_of_the_file_is_decoded(tmp_path, monkeypatch, xy_ci, caplo
     monkeypatch.setattr(behaviour_decode, "orthogonal_variance", detect)
     monkeypatch.setattr(ST_GCN_18, "forward", forward)
 
-    saved = decode_behaviours(pose_path, checkpoint, None, str(tmp_path), "cpu")
+    saved = decode_behaviours(pose_path, path, None, str(tmp_path), "cpu")
 
-    assert np.load(saved).tolist() == [0, 1, 1]
-    assert "labels 0 to 0 are the bouts of mouse1" in caplog.text
-    assert "labels 1 to 2 are the bouts of mouse2" in caplog.text
+    assert saved == str(tmp_path / "mice_poser_coords_bouts.csv")
+    expected = pd.DataFrame(
+        [("mouse1", 5, 15, 0), ("mouse2", 0, 6, 1), ("mouse2", 8, 18, 1)],
+        columns=["animal", "start", "end", "label"],
+    )
+    if names:
+        expected["behaviour"] = ["forward", "turn", "turn"]
+    pd.testing.assert_frame_equal(pd.read_csv(saved), expected)
