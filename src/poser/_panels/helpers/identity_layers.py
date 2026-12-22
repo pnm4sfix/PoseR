@@ -61,10 +61,13 @@ class IdentityLayers(QObject):
             name=session.claim_layer_name(entry, "names"),
             scale=(step, 1, 1),
             size=recording.body_length / 8,
+            face_color="transparent",
+            border_width=0,
             features={"label": [""] * len(recording)},
             text={"string": "{label}", "color": "white", "anchor": "upper_left"},
         )
         self._names.editable = False
+        self._shows_heads = False
         self._nests = Shapes(
             [corners[:, ::-1] for corners in project.nests],
             ndim=2,
@@ -110,14 +113,17 @@ class IdentityLayers(QObject):
         )
         labels = np.array([project.describe(p) for p in range(len(names))], object)
         self._names.features = {"label": labels[piece]}
-        self._names.face_color = np.array(colours, object)[piece].tolist()
+        # A dot in the middle of the body would only hide the marks of the animal.
+        if self._shows_heads:
+            self._names.face_color = np.array(colours, object)[piece].tolist()
 
     def show_heads(self) -> None:
-        """Move the dots from the middle of the animals to their heads."""
+        """Move the names from the middle of the animals to their heads, with a dot."""
         pipeline = self.project.pipeline
         places = pipeline.recording.place_body_points(pipeline.head_right)
         moment = pipeline.recording.moment
         self._names.data = np.column_stack([moment, places[:, 0, ::-1]])
+        self._shows_heads = True
 
     def go_to(self, piece: int) -> None:
         """Move the viewer to the middle of a piece."""

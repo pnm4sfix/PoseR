@@ -97,6 +97,17 @@ def test_animals_get_the_colour_and_the_label_of_their_name(layers):
     assert layers._names.features["label"][:3].tolist() == ["", "A3 0.50", "A1"]
 
 
+def test_no_dot_covers_the_marks_before_the_heads_are_found(layers):
+    # In the middle of the body it lay on the very marks that a person looks for.
+    layers.refresh(chosen=0)
+    assert (layers._names.face_color[:, 3] == 0).all()
+
+    layers.show_heads()
+    layers.refresh(chosen=0)
+
+    assert np.allclose(layers._names.face_color[0], [1, 1, 1, 1])
+
+
 def test_a_drawn_nest_is_handed_over_at_once(layers):
     # Esc finishes a nest in napari. The nests counted only after a second press of
     # the panel's button, so whoever did not know that trained without them.
