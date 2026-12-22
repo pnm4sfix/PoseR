@@ -610,11 +610,6 @@ def model_inspect(
     table.add_row("hyper_parameters", ", ".join(sorted(stored)) or "(none)")
     console.print(table)
 
-    if arch["layout"] is None:
-        console.print(
-            f"[red]No graph layout defines {arch['num_nodes']} nodes, so this "
-            "decoder cannot be rebuilt.[/red]"
-        )
     if "data_cfg" not in stored:
         console.print(
             "[yellow]No data_cfg stored: preprocessing settings fall back to "
@@ -641,11 +636,6 @@ def model_repair(
     """
     raw = torch.load(str(checkpoint), map_location="cpu", weights_only=False)
     arch = describe_checkpoint(raw)
-    if arch["layout"] is None:
-        console.print(
-            f"[red]No graph layout defines {arch['num_nodes']} nodes.[/red]"
-        )
-        raise typer.Exit(1)
 
     cfg = yaml.safe_load(config.read_text())["data_cfg"]
     if int(cfg["V"]) != arch["num_nodes"]:
@@ -660,7 +650,7 @@ def model_repair(
         in_channels=arch["in_channels"],
         num_class=arch["num_class"],
         graph_cfg={
-            "layout": arch["layout"],
+            **arch["graph_cfg"],
             "strategy": "spatial",
             "center_node": int(cfg["center"]),
         },
@@ -681,6 +671,7 @@ def model_repair(
             "binary": False,
             "binary_class": None,
             "preprocess_frame": False,
+            "mirror_y": True,  # what Inference assumes of a decoder that says nothing
             "window_size": None,
         },
     )

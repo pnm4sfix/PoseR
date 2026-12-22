@@ -14,9 +14,10 @@ from poser.core.schemas.training import TrainingConfig
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 
 
-def _checkpoint(**data) -> dict:
+def _checkpoint(num_nodes: int = 9, **data) -> dict:
     """An untrained decoder's checkpoint, as poser train stores it."""
-    model = ST_GCN_18.from_training_config(TrainingConfig(data=data))
+    config = TrainingConfig(data=data, model={"num_nodes": num_nodes})
+    model = ST_GCN_18.from_training_config(config)
     stored = {key: value for key, value in model.hparams.items() if key != "hparams"}
     return {
         "state_dict": model.state_dict(),
@@ -175,3 +176,18 @@ def test_animals_of_a_training_pose_file_are_numbered(tmp_path):
     assert inference.input_load(tmp_path / "rec_pose.npy") == "*_pose.npy"
 
     assert inference.individuals == ["ind1", "ind2"]
+
+
+def test_a_decoder_of_a_skeleton_without_a_named_layout_opens(tmp_path):
+    # Training with the default settings makes such decoders, 7 points for example.
+    checkpoint = _checkpoint(num_nodes=7)
+    torch.save(checkpoint, tmp_path / "best.ckpt")
+    np.save(tmp_path / "rec_pose.npy", np.random.default_rng(0).random((3, 30, 7, 1)))
+    inference = Inference()
+
+    inference.model_load(tmp_path / "best.ckpt", torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+
+    trained, loaded = checkpoint["state_dict"], inference._model.state_dict()
+    torch.testing.assert_close(loaded["A"], trained["A"])
+    assert len(np.concatenate(list(inference.iter_predictions()))) == 30
