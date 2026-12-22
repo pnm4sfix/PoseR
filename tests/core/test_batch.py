@@ -23,7 +23,7 @@ MANIFEST_COLUMNS = ["pose_file", "video_file", "output", "status", "error"]
 
 
 def _manifest_rows(output_dir) -> list[dict]:
-    with open(output_dir / "batch_manifest.csv", newline="") as f:
+    with open(output_dir / "batch_manifest.csv", newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
@@ -68,7 +68,8 @@ def test_failure_is_about_the_file_not_a_programming_error(tmp_path):
 
 
 def test_each_input_produces_one_manifest_row(tmp_path):
-    pose_files = [str(tmp_path / f"missing{i}.h5") for i in range(3)]
+    names = ("missing.h5", "fehlt.h5", "żaba.h5")  # Windows' own encoding has no ż
+    pose_files = [str(tmp_path / name) for name in names]
     results = BatchJob(pose_files=pose_files, output_dir=str(tmp_path)).run()
     rows = _manifest_rows(tmp_path)
     assert len(results) == 3

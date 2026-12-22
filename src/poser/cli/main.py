@@ -588,7 +588,7 @@ def model_repair(
     raw = torch.load(str(checkpoint), map_location="cpu", weights_only=False)
     arch = describe_checkpoint(raw)
 
-    cfg = yaml.safe_load(config.read_text())["data_cfg"]
+    cfg = yaml.safe_load(config.read_text(encoding="utf-8"))["data_cfg"]
     if int(cfg["V"]) != arch["num_nodes"]:
         console.print(
             f"[red]Config says V={cfg['V']} but the weights have "

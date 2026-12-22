@@ -111,3 +111,10 @@ def test_validate_yaml_names_the_lines_every_skeleton_needs(tmp_path, content):
 
     with pytest.raises(ValueError, match="needs the lines name and num_nodes"):
         _SkeletonRegistry().validate_yaml(tmp_path / "my_fish.yaml")
+
+
+def test_a_skeleton_can_have_a_name_in_any_language(tmp_path):
+    path = tmp_path / "maus.yaml"
+    path.write_bytes("{name: mäuse, num_nodes: 2, edges: [[0, 1]]}".encode("utf-8"))
+
+    assert _SkeletonRegistry().validate_yaml(path).name == "mäuse"

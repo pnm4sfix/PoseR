@@ -165,6 +165,14 @@ def test_class_names_come_from_a_config_of_the_current_format(tmp_path):
     assert class_names_from_config(path) is None
 
 
+def test_class_names_can_be_in_any_language(tmp_path):
+    # Windows read the config in an encoding of its own, so no bout had such a name.
+    path = tmp_path / "decoder_config.yml"
+    path.write_bytes("behaviour_schema: {labels: {1: rückwärts}}".encode("utf-8"))
+
+    assert class_names_from_config(path).names == {1: "rückwärts"}
+
+
 def test_checkpoint_names_only_when_stored_as_names():
     repaired = {
         "hyper_parameters": {

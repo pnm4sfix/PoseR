@@ -229,7 +229,7 @@ class BehaviourSchema(BaseModel):
         if not path.exists():
             return None
         # Frames outside every bout are labelled 0, whatever the file lists.
-        return cls(labels={"0": "other", **json.loads(path.read_text())})
+        return cls(labels={"0": "other", **json.loads(path.read_text(encoding="utf-8"))})
 
     @classmethod
     def merge(cls, schemas: list["BehaviourSchema"]) -> "BehaviourSchema":
@@ -304,7 +304,8 @@ class TrainingConfig(BaseModel):
         import yaml
 
         path = Path(path)
-        with open(path) as fh:
+        # Windows would read letters that are not English in an encoding of its own.
+        with open(path, encoding="utf-8") as fh:
             raw: Dict[str, Any] = yaml.safe_load(fh) or {}
         SkeletonRegistry.register_folder(path.parent)
 

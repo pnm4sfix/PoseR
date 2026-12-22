@@ -45,7 +45,7 @@ class _SkeletonRegistry:
     def _load_builtin_yamls(self) -> None:
         for yaml_file in _BUILTIN_DIR.glob("*.yaml"):
             try:
-                with open(yaml_file) as f:
+                with open(yaml_file, encoding="utf-8") as f:
                     data = yaml.safe_load(f)
                 spec = YAMLSkeletonSpec(data)
                 spec.validate()
@@ -85,7 +85,7 @@ class _SkeletonRegistry:
         BaseSkeletonSpec
             The registered spec.
         """
-        with open(yaml_path) as f:
+        with open(yaml_path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
         spec = YAMLSkeletonSpec(data)
         spec.validate()
@@ -160,7 +160,7 @@ class _SkeletonRegistry:
         Raises:
             ValueError: If the skeleton is not consistent.
         """
-        with open(yaml_path) as f:
+        with open(yaml_path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
         if not isinstance(data, dict) or not {"name", "num_nodes"} <= data.keys():
             raise ValueError("A skeleton file needs the lines name and num_nodes.")
