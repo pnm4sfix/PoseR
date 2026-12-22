@@ -7,6 +7,7 @@ import pytest
 import tables as tb
 import torch
 
+from poser.core.bout_detection import manual_bout
 from poser.core.io import save_to_h5
 from poser.training import data_prep
 from poser.training.config import TrainingConfig
@@ -131,6 +132,24 @@ def test_hdf5_bouts_use_the_node_count_stored_in_the_file(classification_h5):
 
     assert train_loader.dataset.dataset.data.shape == (2, 3, T, V, 1)
     assert config.model.num_nodes == V
+
+
+def test_manual_bouts_saved_to_h5_reach_training_with_their_coordinates(tmp_path):
+    rng = np.random.default_rng(20261222)
+    x, y = rng.normal(500, 50, (2, V, 100))
+    pose = {"ind1": {"x": x, "y": y, "ci": np.full((V, 100), 0.9)}}
+    bouts = {}
+    for number, start in enumerate([20, 60]):
+        bouts[number] = manual_bout(start, start + T, pose, "ind1")
+        bouts[number]["classification"] = NAMES[number]
+    path = save_to_h5({"ind1": bouts}, tmp_path / "rec.avi", V, Behaviour)
+
+    data = _hdf5_bouts(path, center_data=False, align_data=False)
+
+    for bout, start in zip(data[..., 0], [20, 60]):  # each (C, T, V)
+        np.testing.assert_allclose(bout[0], x[:, start : start + T].T)
+        np.testing.assert_allclose(bout[1], -y[:, start : start + T].T)  # mirrored
+        np.testing.assert_allclose(bout[2], 0.9)
 
 
 @pytest.fixture

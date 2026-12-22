@@ -212,6 +212,36 @@ def test_classification_reports_the_stored_node_count(
     assert [bout["n_nodes"] for bout in bouts.values()] == [V, V]
 
 
+def test_saving_again_replaces_the_labels(
+    tmp_path, classification_data, behaviour_schema
+):
+    # The second save failed and left the old label in the file.
+    save_to_h5(classification_data, tmp_path / "rec.avi", V, behaviour_schema)
+    classification_data[1][0]["classification"] = "turn"
+    written = save_to_h5(
+        classification_data, tmp_path / "rec.avi", V, behaviour_schema
+    )
+    assert read_classification_h5(written)[1][1]["classification"] == "turn"
+
+
+def test_a_failed_save_keeps_the_labels_saved_before(
+    tmp_path, classification_data, behaviour_schema
+):
+    written = save_to_h5(
+        classification_data, tmp_path / "rec.avi", V, behaviour_schema
+    )
+    del classification_data[1][1]["ci"]
+    with pytest.raises(BehaviourWriteError):
+        save_to_h5(classification_data, tmp_path / "rec.avi", V, behaviour_schema)
+    assert sorted(read_classification_h5(written)[1]) == [1, 2]
+
+
+def test_animals_keep_their_names(tmp_path, classification_data, behaviour_schema):
+    named = {"ind1": classification_data[1], 2: classification_data[1]}
+    written = save_to_h5(named, tmp_path / "rec.avi", V, behaviour_schema)
+    assert set(read_classification_h5(written)) == {"ind1", 2}
+
+
 def test_save_to_h5_raises_on_malformed_bout(tmp_path, behaviour_schema):
     incomplete = {1: {0: {"classification": "swim", "coords": np.zeros((10, 3))}}}
     with pytest.raises(BehaviourWriteError) as excinfo:

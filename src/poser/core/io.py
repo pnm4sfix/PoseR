@@ -21,6 +21,7 @@ All readers return a coords_data dict::
 from __future__ import annotations
 
 import logging
+import os
 from functools import partial
 from pathlib import Path
 from typing import Dict, Optional, Union
@@ -234,7 +235,8 @@ def read_classification_h5(filepath: PathLike) -> Dict:
     """Read a PoseR classification .h5 file.
 
     Returns:
-        {individual: {behaviour: bout}}, where bout has keys classification,
+        {individual: {behaviour: bout}}. An individual is an int if it was saved
+        under a number, otherwise its name. bout has keys classification,
         coords, ci, start, stop and n_nodes. coords is (n, 3) and ci is (n,),
         with n the number of nodes times frames in that bout.
 
@@ -272,7 +274,8 @@ def read_classification_h5(filepath: PathLike) -> Dict:
                     "n_nodes": int(n_nodes),
                 }
 
-            classification_data[int(group_name)] = behaviour_dict
+            individual = int(group_name) if group_name.isdigit() else group_name
+            classification_data[individual] = behaviour_dict
 
     return classification_data
 
@@ -285,6 +288,9 @@ def save_to_h5(
 ) -> str:
     """Write classification_data to a PoseR .h5 file.
 
+    An existing file there is replaced, so labels can be corrected and saved
+    again. If saving fails, it stays as it was.
+
     Args:
         classification_data: {individual: {behaviour: bout}}, where bout has
             keys classification, coords, ci, start and stop.
@@ -296,7 +302,8 @@ def save_to_h5(
         Path to the written file, relative if video_file was relative.
     """
     filename = str(video_file) + "_classification.h5"
-    with tb.open_file(filename, mode="a", title="classification") as f:
+    unfinished = filename + ".tmp"
+    with tb.open_file(unfinished, mode="w", title="classification") as f:
         for ind, ind_subset in classification_data.items():
             ind_group = f.create_group("/", str(ind), f"Individual{ind}")
             ind_table = f.create_table(
@@ -323,6 +330,7 @@ def save_to_h5(
                         f"individual {ind} to {filename}: {exc}"
                     ) from exc
 
+    os.replace(unfinished, filename)
     return filename
 
 
