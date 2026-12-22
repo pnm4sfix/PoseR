@@ -107,3 +107,26 @@ def test_a_recording_with_unlabelled_frames_trains_without_the_sampler(train, de
     assert done.returncode == 0, done.stdout + done.stderr
 
     assert (decode(_swim(2, behaviour, bend=0.2)) == behaviour).mean() > 0.6
+
+
+def test_a_decoder_tells_sizes_apart_when_the_config_keeps_the_size(train, decode):
+    # Clips are scaled by 0 to 3 unless the config says otherwise, and an animal
+    # of twice the size then looks like any other.
+    large = np.repeat(np.arange(20) % 2, 15)
+    settings = {"rotate_max_deg": 5, "jitter_sigma": 0.5, "scale_range": [0.95, 1.05]}
+
+    def film(seed: int) -> np.ndarray:
+        pose = _swim(seed, large, bend=0)
+        pose[:2] *= (1 + large)[:, None, None]
+        return pose
+
+    done = train(
+        film(1),
+        large,
+        trainer={"max_epochs": 3},
+        optimiser={"scheduler": "none"},
+        augmentation=settings,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    assert (decode(film(2)) == large).mean() > 0.8

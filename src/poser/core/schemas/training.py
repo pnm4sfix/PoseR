@@ -130,18 +130,43 @@ class TrainerConfig(BaseModel):
 
 
 class AugmentationConfig(BaseModel):
-    """Toggles and magnitudes for online data augmentation."""
+    """Random changes made to every clip each time it is trained on."""
 
-    rotate: bool = True
-    rotate_max_deg: float = 45.0
-    jitter: bool = True
-    jitter_sigma: float = 0.02
-    scale: bool = True
-    scale_range: tuple[float, float] = (0.8, 1.2)
-    shear: bool = False
-    shear_max: float = 0.1
-    roll: bool = True
-    fragment: bool = True
+    rotate: bool = Field(True, description="Turn the animal.")
+    rotate_max_deg: float = Field(
+        30.0, description="Largest turn to either side, in degrees."
+    )
+    jitter: bool = Field(True, description="Shift every body point on its own.")
+    jitter_sigma: float = Field(
+        2.0, description="Largest shift along x and along y, in pixels."
+    )
+    scale: bool = Field(True, description="Make the animal smaller or larger.")
+    scale_range: tuple[float, float] = Field(
+        (0.0, 3.0),
+        description="Smallest and largest factor; 1 keeps the size, 2 doubles it.",
+    )
+    shear: bool = Field(False, description="Slant the animal.")
+    shear_max: float = Field(
+        1.0,
+        description=(
+            "Largest slant: how many pixels a point moves sideways for each pixel "
+            "of distance from the centre."
+        ),
+    )
+    roll: bool = Field(
+        False,
+        description=(
+            "Shift the clip in time by up to 20 frames; what leaves at one end "
+            "comes back at the other."
+        ),
+    )
+    fragment: bool = Field(
+        False,
+        description=(
+            "Cut a random piece of 10 to 60 frames, or up to the end of the clip, "
+            "and repeat it to the length of the clip."
+        ),
+    )
 
 
 class BehaviourSchema(BaseModel):
@@ -388,8 +413,8 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
         "jitter": augment,
         "scale": augment,
         "shear": False,
-        "roll": augment,
-        "fragment": augment,
+        "roll": False,
+        "fragment": False,
     }
 
     # Behaviour schema from classification_dict

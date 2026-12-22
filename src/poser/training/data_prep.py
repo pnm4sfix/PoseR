@@ -83,7 +83,6 @@ def prepare_dataset(
     dcfg = config.data
     tcfg = config.trainer
     mcfg = config.model
-    aug = config.augmentation
 
     centred_and_aligned = {"center", "align"} <= set(dcfg.steps)
     if centred_and_aligned and dcfg.center_node == dcfg.head_node:
@@ -93,15 +92,6 @@ def prepare_dataset(
             "points in the config.",
             dcfg.center_node,
         )
-
-    aug_flags = {
-        "rotate": aug.rotate,
-        "jitter": aug.jitter,
-        "scale": aug.scale,
-        "shear": aug.shear,
-        "roll": aug.roll,
-        "fragment": aug.fragment,
-    }
 
     numpy_datasets: List[PoseDataset] = []    # one per *_pose.npy file
     hdf5_bouts:    List[np.ndarray]   = []
@@ -131,7 +121,7 @@ def prepare_dataset(
                 window_size=dcfg.T,
                 transform=dcfg.steps,
                 T=dcfg.T2,
-                augmentation=aug_flags,
+                augmentation=config.augmentation,
                 center_node=dcfg.center_node,
                 head_node=dcfg.head_node,
                 num_class=mcfg.num_class,
@@ -194,7 +184,7 @@ def prepare_dataset(
             data=X,
             labels=y,
             transform=dcfg.steps,
-            augmentation=aug_flags,
+            augmentation=config.augmentation,
             center_node=dcfg.center_node,
             head_node=dcfg.head_node,
             num_class=mcfg.num_class,
