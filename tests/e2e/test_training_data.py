@@ -10,7 +10,9 @@ import torch
 import yaml
 from qtpy.QtWidgets import QPushButton
 
-from poser._panels import train_panel
+from poser._panels import annotation_panel, train_panel
+from poser.core.dataset import PoseDataset
+from poser.core.session import get_session
 
 V = 9
 CONFIG = {
@@ -189,3 +191,40 @@ def test_the_learning_rate_of_an_old_config_reaches_the_training(
     trained = torch.load(checkpoint, map_location="cpu", weights_only=False)
     # The rate the schedule starts from. It is lower during the first epochs.
     assert trained["optimizer_states"][0]["param_groups"][0]["initial_lr"] == 0.02
+
+
+def test_the_code_shown_after_saving_loads_the_labels_that_were_given(
+    viewer, open_panel, tmp_path, monkeypatch
+):
+    session = get_session(viewer)
+    session.add(tmp_path / "fish.h5")
+    session.activate(0)
+    x, y, ci = _film(np.repeat(["swim", "turn"], 50), seed=1)[..., 0].swapaxes(1, 2)
+    session.active.coords_data = {"ind1": {"x": x, "y": y, "ci": ci}}
+    session.active.bouts = [{"start": 20, "end": 40}, {"start": 60, "end": 80}]
+    said = []
+    for kind in ("information", "question"):
+        monkeypatch.setattr(
+            annotation_panel.QMessageBox,
+            kind,
+            lambda *args: said.append(args[2]) or annotation_panel.QMessageBox.Yes,
+        )
+    monkeypatch.setattr(
+        annotation_panel.QFileDialog,
+        "getSaveFileName",
+        lambda *args: (str(tmp_path / "fish_pose.npy"), ""),
+    )
+    panel = open_panel("annotation")
+    buttons = {button.text(): button for button in panel.findChildren(QPushButton)}
+
+    buttons["↻  Load Bouts from Analysis Panel"].click()
+    panel._bout_list.setCurrentRow(0)
+    buttons["[1] behaviour_1"].click()
+    buttons["Save Training Data (.npy)…"].click()
+
+    # The person copies the code from the message and runs it in that folder.
+    code = said[-1].split("Load for training with:")[1].strip()
+    monkeypatch.chdir(tmp_path)
+    dataset = eval(code, {"np": np, "PoseDataset": PoseDataset})
+    loaded = [int(dataset[frame][1]) for frame in (10, 30, 70)]
+    assert loaded == [0, 1, -1]  # other, the first behaviour, not labelled yet
