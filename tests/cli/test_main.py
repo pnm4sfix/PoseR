@@ -17,6 +17,7 @@ from poser import api
 from poser.cli import main
 from poser.cli.main import app
 from poser.core.batch import BatchRunner
+from poser.core.inference import Inference
 from poser.core.settings import settings
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from poser.training import data_prep
@@ -244,6 +245,43 @@ def test_install_torch_starts_without_pytorch():
     assert "Dry run" in done.stdout
     # With --extra-index-url pip may choose the ordinary build instead of the CUDA one.
     assert "pip install torch torchvision --index-url" in done.stderr
+
+
+def test_a_decoder_without_a_named_layout_can_be_inspected_and_repaired(
+    tmp_path, monkeypatch
+):
+    # Both commands said that no graph has 7 points, so it could not be rebuilt.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    checkpoint = tmp_path / "decoder.ckpt"
+    decoder = ST_GCN_18(
+        in_channels=3,
+        num_class=4,
+        graph_cfg={"layout": "auto", "num_nodes_override": 7},
+    )
+    torch.save(
+        {"state_dict": decoder.state_dict(), "pytorch-lightning_version": "2.6.0"},
+        checkpoint,
+    )
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(yaml.safe_dump({"data_cfg": {"V": 7, "center": 4, "T2": 20}}))
+
+    inspected = runner.invoke(app, ["model", "inspect", str(checkpoint)])
+    repaired = runner.invoke(
+        app, ["model", "repair", str(checkpoint), "--config", str(config)]
+    )
+
+    assert "auto" in inspected.output
+    assert "cannot be rebuilt" not in inspected.output
+    assert repaired.exit_code == 0, repaired.output
+    # It describes itself, so it loads with no help, and is not taken for a decoder
+    # that an earlier version trained the wrong way round.
+    copy = tmp_path / "data" / "models" / "decoder.repaired.ckpt"
+    ST_GCN_18.load_from_checkpoint(str(copy), weights_only=False)
+    np.save(tmp_path / "rec_pose.npy", np.random.default_rng(0).random((3, 30, 7, 1)))
+    inference = Inference()
+    inference.model_load(copy, torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+    assert not any("earlier version" in text for text in inference.input_adapt())
 
 
 @pytest.mark.parametrize(

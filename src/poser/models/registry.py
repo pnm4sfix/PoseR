@@ -242,16 +242,21 @@ def describe_checkpoint(ckpt: Any) -> Dict[str, Any]:
         ckpt: A loaded checkpoint dict, or a path to one.
 
     Returns:
-        Keys num_nodes, in_channels, num_class, and layout. layout is None
-        when no entry in poser.models.graph has that node count.
+        Keys num_nodes, in_channels, num_class, layout and graph_cfg. layout is
+        "auto", the fully connected graph, when no entry in poser.models.graph
+        has that node count. graph_cfg builds a graph of the right size. Only its
+        size matters: the adjacency is a buffer in the checkpoint and replaces
+        whatever the layout builds.
     """
     if not isinstance(ckpt, dict):
         ckpt = torch.load(str(ckpt), map_location="cpu", weights_only=False)
     sd = ckpt["state_dict"]
     num_nodes = int(sd["A"].shape[-1])
+    layout = LAYOUT_BY_NODE_COUNT.get(num_nodes, "auto")
     return {
         "num_nodes": num_nodes,
         "in_channels": int(sd["st_gcn_networks.0.gcn.conv.weight"].shape[1]),
         "num_class": int(sd["fcn.weight"].shape[0]),
-        "layout": LAYOUT_BY_NODE_COUNT.get(num_nodes),
+        "layout": layout,
+        "graph_cfg": {"layout": layout, "num_nodes_override": num_nodes},
     }

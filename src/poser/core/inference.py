@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from ..models.registry import LAYOUT_BY_NODE_COUNT, describe_checkpoint
+from ..models.registry import describe_checkpoint
 from ..models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from .dataset import PoseDataset
 from .exceptions import CheckpointError, PoseFormatError
@@ -137,13 +137,6 @@ class Inference:
             ) from exc
 
         architecture = describe_checkpoint(checkpoint)
-        if architecture["layout"] is None:
-            raise CheckpointError(
-                f"{path.name} was trained on a {architecture['num_nodes']}-node "
-                "skeleton, and no layout in poser.models.graph defines one. Known "
-                f"node counts: {sorted(LAYOUT_BY_NODE_COUNT)}."
-            )
-
         hp = checkpoint.get("hyper_parameters", {}) or {}
         if "data_cfg" not in hp:
             log.warning(
@@ -167,7 +160,7 @@ class Inference:
             # The network's shape, read from the weights (FR-B7).
             in_channels=architecture["in_channels"],
             num_class=architecture["num_class"],
-            graph_cfg={"layout": architecture["layout"]},
+            graph_cfg=architecture["graph_cfg"],
         )
 
         self._model = model.eval().to(device)

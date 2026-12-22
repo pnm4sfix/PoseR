@@ -404,22 +404,13 @@ class ST_GCN_18(LightningModule):
                 decoders saved no hyper_parameters for Lightning to replay.
         """
         architecture = describe_checkpoint(path)
-        # Only the graph's size matters here: the adjacency is a buffer in the
-        # checkpoint and replaces whatever the layout builds. A node count with
-        # no named layout gets the fully connected "auto" graph of that size.
-        graph_cfg = {"layout": architecture["layout"]}
-        if architecture["layout"] is None:
-            graph_cfg = {
-                "layout": "auto",
-                "num_nodes_override": architecture["num_nodes"],
-            }
         return cls.load_from_checkpoint(
             str(path),
             map_location=map_location,
             weights_only=False,
             in_channels=architecture["in_channels"],
             num_class=architecture["num_class"],
-            graph_cfg=graph_cfg,
+            graph_cfg=architecture["graph_cfg"],
         )
 
     def training_step(self, batch, batch_idx):
