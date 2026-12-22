@@ -843,8 +843,8 @@ class AnnotationPanel(QWidget):
             + "\n".join(saved) + "\n"
             f"Unlabelled frames (-1) are ignored by the trainer.\n"
             f"Load for training with:\n"
-            f"  PoseDataset(data_file='{stems[0]}_pose.npy',\n"
-            f"              label_file='{stems[0]}_labels.npy',\n"
+            f"  PoseDataset(data=np.load('{stems[0]}_pose.npy'),\n"
+            f"              labels=np.load('{stems[0]}_labels.npy'),\n"
             f"              preprocess_frame=True, window_size=12)"
         )
 

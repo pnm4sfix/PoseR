@@ -14,6 +14,7 @@ from qtpy.QtWidgets import QApplication, QPushButton, QShortcut
 
 from poser._panels import annotation_panel
 from poser._panels.annotation_panel import AnnotationPanel
+from poser.core.dataset import PoseDataset
 from poser.core.session import SessionManager
 from poser.core.settings import settings
 
@@ -67,6 +68,35 @@ def test_training_data_is_saved_under_the_chosen_name(tmp_path, monkeypatch):
     assert labels.tolist() == [0, 0, 1, 1, 1, 0, 0, 0, 0, 0]
     schema = json.loads((tmp_path / "fish1_schema.json").read_text())
     assert schema == {"0": "other", "1": "swim"}
+
+
+def test_the_code_shown_after_saving_loads_the_labels_as_they_were_saved(
+    tmp_path, monkeypatch
+):
+    # The code numbered the labels anew, so unlabelled frames became class 0.
+    dialogs = Dialogs(answer=str(tmp_path / "fish1_pose.npy"))
+    monkeypatch.setattr(annotation_panel, "QFileDialog", dialogs)
+    shown = []
+    monkeypatch.setattr(
+        annotation_panel,
+        "QMessageBox",
+        SimpleNamespace(
+            Yes=1,
+            No=2,
+            question=lambda *args: 1,
+            information=lambda *args: shown.append(args[-1]),
+        ),
+    )
+    panel = _panel(tmp_path)
+    panel._current_bouts.append({"start": 6, "end": 8})  # still unlabelled
+
+    AnnotationPanel._on_export(panel)
+    monkeypatch.chdir(tmp_path)
+    code = shown[-1].split("Load for training with:")[1]
+    dataset = eval(code.strip(), {"np": np, "PoseDataset": PoseDataset})
+
+    labels = [int(label) for _, label in dataset]
+    assert labels == [0, 0, 1, 1, 1, 0, -1, -1, 0, 0]
 
 
 def _two_animals(tmp_path) -> SimpleNamespace:
