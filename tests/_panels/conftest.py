@@ -24,3 +24,7 @@ class Dialogs:
     def getExistingDirectory(self, parent, caption, directory=""):
         self.opened.append(Path(directory))
         return self.answer
+
+    def getOpenFileNames(self, parent, caption, directory="", filter=""):
+        self.opened.append(Path(directory))
+        return self.answer.split(";"), ""

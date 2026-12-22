@@ -25,6 +25,9 @@ contributions:
     - id: PoseR-napari.make_metrics_panel
       python_name: poser._panels._factories:make_metrics_panel
       title: Metrics
+    - id: PoseR-napari.make_identity_panel
+      python_name: poser._panels._factories:make_identity_panel
+      title: Identity
   widgets:
     - command: PoseR-napari.make_data_panel
       display_name: PoseR — Data
@@ -40,3 +43,5 @@ contributions:
       display_name: PoseR — Ethogram
     - command: PoseR-napari.make_metrics_panel
       display_name: PoseR — Metrics
+    - command: PoseR-napari.make_identity_panel
+      display_name: PoseR — Identity

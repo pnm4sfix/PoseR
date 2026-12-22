@@ -6,6 +6,7 @@ from poser._panels.inference_panel import InferencePanel
 from poser._panels.train_panel import TrainPanel
 from poser._panels.ethogram_panel import EthogramPanel
 from poser._panels.metrics_panel import MetricsPanel
+from poser._panels.identity_panel import IdentityPanel
 
 __all__ = [
     "DataPanel",
@@ -15,4 +16,5 @@ __all__ = [
     "TrainPanel",
     "EthogramPanel",
     "MetricsPanel",
+    "IdentityPanel",
 ]
