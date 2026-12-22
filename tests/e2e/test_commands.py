@@ -148,7 +148,7 @@ def test_decoding_from_python_runs_on_the_chosen_device(decoder, tmp_path, caplo
 
     assert len(predictions) == len(labels)
     assert result.success, result.error
-    assert len(np.load(result.output_path)) > 0
+    assert len(pd.read_csv(result.output_path)) > 0
     messages = [message for message in caplog.messages if "Using device" in message]
     assert messages
     assert all(message.startswith("Using device cpu") for message in messages)
@@ -169,26 +169,37 @@ def test_batch_needs_no_config_to_decode_as_the_decoder_was_trained(
     assert misspelt.returncode == 1
     assert "Config file not found: trainin.yml" in misspelt.stdout
     assert "Assuming 25 frames per second" in alone.stderr
-    labels = np.load(tmp_path / "b" / "new_predictions.npy").tolist()
-    assert labels == np.load(with_config.output_path).tolist()
-    assert set(labels) == {LEFT, RIGHT}
+    bouts = pd.read_csv(tmp_path / "b" / "new_bouts.csv")
+    assert bouts.equals(pd.read_csv(with_config.output_path))
+    assert set(bouts["label"]) == {LEFT, RIGHT}
 
 
 def test_batch_decodes_both_animals_of_a_recording(decoder, run_poser, tmp_path):
     fish = {"fish1": _swim(seed=2, bouts=9)[0], "fish2": _swim(seed=3, bouts=9)[0]}
     save_coords_as(fish, tmp_path / "pair.h5")
     p = PoseR(tmp_path / "training.yml")
-    alone = []
+    each = []
     for name, pose in fish.items():
         save_coords_as({name: pose}, tmp_path / f"{name}.h5")
         [result] = p.batch([tmp_path / f"{name}.h5"], checkpoint=decoder)
-        alone.append(np.load(result.output_path).tolist())
+        each.append(pd.read_csv(result.output_path))
 
     done = run_poser("batch", "pair.h5", "-w", decoder, "-c", "training.yml", "-o", "a")
 
     assert done.returncode == 0, done.stdout + done.stderr
-    assert all(alone)
-    together = np.load(tmp_path / "a" / "pair_predictions.npy").tolist()
-    assert together == alone[0] + alone[1]
-    assert "are the bouts of fish1" in done.stderr
-    assert "are the bouts of fish2" in done.stderr
+    together = pd.read_csv(tmp_path / "a" / "pair_bouts.csv")
+    assert set(together["animal"]) == {"fish1", "fish2"}
+    assert together.equals(pd.concat(each, ignore_index=True))
+
+
+def test_batch_says_which_frames_each_label_is_about(decoder, run_poser, tmp_path):
+    fish, labels = _swim(seed=2, bouts=9)
+    save_coords_as({"ind1": fish}, tmp_path / "new.h5")
+
+    done = run_poser("batch", "new.h5", "-w", decoder, "--output", "results")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    [row] = pd.read_csv(tmp_path / "results" / "batch_manifest.csv").itertuples()
+    bouts = pd.read_csv(tmp_path / row.output)
+    middles = (bouts["start"] + bouts["end"]) // 2
+    assert (bouts["label"] == labels[middles]).mean() > 0.6
