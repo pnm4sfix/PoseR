@@ -51,6 +51,12 @@ def test_the_masks_of_a_layer_become_pieces(panel):
     assert panel._train_button.isEnabled()
 
 
+def test_the_panel_fits_below_another_one_on_a_laptop(panel):
+    # The whole content is more than 800 pixels high. Below the Data panel, the button
+    # that starts the training was under the edge of the screen.
+    assert panel.minimumSizeHint().height() < 300
+
+
 def test_mask_files_are_opened_from_the_folder_of_the_video(
     panel, cage, tmp_path, monkeypatch, qtbot
 ):

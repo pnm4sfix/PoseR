@@ -12,10 +12,12 @@ import numpy as np
 from napari.layers import Labels
 from qtpy.QtWidgets import (
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -57,7 +59,7 @@ class IdentityPanel(QWidget):
         self.show_entry(session.active)
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        layout = _make_scrolling_layout(self)
 
         masks_group = QGroupBox("1. Masks")
         masks_layout = QHBoxLayout(masks_group)
@@ -330,6 +332,19 @@ class IdentityPanel(QWidget):
         self._nests_button.setEnabled(has_masks)
         self._train_button.setEnabled(is_free and has_masks)
         self._export_button.setEnabled(is_free and has_masks)
+
+
+def _make_scrolling_layout(panel: QWidget) -> QVBoxLayout:
+    """Let a panel be lower than its content: two panels do not fit on a laptop."""
+    content = QWidget()
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.NoFrame)
+    area.setWidget(content)
+    outer = QVBoxLayout(panel)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.addWidget(area)
+    return QVBoxLayout(content)
 
 
 def _iter_loading(masks: list[Path] | Masks, video_path: str) -> Job:
