@@ -1,0 +1,67 @@
+"""Tests for poser.core.identity.pieces."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from poser.core.identity.pieces import PieceTracker
+from poser.core.identity.recording import Recording
+from poser.core.schemas.identity import IdentityConfig, Masks
+
+from ...conftest import FRAME_STEP, HEIGHT, MOMENTS, WIDTH
+
+
+def _track(cage, places: dict[int, list[tuple[int, int]]], ratio: float = 1.5) -> list:
+    """Follow animals of 10 x 20 pixels, given the left top corner of each."""
+    masks = np.zeros((MOMENTS, HEIGHT, WIDTH), np.uint8)
+    for moment, corners in places.items():
+        for number, (x, y) in enumerate(corners, start=1):
+            masks[moment, y : y + 10, x : x + 20] = number
+    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    return PieceTracker(IdentityConfig(), recording).track(ratio).tolist()
+
+
+def test_animals_in_their_own_lanes_are_followed_to_the_end(cage):
+    recording = Recording(
+        Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP
+    )
+
+    piece = PieceTracker(IdentityConfig(), recording).track(doubt_ratio=1.5)
+
+    assert piece.tolist() == [0, 1, 2] * MOMENTS
+
+
+def test_a_jump_starts_a_new_piece(cage):
+    assert _track(cage, {0: [(10, 10)], 1: [(20, 10)], 2: [(90, 10)]}) == [0, 0, 1]
+
+
+def test_a_gap_starts_a_new_piece(cage):
+    assert _track(cage, {0: [(10, 10)], 2: [(10, 10)]}) == [0, 1]
+
+
+def test_animals_that_touch_start_new_pieces(cage):
+    apart, touching = [(10, 10), (60, 10)], [(30, 10), (50, 10)]
+
+    assert _track(cage, {0: apart, 1: touching, 2: apart}) == [0, 1, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize(("gap", "expected"), [(0, [0, 1, 2, 3]), (6, [0, 1, 0, 1])])
+def test_animals_touch_before_their_outlines_overlap(cage, gap, expected):
+    side_by_side = [(30, 10), (50 + gap, 10)]
+
+    assert _track(cage, {0: side_by_side, 1: side_by_side}) == expected
+
+
+def test_two_candidates_at_almost_the_same_distance_leave_doubt(cage):
+    # The animal of the first moment can be either of the two of the second one.
+    places = {0: [(50, 40)], 1: [(50, 28), (50, 54)]}
+
+    assert _track(cage, places) == [0, 1, 2]
+
+
+@pytest.mark.parametrize(("ratio", "expected"), [(1.5, [0, 0, 1]), (3.0, [0, 1, 2])])
+def test_a_larger_ratio_is_stricter(cage, ratio, expected):
+    places = {0: [(50, 40)], 1: [(50, 34), (50, 56)]}
+
+    assert _track(cage, places, ratio) == expected
