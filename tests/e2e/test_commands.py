@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import yaml
 
@@ -104,3 +105,30 @@ def test_every_hand_labelled_bout_is_found_and_prepared_in_python(recording):
     assert all(any(b["start"] < m < b["end"] for b in bouts) for m in middles)
     assert clips.shape == (len(bouts), 3, 300, 19, 1)
     assert np.isfinite(clips).all()
+
+
+def test_the_animals_of_a_deeplabcut_file_need_no_guessing(
+    decoder, run_poser, tmp_path, data_dir
+):
+    first, labels = _swim(seed=2, bouts=8)
+    second = _swim(seed=3, bouts=9)[0]  # it turns the other way at every moment
+    later = {key: table[:, 15:] for key, table in second.items()}
+    columns = {
+        ("scorer", animal, f"point{v}", name): pose[key][v]
+        for animal, pose in (("mouse1", first), ("mouse2", later))
+        for v in range(V)
+        for name, key in (("x", "x"), ("y", "y"), ("likelihood", "ci"))
+    }
+    table = pd.DataFrame(columns)
+    table.columns.names = ["scorer", "individuals", "bodyparts", "coords"]
+    table.to_hdf(tmp_path / "mice.h5", key="df_with_missing")
+
+    done = run_poser("predict", "mice.h5", "--checkpoint", decoder)
+    p = PoseR()
+    with pytest.raises(ValueError, match="Choose one of: mouse1, mouse2"):
+        p.detect_bouts(p.load(tmp_path / "mice.h5"), individual="ind1")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    saved = data_dir / "predictions" / "mice.predictions.json"
+    predictions = list(json.loads(saved.read_text()).values())
+    assert (np.array(predictions) == labels).mean() > 0.6
