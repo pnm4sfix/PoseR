@@ -381,5 +381,5 @@ def _export(parent: QWidget, project: IdentityProject, video_path: str) -> str:
     log.info("Exported the animals of %s to %s", video_path, path)
     return (
         f"Saved {path.name} and {table_path.name}. Add the .h5 file in the Data panel "
-        "to analyse it."
+        "to see every animal's track."
     )

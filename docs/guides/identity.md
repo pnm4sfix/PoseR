@@ -37,7 +37,7 @@ names all the others. At the end you have a pose file with one track per animal.
    take your answer back. Then train again.
 8. Press **Export names and positions…**. PoseR saves two files:
    - `<video>_identity_poser_coords.h5`: head, centre and tail of every animal. Add it in the
-     Data panel to detect bouts with the Analysis panel.
+     Data panel to see every animal's track.
    - a table with the same name and the ending `.csv`: one row per outline, with its frame,
      name and position.
 
@@ -51,7 +51,7 @@ open the masks again and train once more.
 - The same animal cannot be in two places. If you give the same name twice in one frame,
   PoseR says so.
 - Between two masks, the positions lie on a straight line. While an animal is hidden they
-  are empty. In the Analysis panel use the orthogonal method: the egocentric one takes every
-  hiding for a movement.
+  are empty. That is good enough for places and distances, but too coarse for the automatic
+  bout detection of the Analysis panel.
 - Behaviour decoders need more body points than these three, so the Inference panel cannot
   decode the exported file.
