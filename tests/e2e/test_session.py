@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -338,6 +339,28 @@ def test_a_bout_set_by_hand_gets_its_frames_when_the_animal_appears_late(
     annotation._bout_list.setCurrentRow(0)  # click the bout, which moves the viewer
     assert viewer.dims.point[0] == 12
     assert _frame_status(ethogram).startswith("Frame 12 | Ann: unlabelled")
+
+
+def test_a_broken_pose_model_is_reported_and_another_one_can_be_tried(
+    viewer, open_panel, tmp_path, monkeypatch, qtbot
+):
+    data = open_panel("data")
+    inference = open_panel("inference")
+    get_session(viewer).add("", _write_video(tmp_path / "fish1.avi"))
+    data._refresh_table()
+    _click(data, "Next Pending ▶")
+    broken = tmp_path / "broken.pt"
+    with zipfile.ZipFile(broken, "w") as archive:
+        archive.writestr("notes.txt", "not a model")
+
+    # napari raises a worker's error again in the main thread, to show it as well.
+    with qtbot.capture_exceptions() as raised:
+        _estimate_pose(inference, broken, tmp_path / "pose.h5", monkeypatch, qtbot)
+    assert "Could not load the pose model broken.pt" in str(raised[0][1])
+
+    model = _write_pose_model(tmp_path / "model.pt")
+    _estimate_pose(inference, model, tmp_path / "pose.h5", monkeypatch, qtbot)
+    assert _visible_layers(viewer) == ["fish1_video", "pose_points"]
 
 
 def _browse(panel, module, button: int, path: Path, monkeypatch) -> None:
