@@ -78,6 +78,7 @@ def test_predict_writes_under_data_predictions_by_default(tmp_path, monkeypatch)
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(api, "PoseR", _StubPoseR)
+    (tmp_path / "rec.h5").touch()
 
     result = runner.invoke(
         app, ["predict", str(tmp_path / "rec.h5"), "--checkpoint", "decoder.ckpt"]
@@ -86,6 +87,26 @@ def test_predict_writes_under_data_predictions_by_default(tmp_path, monkeypatch)
     assert result.exit_code == 0, result.output
     written = tmp_path / "data" / "predictions" / "rec.predictions.json"
     assert json.loads(written.read_text()) == {"0": 1, "1": 0}
+
+
+@pytest.mark.parametrize(
+    ("pose_file", "message"),
+    [
+        ("rec.h5", "Decoder checkpoint not found: decoder.ckpt"),
+        ("rce.h5", "File not found: rce.h5"),
+    ],
+)
+def test_predict_says_in_plain_words_what_is_wrong(
+    tmp_path, monkeypatch, pose_file, message
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "rec.h5").touch()
+
+    result = runner.invoke(app, ["predict", pose_file, "--checkpoint", "decoder.ckpt"])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)  # no traceback
+    assert message in result.output
 
 
 class _StubDecoder:

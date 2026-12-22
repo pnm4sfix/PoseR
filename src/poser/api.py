@@ -16,8 +16,8 @@ Example
 
     # Load and analyse a single pose file
     coords = p.load("my_recording.h5")
-    bouts  = p.detect_bouts(coords, individual="ind1")
-    labels = p.predict("my_recording.h5", checkpoint="model.ckpt", individual="ind1")
+    bouts  = p.detect_bouts(coords)
+    labels = p.predict("my_recording.h5", checkpoint="model.ckpt")
 
     # Batch
     results = p.batch(pose_files=["a.h5", "b.h5"], checkpoint="model.ckpt")
@@ -31,7 +31,7 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Union
 
 import numpy as np
 
@@ -119,7 +119,7 @@ class PoseR:
         self,
         coords_data: Dict[str, Any],
         *,
-        individual: str = "ind1",
+        individual: Optional[str] = None,
         method: str = "orthogonal",
         fps: Optional[int] = None,
         center_node: Optional[int] = None,
@@ -131,7 +131,7 @@ class PoseR:
         coords_data:
             Output of :meth:`load` or ``read_coords``.
         individual:
-            Key within *coords_data* to analyse.
+            Name of the animal, a key of *coords_data*.  ``None`` takes the first.
         method:
             ``"orthogonal"`` (default) or ``"egocentric"``.
         fps:
@@ -150,7 +150,7 @@ class PoseR:
         if center_node is None:
             center_node = self._config.data.center_node
 
-        pose = coords_data[individual]
+        pose = coords_data[_choose_individual(coords_data, individual)]
         rows = _frame_y_x(pose)
         points = rows.reshape(-1, 3)
         threshold = self._config.data.confidence_threshold
@@ -178,9 +178,11 @@ class PoseR:
         coords_data: Dict[str, Any],
         bouts: List[Dict[str, Any]],
         *,
-        individual: str = "ind1",
+        individual: Optional[str] = None,
     ) -> np.ndarray:
         """Preprocess *bouts*, from :meth:`detect_bouts`, into model-ready tensor.
+
+        *individual* is the animal's name.  ``None`` takes the first.
 
         Returns
         -------
@@ -189,13 +191,14 @@ class PoseR:
         from poser.core.preprocessing import preprocess_bouts
 
         dcfg = self._config.data
-        egocentric = _frame_y_x(coords_data[individual])
+        pose = coords_data[_choose_individual(coords_data, individual)]
+        egocentric = _frame_y_x(pose)
         if "center" in dcfg.steps:
             egocentric[..., 1:] -= egocentric[[dcfg.center_node], :, 1:]
 
         padded, _ = preprocess_bouts(
             egocentric=egocentric,
-            ci=np.nan_to_num(np.array(coords_data[individual]["ci"], dtype=float)),
+            ci=np.nan_to_num(np.array(pose["ci"], dtype=float)),
             bouts=[(bout["start"], bout["end"]) for bout in bouts],
             C=dcfg.C,
             T=dcfg.T,
@@ -218,12 +221,13 @@ class PoseR:
         *,
         coords_data: Optional[Dict[str, Any]] = None,
         checkpoint: str | Path,
-        individual: str = "ind1",
+        individual: Optional[str] = None,
     ) -> Dict[int, int]:
         """Label every frame, as the Inference panel does.
 
         Either *pose_file* or *coords_data* must be provided.  The decoder's own
-        settings are used, not those of :attr:`config`.
+        settings are used, not those of :attr:`config`.  *individual* is the
+        animal's name; ``None`` takes the first.
 
         Returns
         -------
@@ -239,6 +243,7 @@ class PoseR:
         inference = Inference()
         inference.model_load(checkpoint, resolve_device())
         inference.input_load(pose_file if coords_data is None else None, coords_data)
+        individual = _choose_individual(inference.individuals, individual)
         inference.individual_select(individual)
         inference.input_adapt()
         log.info("Decoding %d frames of %s", inference.n_frames, individual)
@@ -371,6 +376,18 @@ class PoseR:
             f"num_class={self._config.model.num_class}, "
             f"device={self._device!r})"
         )
+
+
+def _choose_individual(names: Iterable[str], wanted: Optional[str]) -> str:
+    """Return wanted, or the first of names if it is None."""
+    names = list(names)
+    if wanted is None:
+        return names[0]
+    if wanted not in names:
+        raise ValueError(
+            f"There is no individual {wanted!r}. Choose one of: {', '.join(names)}."
+        )
+    return wanted
 
 
 def _frame_y_x(pose: Dict[str, Any]) -> np.ndarray:

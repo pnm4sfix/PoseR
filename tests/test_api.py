@@ -115,6 +115,39 @@ def test_predict_labels_every_frame_as_the_inference_panel_does(
     assert from_file == from_memory == dict(enumerate(labels))
 
 
+def _results(poser: PoseR, coords: dict, checkpoint, **individual) -> list:
+    """What detect_bouts, preprocess and predict give for one animal of coords."""
+    bouts = [{"start": 100, "end": 130}]
+    return [
+        poser.detect_bouts(coords, **individual),
+        poser.preprocess(coords, bouts, **individual).tolist(),
+        poser.predict(coords_data=coords, checkpoint=checkpoint, **individual),
+    ]
+
+
+def test_the_first_animal_is_taken_whatever_its_name(fish, checkpoint):
+    # The default was ind1, which DeepLabCut files never hold.
+    backwards = {key: table[:, ::-1] for key, table in fish["ind1"].items()}
+    coords = {"mouse2": fish["ind1"], "mouse1": backwards}
+
+    by_default = _results(PoseR(), coords, checkpoint)
+
+    assert by_default == _results(PoseR(), coords, checkpoint, individual="mouse2")
+    assert by_default != _results(PoseR(), coords, checkpoint, individual="mouse1")
+
+
+def test_an_unknown_animal_is_refused_with_the_names_there_are(fish, checkpoint):
+    coords = {"mouse1": fish["ind1"], "mouse2": fish["ind1"]}
+    message = "no individual 'ind1'.* mouse1, mouse2"
+
+    with pytest.raises(ValueError, match=message):
+        PoseR().detect_bouts(coords, individual="ind1")
+    with pytest.raises(ValueError, match=message):
+        PoseR().preprocess(coords, [], individual="ind1")
+    with pytest.raises(ValueError, match=message):
+        PoseR().predict(coords_data=coords, checkpoint=checkpoint, individual="ind1")
+
+
 def test_batch_writes_under_data_batch_by_default(tmp_path, monkeypatch):
     # It used to write to batch_output/ in whatever folder Python started in.
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
