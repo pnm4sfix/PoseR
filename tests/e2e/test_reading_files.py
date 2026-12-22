@@ -9,6 +9,27 @@ import tables as tb
 import yaml
 from qtpy.QtWidgets import QFileDialog, QMessageBox, QPushButton
 
+from poser import manual_bout, read_coords, save_to_h5
+from poser.core.io import read_classification_h5
+
+# A decoder of two behaviours of a 9-node fish, trained for one epoch.
+CONFIG = {
+    "data": {"T": 10, "T2": 10, "center_node": 5},
+    "model": {"layout": "zebrafish", "num_class": 2, "num_nodes": 9},
+    "trainer": {"max_epochs": 1, "accelerator": "cpu"},
+    "behaviour_schema": {"labels": {0: "swim", 1: "turn"}},
+}
+
+
+class LabelRow(tb.IsDescription):
+    """The table of labels in a classification file."""
+
+    number = tb.Int32Col()
+    classification = tb.StringCol(16)
+    n_nodes = tb.Int32Col()
+    start = tb.Int32Col()
+    stop = tb.Int32Col()
+
 
 def _click(panel, text: str) -> None:
     """Click the panel's button with this text."""
@@ -55,17 +76,12 @@ def test_a_deeplabcut_file_with_two_animals_opens(
 
 @pytest.fixture
 def decoder(tmp_path, run_poser, data_dir):
-    """A decoder of two behaviours, trained for one epoch on made-up fish poses."""
+    """A decoder trained on made-up poses."""
     rng = np.random.default_rng(0)
     pose = rng.normal(50, 5, (3, 60, 9, 1)).astype(np.float32)  # (C, T, V, M)
     np.save(tmp_path / "training_pose.npy", pose)
     np.save(tmp_path / "training_labels.npy", np.arange(60) // 10 % 2)
-    config = {
-        "data": {"T": 10, "T2": 10, "center_node": 5},
-        "model": {"layout": "zebrafish", "num_class": 2, "num_nodes": 9},
-        "trainer": {"max_epochs": 1, "accelerator": "cpu"},
-    }
-    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(CONFIG))
 
     done = run_poser("train", "training_pose.npy", "--config", "decoder_config.yml")
 
@@ -98,3 +114,33 @@ def test_a_sleap_file_is_decoded_without_opening_it_first(
 
     assert "ERROR" not in page._status.toPlainText()
     assert len(np.load(tmp_path / "fish.analysis_predictions.npy")) == 40
+
+
+def test_hand_picked_bouts_can_be_saved_corrected_and_trained_on(
+    tmp_path, run_poser, data_dir
+):
+    columns = pd.MultiIndex.from_product(
+        [["net"], [f"node{v}" for v in range(9)], ["x", "y", "likelihood"]],
+        names=["scorer", "bodyparts", "coords"],
+    )
+    pose = np.random.default_rng(2).normal(500, 50, (200, 27))
+    pd.DataFrame(pose, columns=columns).to_csv(tmp_path / "fish.csv")
+    coords = read_coords(tmp_path / "fish.csv")
+    bouts = {n: manual_bout(n * 20, n * 20 + 10, coords, "individual1") for n in range(8)}
+    for bout in bouts.values():
+        bout["classification"] = "swim"
+
+    save_to_h5({"individual1": bouts}, tmp_path / "fish.mp4", 9, LabelRow)
+    for n in (1, 3, 5, 7):
+        bouts[n]["classification"] = "turn"
+    saved = save_to_h5({"individual1": bouts}, tmp_path / "fish.mp4", 9, LabelRow)
+
+    labels = [
+        bout["classification"]
+        for bout in read_classification_h5(saved)["individual1"].values()
+    ]
+    assert labels == ["swim", "turn"] * 4
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(CONFIG))
+    done = run_poser("train", saved, "--config", "decoder_config.yml")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert list(data_dir.glob("runs/**/last.ckpt"))
