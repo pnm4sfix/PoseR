@@ -6,6 +6,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+from poser.core.scoring import class_names_from_checkpoint
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from poser.skeletons.base import YAMLSkeletonSpec
 from poser.skeletons.loader import yaml_to_graph
@@ -158,3 +159,21 @@ def test_a_list_of_edges_becomes_the_graph_of_the_network():
         [0, 1, 1, 0],
         [0, 0, 0, 1],
     ]
+
+
+def test_a_decoder_stores_the_names_of_its_classes():
+    config = TrainingConfig(
+        data={"labels_to_ignore": ["rest"]},
+        behaviour_schema={"labels": {0: "other", 1: "swim", 2: "rest"}},
+    )
+    stored = dict(ST_GCN_18.from_training_config(config).hparams)
+    classes = class_names_from_checkpoint({"hyper_parameters": stored})
+    assert classes.names == {0: "other", 1: "swim", 2: "rest"}
+    assert classes.ignored == frozenset({"rest"})
+
+    # Recordings without a *_schema.json leave the behaviours without names, and some
+    # older configs give them numbers.
+    for labels in ({}, {0: "0", 1: "1"}):
+        config = TrainingConfig(behaviour_schema={"labels": labels})
+        stored = dict(ST_GCN_18.from_training_config(config).hparams)
+        assert class_names_from_checkpoint({"hyper_parameters": stored}) is None
