@@ -132,6 +132,7 @@ class _FakeYOLO:
 
     def train(self, **kwargs):
         _FakeYOLO.train_kwargs = kwargs
+        self.trainer = SimpleNamespace(save_dir="data/finetune/run")
 
 
 def test_finetune_writes_under_data_finetune_by_default(tmp_path, monkeypatch):
