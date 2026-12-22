@@ -123,6 +123,34 @@ def test_second_video_with_the_same_file_name_is_refused(tmp_path):
     assert "rec.avi_poser_coords.h5" in str(second.error)
 
 
+def test_a_model_that_does_not_load_is_reported_and_unlocks_the_buttons(
+    tmp_path, monkeypatch, qtbot
+):
+    # napari ends a generator worker without any signal on a RuntimeError, so the
+    # buttons stayed off and nothing was said.
+    def model_load(path, device):
+        raise RuntimeError("file in archive is not in a subdirectory")
+
+    session = SessionManager()
+    session.add("", tmp_path / "rec.avi")
+    page = PosePage(None, session)
+    qtbot.addWidget(page)
+    monkeypatch.setattr(page._estimator, "model_load", model_load)
+
+    # napari raises a worker's error again in the main thread, to show it as well.
+    with qtbot.capture_exceptions() as raised:
+        page._run(session.entries, [tmp_path / "fish1.h5"])
+        assert not page._run_active_button.isEnabled()
+        qtbot.waitUntil(page._run_active_button.isEnabled)
+
+    assert [str(error) for _, error, _ in raised] == [
+        "Could not load the pose model zeb.pt: file in archive is not in a subdirectory"
+    ]
+    text = page._status.toPlainText()
+    assert "ERROR: Could not load the pose model zeb.pt" in text
+    assert "RuntimeError: file in archive is not in a subdirectory" in text  # its cause
+
+
 def _messages(caplog, level: int) -> list[str]:
     """What pose_page logged at level, in order."""
     return [
