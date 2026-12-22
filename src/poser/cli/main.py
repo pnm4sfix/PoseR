@@ -328,6 +328,7 @@ def predict_npy(
         hp = raw_ckpt.get("hyper_parameters", {})
         data_cfg = hp.get("data_cfg", {})
         T2        = int(data_cfg.get("T2", 100))
+        T         = int(data_cfg.get("T", T2))
         transform = data_cfg.get("transform") or ["center", "align", "pad"]
         # Both key spellings; see core/inference.py decoder_settings for why.
         center_node = int(
@@ -389,7 +390,7 @@ def predict_npy(
         data=pose,
         labels=dummy_labels,
         preprocess_frame=True,
-        window_size=T2,
+        window_size=T,
         transform=transform,
         augmentation=None,
         center_node=center_node,

@@ -103,3 +103,13 @@ def test_left_and_right_turns_keep_their_side(train, decode):
 
     assert (predictions == labels).mean() > 0.6
     assert "Warning" not in status
+
+
+def test_a_clip_length_below_the_padded_length_is_used_for_decoding(train, decode):
+    # Clips of 30 frames would show a decoder mostly the bouts on either side.
+    checkpoint = train(*_swim(seed=1), T=10, T2=30)
+    pose, labels = _swim(seed=2, bouts=8)
+
+    predictions, _ = decode(checkpoint, pose)
+
+    assert (predictions == labels).mean() > 0.7
