@@ -396,6 +396,7 @@ class DataPanel(QWidget):
         entry = self._session.activate(idx)
         self._load_entry_layers(entry)
         self._refresh_table()
+        self._session_list.setCurrentRow(idx)
         self.active_entry_changed.emit(entry)
 
     def _load_entry_layers(self, entry) -> None:
@@ -536,8 +537,13 @@ class DataPanel(QWidget):
     def _on_mark_done(self) -> None:
         idx = self._session_list.currentRow()
         log.debug("Mark done: selected row %s", idx)
-        if idx < 0:
+        if not self._session_list.selectedItems():
             log.warning("Mark done: no session row selected; nothing marked")
+            QMessageBox.information(
+                self,
+                "No file selected",
+                "Click a file in the list, then press Mark Done.",
+            )
             return
         self._session.mark_done(idx)
         self._refresh_table()
@@ -545,10 +551,17 @@ class DataPanel(QWidget):
     def _on_remove(self) -> None:
         idx = self._session_list.currentRow()
         log.debug("Remove: selected row %s", idx)
-        if idx < 0:
+        if not self._session_list.selectedItems():
             log.warning("Remove: no session row selected; nothing removed")
+            QMessageBox.information(
+                self,
+                "No file selected",
+                "Click a file in the list, then press Remove.",
+            )
             return
         self._session.remove(idx)
+        # The next file moves up to this row; a second click must not remove it too.
+        self._session_list.setCurrentRow(-1)
         self._refresh_table()
         self.active_entry_changed.emit(self._session.active)
 
@@ -607,12 +620,18 @@ class DataPanel(QWidget):
             if layer.name in replaced:
                 layer.visible = False
         if self._session.active_idx is None:
+            self._session_list.setCurrentRow(-1)
             self._refresh_table()
             self.active_entry_changed.emit(None)
         else:
             self._open_entry(self._session.active_idx)
 
     def _refresh_table(self) -> None:
+        """List the session's entries again; the selected row stays selected."""
+        selected = self._session_list.currentRow()
+        # Qt makes row 0 current when the list gets the focus, without selecting it.
+        if not self._session_list.selectedItems():
+            selected = -1
         self._session_list.clear()
         for i, entry in enumerate(self._session.entries):
             icon = {"done": "🟢", "active": "🟡", "pending": "⚪"}.get(entry.status, "⚪")
@@ -625,3 +644,4 @@ class DataPanel(QWidget):
                 font.setBold(True)
                 item.setFont(font)
             self._session_list.addItem(item)
+        self._session_list.setCurrentRow(selected)
