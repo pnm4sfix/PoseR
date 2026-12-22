@@ -139,6 +139,20 @@ def test_predict_npy_flips_y_for_a_decoder_that_learned_it_flipped(
     assert (windows[:, [0, 2]] == 1).all()  # x and confidence
 
 
+def test_predict_npy_cuts_windows_as_long_as_in_training(tmp_path, monkeypatch):
+    pose = np.ones((3, 8, 9, 1))
+    pose[0] = np.arange(8)[:, None, None]  # x tells the frame
+
+    windows = _windows_predict_npy_decodes(
+        tmp_path,
+        monkeypatch,
+        pose=pose,
+        data_cfg={"T": 2, "T2": 6, "transform": ["pad"]},
+    )
+
+    assert windows[4, 0, :, 0, 0].tolist() == [3, 4] * 3
+
+
 def test_batch_writes_under_data_batch_by_default(tmp_path, monkeypatch):
     # It used to write to batch_output/ in whatever folder it was started from.
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")

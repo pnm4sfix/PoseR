@@ -104,3 +104,26 @@ def test_new_and_released_decoders_are_not_reported(tmp_path):
 
     assert _messages(new, tmp_path) == []
     assert _messages(released, tmp_path) == []
+
+
+def test_each_frame_is_decoded_from_as_many_frames_as_in_training(tmp_path):
+    # The window had T2 frames, the padded length, whatever T said.
+    torch.save(_checkpoint(T=10, T2=40, transforms=["pad"]), tmp_path / "best.ckpt")
+    pose = np.ones((3, 100, 9, 1))
+    pose[0] = np.arange(100)[:, None, None]  # x tells the frame
+    np.save(tmp_path / "rec_pose.npy", pose)
+    inference = Inference()
+
+    settings = inference.model_load(tmp_path / "best.ckpt", torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+    window = inference._windows()[50][0]
+
+    assert (settings["T"], settings["T2"]) == (10, 40)
+    assert window[0, :, 0, 0].tolist() == list(range(45, 55)) * 4
+
+
+def test_a_decoder_that_stored_no_clip_length_gets_its_padded_length():
+    checkpoint = _checkpoint(T=10, T2=40)
+    del checkpoint["hyper_parameters"]["data_cfg"]["T"]
+
+    assert decoder_settings(checkpoint)["T"] == 40

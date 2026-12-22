@@ -33,6 +33,7 @@ def decoder_settings(checkpoint: dict) -> dict:
 
         transform    data_cfg["transform"]; ["center", "align", "pad"] when falsy
         center_node  graph_cfg["center_node"], else graph_cfg["center"], else 0
+        T            data_cfg["T"], else T2
         T2           data_cfg["T2"], else 100
         head_node    data_cfg["head"], else 0
         num_class    hyper_parameters["num_class"], else from fcn.weight's shape
@@ -43,7 +44,7 @@ def decoder_settings(checkpoint: dict) -> dict:
         checkpoint: A checkpoint dict, as torch.load returns it.
 
     Returns:
-        Keys transform, center_node, T2, head_node, num_class and mirror_y.
+        Keys transform, center_node, T, T2, head_node, num_class and mirror_y.
     """
     hp = checkpoint.get("hyper_parameters", {}) or {}
     data_cfg = hp.get("data_cfg", {}) or {}
@@ -57,6 +58,8 @@ def decoder_settings(checkpoint: dict) -> dict:
         # "center_node". Centring on the wrong node took accuracy from 0.951 to
         # 0.000 on the test bouts.
         "center_node": int(graph_cfg.get("center_node", graph_cfg.get("center", 0))),
+        # T frames are cut around each frame, then padded to T2.
+        "T": int(data_cfg.get("T", data_cfg.get("T2", 100))),
         "T2": int(data_cfg.get("T2", 100)),
         "head_node": int(data_cfg.get("head", 0)),
         "num_class": int(
@@ -297,7 +300,7 @@ class Inference:
     def iter_predictions(self, batch_size: int = 64) -> Iterator[np.ndarray]:
         """Yield predicted labels batch by batch, in frame order.
 
-        Each frame is labelled from the T2-frame window centred on it,
+        Each frame is labelled from the T-frame window centred on it,
         preprocessed as in training. Concatenated, the batches give one label
         per frame, and their running length is the progress.
 
@@ -347,7 +350,7 @@ class Inference:
             data=pose,
             labels=np.zeros(pose.shape[1], dtype=np.int64),  # unused, but required
             preprocess_frame=True,  # one window per frame, centred on it
-            window_size=settings["T2"],
+            window_size=settings["T"],
             T=settings["T2"],
             transform=settings["transform"],
             center_node=settings["center_node"],

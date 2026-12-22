@@ -364,6 +364,7 @@ class ST_GCN_18(LightningModule):
             "label_dict": None,
             "calc_class_weights": False,
             "regress": False,
+            "T": dcfg.T,
             "T2": dcfg.T2,
             "head": dcfg.head_node,
             "mirror_y": True,          # prepare_dataset flips y in every format
