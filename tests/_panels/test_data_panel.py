@@ -64,11 +64,26 @@ def test_loading_an_entry_logs_the_pose_file_and_its_points_layer(tmp_path, capl
     assert f"Loaded pose file {pose}: 1 individual(s)" in loaded
     assert "Added points layer rec_DLC_points: 8 points" in layer
     assert (
-        "poser._panels.data_panel",
+        "poser.core.io",
         logging.DEBUG,
-        "DLC levels ['scorer', 'bodyparts', 'coords']: 'individuals' lookup failed; "
+        "DLC levels ['scorer', 'bodyparts', 'coords'] have no 'individuals'; "
         "reading it as one animal",
     ) in caplog.record_tuples
+
+
+def test_a_multi_animal_deeplabcut_file_gives_points_for_each_animal(tmp_path):
+    columns = pd.MultiIndex.from_product(
+        [["scorer1"], ["mouse1", "mouse2"], ["head"], ["x", "y", "likelihood"]],
+        names=["scorer", "individuals", "bodyparts", "coords"],
+    )
+    pose = tmp_path / "rec_DLC.csv"
+    pd.DataFrame([[1, 2, 0.9, 3, 4, 0.8]], columns=columns).to_csv(pose)
+
+    points, properties, coords_data = data_panel._load_pose_as_points(str(pose))
+
+    assert list(coords_data) == ["mouse1", "mouse2"]
+    assert points.tolist() == [[0, 2, 1], [0, 4, 3]]  # frame, y, x
+    assert properties["ind"].tolist() == [0, 1]
 
 
 def test_an_unreadable_pose_file_is_logged_with_its_traceback(

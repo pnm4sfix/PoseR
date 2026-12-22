@@ -32,58 +32,13 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from poser.core.io import read_dlc
 from poser.core.pose_estimation import PoseEstimator
 from poser.core.session import SessionManager, SessionEntry
 from poser.core.settings import resolve_output_dir
 from poser.core.video import read_video
 
 log = logging.getLogger(__name__)
-
-
-def _parse_dlc_df(dlc_data):
-    """Parse a DLC DataFrame (from pd.read_hdf / pd.read_csv) into coords_data.
-
-    Returns dict:  individual_name → {"x": DataFrame, "y": DataFrame, "ci": DataFrame}
-    where each DataFrame is shape (n_bodyparts, n_frames) with frame-index columns.
-    Mirrors widget.read_dlc_h5.
-    """
-    import pandas as pd
-
-    data_t = dlc_data.transpose()
-    try:
-        _ = data_t["individuals"]
-        data_t = data_t.reset_index()
-    except (KeyError, TypeError):
-        log.debug(
-            "DLC levels %s: 'individuals' lookup failed; reading it as one animal",
-            list(data_t.index.names),
-        )
-        data_t["individuals"] = ["individual1"] * data_t.shape[0]
-        data_t = (
-            data_t.reset_index()
-            .set_index(["scorer", "individuals", "bodyparts", "coords"])
-            .reset_index()
-        )
-
-    coords_data = {}
-    for individual in data_t.individuals.unique():
-        indv1 = data_t[data_t.individuals == individual].copy()
-        # Columns after reset_index are strings / ints for frame numbers;
-        # the original widget uses `0:` slice (selects columns >= 0 i.e. frame cols)
-        x = indv1.loc[indv1.coords == "x", 0:].reset_index(drop=True)
-        y = indv1.loc[indv1.coords == "y", 0:].reset_index(drop=True)
-        ci = indv1.loc[indv1.coords == "likelihood", 0:].reset_index(drop=True)
-        if x.empty:
-            log.debug("DLC individual %s has no x rows; skipped", individual)
-            continue
-        coords_data[individual] = {"x": x, "y": y, "ci": ci}
-    log.debug(
-        "DLC table of shape %s parsed into %d individual(s): %s",
-        dlc_data.shape,
-        len(coords_data),
-        list(coords_data),
-    )
-    return coords_data
 
 
 def _load_pose_as_points(path: str):
@@ -122,39 +77,19 @@ def _load_pose_as_points(path: str):
             "PoseR reader failed on %s; trying the next format", path, exc_info=True
         )
 
-    # ── 2. DLC h5 format ──────────────────────────────────────────────────────
-    if ".h5" in path or ".hdf5" in path:
-        try:
-            dlc_data = pd.read_hdf(path)
-            coords_data = _parse_dlc_df(dlc_data)
-            if coords_data:
-                points, props = PoseEstimator.points_from_coords(coords_data)
-                log.debug("Read %s as DLC h5: %d points", path, len(points))
-                return points, props, coords_data
-        except Exception:
-            log.debug(
-                "DLC h5 reader failed on %s; trying the next format",
-                path,
-                exc_info=True,
-            )
+    # ── 2. DeepLabCut .h5 and .csv format ─────────────────────────────────────
+    try:
+        coords_data = read_dlc(path)
+        if coords_data:
+            points, props = PoseEstimator.points_from_coords(coords_data)
+            log.debug("Read %s as DLC: %d points", path, len(points))
+            return points, props, coords_data
+    except Exception:
+        log.debug(
+            "DLC reader failed on %s; trying the next format", path, exc_info=True
+        )
 
-    # ── 3. DLC CSV format ─────────────────────────────────────────────────────
-    if ".csv" in path:
-        try:
-            dlc_data = pd.read_csv(path, header=[0, 1, 2], index_col=0)
-            coords_data = _parse_dlc_df(dlc_data)
-            if coords_data:
-                points, props = PoseEstimator.points_from_coords(coords_data)
-                log.debug("Read %s as DLC CSV: %d points", path, len(points))
-                return points, props, coords_data
-        except Exception:
-            log.debug(
-                "DLC CSV reader failed on %s; trying the next format",
-                path,
-                exc_info=True,
-            )
-
-    # ── 4. SLEAP analysis h5 format ───────────────────────────────────────────
+    # ── 3. SLEAP analysis h5 format ───────────────────────────────────────────
     # Layout: /tracks (n_tracks, 2, n_nodes, n_frames) where axis-1 is [x, y]
     #         /point_scores (n_tracks, n_nodes, n_frames)
     if ".h5" in path or ".hdf5" in path:
