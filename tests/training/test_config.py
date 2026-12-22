@@ -75,3 +75,10 @@ def test_an_old_config_gets_its_nodes_in_the_same_way(tmp_path, old_config, node
     config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
 
     assert (config.data.center_node, config.data.head_node) == nodes
+
+
+@pytest.mark.parametrize("weight", [0.0, -1.0])
+def test_a_class_weight_that_is_not_above_zero_is_refused(weight):
+    # A batch of only that class has no loss, and one step with it ruins every weight.
+    with pytest.raises(ValueError, match="greater than 0"):
+        TrainingConfig(trainer={"class_weights": [weight, 1.0]})

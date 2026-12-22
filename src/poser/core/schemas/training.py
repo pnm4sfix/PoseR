@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, PositiveFloat, field_validator, model_validator
 
 from poser.skeletons import get_skeleton, list_skeletons
 
@@ -120,9 +120,12 @@ class TrainerConfig(BaseModel):
         ),
     )
 
-    class_weights: Optional[List[float]] = Field(
+    class_weights: Optional[List[PositiveFloat]] = Field(
         None,
-        description="Per-class loss weights (length must equal num_class).",
+        description=(
+            "Per-class loss weights, each above 0 (length must equal num_class). They "
+            "come on top of weighted_random_sampler, which has its own switch."
+        ),
     )
 
 

@@ -1,0 +1,94 @@
+"""A person changes the training settings in the config and trains with poser train."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from poser.cli.main import app
+
+V = 9
+COMMON, RARE = 0, 1
+
+
+def _swim(seed: int, labels: np.ndarray, bend: float) -> np.ndarray:
+    """The pose, (C, T, V, M), of a fish that bends its body in frames labelled 1.
+
+    Args:
+        bend: The angle from one body point to the next in those frames, in radians.
+    """
+    rng = np.random.default_rng(seed)
+    angles = bend * (labels == RARE)[:, None] * np.arange(V)
+    pose = np.ones((3, len(labels), V, 1), dtype=np.float32)
+    pose[0, ..., 0] = 300 + np.cumsum(10 * np.cos(angles), axis=1)
+    pose[1, ..., 0] = 300 + np.cumsum(10 * np.sin(angles), axis=1)
+    pose[:2] += rng.normal(0, 1, pose[:2].shape)
+    return pose
+
+
+@pytest.fixture
+def train(tmp_path, run_poser):
+    """Run poser train on a recording with the settings of a config."""
+
+    def run(pose: np.ndarray, labels: np.ndarray, **config):
+        np.save(tmp_path / "rec_pose.npy", pose)
+        np.save(tmp_path / "rec_labels.npy", labels)
+        config["data"] = {"T": 10, "T2": 10, "center_node": 4, "head_node": 0}
+        config["trainer"] = {
+            "batch_size": 8,
+            "max_epochs": 1,
+            "accelerator": "cpu",
+            **config.get("trainer", {}),
+        }
+        (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
+        return run_poser("train", "rec_pose.npy")
+
+    return run
+
+
+@pytest.fixture
+def decode(tmp_path, data_dir):
+    """Decode a recording with the trained decoder; returns one label per frame."""
+
+    def run(pose: np.ndarray) -> np.ndarray:
+        recording, labels = tmp_path / "new_pose.npy", tmp_path / "new.npy"
+        np.save(recording, pose)
+        checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+        command = ["predict-npy", recording, "-w", checkpoint, "-o", labels, "-d", "cpu"]
+        done = CliRunner().invoke(app, list(map(str, command)))
+        assert done.exit_code == 0, done.output
+        return np.load(labels)
+
+    return run
+
+
+def test_a_large_class_weight_makes_the_decoder_look_for_that_behaviour(train, decode):
+    labels = np.repeat(np.arange(20) % 10 == 5, 15).astype(int)  # rare: 30 of 300 frames
+    done = train(
+        _swim(1, labels, bend=0.03),
+        labels,
+        trainer={
+            "class_weights": [1.0, 100.0],
+            "weighted_random_sampler": False,
+            "batch_size": 32,
+            "max_epochs": 2,
+        },
+        optimiser={"scheduler": "none"},
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    found = decode(_swim(2, labels, bend=0.03))
+
+    # Without weights a decoder of so few epochs calls every frame common.
+    assert (found[labels == RARE] == RARE).mean() > 0.5
+
+
+def test_a_wrong_number_of_class_weights_is_explained(train):
+    labels = np.arange(40) % 2
+
+    done = train(_swim(1, labels, bend=0.2), labels, trainer={"class_weights": [5.0]})
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "Give one weight per class" in " ".join(done.stdout.split())

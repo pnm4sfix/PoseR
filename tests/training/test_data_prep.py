@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import tables as tb
 import torch
+from torch.utils.data import WeightedRandomSampler
 
 from poser.core.bout_detection import manual_bout
 from poser.core.io import save_to_h5
@@ -290,3 +291,19 @@ def test_validation_without_a_labelled_frame_is_refused(pose_npy):
 
     with pytest.raises(ValueError, match="raise val_split"):
         prepare_dataset([pose_npy], config)
+
+
+@pytest.mark.parametrize("class_weights", [None, [1.0, 5.0]])
+@pytest.mark.parametrize("balanced", [True, False])
+def test_only_its_own_switch_turns_the_balanced_sampler_off(
+    pose_npy, balanced, class_weights
+):
+    # Setting class_weights turned it off without a word.
+    config = TrainingConfig(
+        data={"T": WINDOW, "T2": WINDOW},
+        trainer={"weighted_random_sampler": balanced, "class_weights": class_weights},
+    )
+
+    train_loader, _ = prepare_dataset([pose_npy], config)
+
+    assert isinstance(train_loader.sampler, WeightedRandomSampler) == balanced

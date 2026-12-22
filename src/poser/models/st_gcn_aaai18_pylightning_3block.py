@@ -344,6 +344,12 @@ class ST_GCN_18(LightningModule):
         mcfg = config.model
         ocfg = config.optimiser
         tcfg = config.trainer
+        weights = tcfg.class_weights
+        if weights is not None and len(weights) != mcfg.num_class:
+            raise ValueError(
+                f"The config gives {len(weights)} class_weights for {mcfg.num_class} "
+                "classes. Give one weight per class, or null for no weights."
+            )
 
         graph_cfg = {
             "layout": mcfg.layout,
@@ -391,6 +397,12 @@ class ST_GCN_18(LightningModule):
         model._optimiser_config = ocfg
         model._max_epochs = tcfg.max_epochs
         model._external_dataloaders = True  # skip legacy setup() file loading
+        # A buffer follows the model to the GPU. This one is not saved with the decoder.
+        model.register_buffer(
+            "class_weights",
+            None if weights is None else torch.tensor(weights),
+            persistent=False,
+        )
         return model
 
     @classmethod
@@ -642,12 +654,8 @@ class ST_GCN_18(LightningModule):
     def setup(self, stage=None):
         print(f"STAGE IS {stage}")
         # When DataLoaders are provided externally (from_training_config path)
-        # skip all legacy file-based data loading, but still initialise every
-        # attribute that training_step / validation_step will reference.
+        # skip all legacy file-based data loading.
         if getattr(self, "_external_dataloaders", False):
-            # class_weights: always None in the external path (weighting is
-            # handled by WeightedRandomSampler in data_prep.py instead)
-            self.class_weights = None
             return
         elif stage == "validate":
             try: 
