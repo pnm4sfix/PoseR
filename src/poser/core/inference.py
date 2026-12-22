@@ -131,7 +131,7 @@ class Inference:
         Raises:
             FileNotFoundError: If path does not exist.
             CheckpointError: If the checkpoint cannot be rebuilt, for example
-                because it pickles a WindowsPath (FR-B9).
+                because it is damaged or pickles a WindowsPath (FR-B9).
         """
         path = Path(path)
         if not path.exists():
@@ -139,13 +139,19 @@ class Inference:
 
         try:
             checkpoint = torch.load(str(path), map_location="cpu", weights_only=False)
+            architecture = describe_checkpoint(checkpoint)
         except NotImplementedError as exc:
             raise CheckpointError(
                 f"{path.name} was saved on Windows and stores a Windows file path, "
                 "which cannot be loaded on this system."
             ) from exc
+        except Exception as exc:
+            # A damaged or foreign file can fail in any way, here or in its weights.
+            raise CheckpointError(
+                f"{path.name} is damaged or is not a decoder that PoseR trained. "
+                f"Pick another file. ({type(exc).__name__}: {exc})"
+            ) from exc
 
-        architecture = describe_checkpoint(checkpoint)
         hp = checkpoint.get("hyper_parameters", {}) or {}
         settings = decoder_settings(checkpoint)
         if "data_cfg" not in hp and config is not None and config.model_fields_set:
@@ -200,7 +206,7 @@ class Inference:
     ) -> str:
         """Load the pose of every animal, and select the first one.
 
-        Tried in order (FR-B2): *_pose.npy, DeepLabCut .h5/.csv, SLEAP .h5,
+        Tried in order (FR-B2): .npy array, DeepLabCut .h5/.csv, SLEAP .h5,
         PoseR-native coords .h5, then coords_data already loaded by the Data
         panel.
 
@@ -228,6 +234,8 @@ class Inference:
             form = "coords loaded by the Data panel"
 
         if not poses:
+            if file_error and pose_path.suffix == ".npy":
+                raise file_error  # it names the shape of the array
             raise PoseFormatError(
                 f"Could not build a pose array. Pose path: {path or '(none)'}\n"
                 "Supported inputs: *_pose.npy, DeepLabCut .h5 / .csv, SLEAP .h5, "
@@ -431,10 +439,15 @@ class Inference:
             PoseFormatError: If no reader recognises the file. The message
                 names what each reader rejected it for.
         """
-        if path.name.endswith("_pose.npy"):
+        if path.suffix == ".npy":
             pose = np.load(path).astype(np.float32)
             if pose.ndim == 3:  # (C, T, V) with no individual axis
                 pose = pose[..., np.newaxis]
+            if pose.ndim != 4:
+                raise PoseFormatError(
+                    f"{path.name} holds an array of shape {pose.shape}, but a pose has "
+                    "the shape (C, T, V, M): channels, frames, body points, animals."
+                )
             poses = {f"ind{m + 1}": pose[..., [m]] for m in range(pose.shape[-1])}
             return poses, "*_pose.npy"
 

@@ -298,165 +298,67 @@ def predict_npy(
 
     Loads the model architecture and hyperparameters directly from the
     checkpoint (no extra config needed).  Produces a .npy array of
-    per-frame predicted class indices and a .csv with frame, label columns.
+    per-frame predicted class indices and a .csv with frame, label columns,
+    for each animal in the file.
     """
     _setup_logging(verbose)
 
     import numpy as np
-    import torch
-    from torch.utils.data import DataLoader
+    from rich.progress import track
 
-    from poser.core.settings import resolve_output_dir
+    from poser.core.exceptions import PoseRError
+    from poser.core.inference import Inference
+    from poser.core.settings import resolve_device, resolve_output_dir
 
-    # ── Resolve device ──────────────────────────────────────────────────
-    if device == "auto":
-        from poser.core.settings import resolve_device
-
-        dev = resolve_device()
-    else:
-        dev = torch.device(device)
-    console.print(f"Device: [cyan]{dev}[/cyan]")
-
-    # ── Load pose data ───────────────────────────────────────────────────
     if not pose_file.exists():
         console.print(f"[red]File not found:[/red] {pose_file}")
         raise typer.Exit(1)
-    pose = np.load(pose_file)
-    if pose.ndim == 3:          # (C, T, V) — no M axis
-        pose = pose[..., np.newaxis]
-    if pose.ndim != 4:
-        console.print(f"[red]Expected 4-D array (C, T, V, M), got shape {pose.shape}[/red]")
-        raise typer.Exit(1)
-    C, T_total, V, M = pose.shape
-    console.print(f"Pose data: C={C}  T={T_total}  V={V}  M={M}")
 
-    # ── Load model from checkpoint ────────────────────────────────────
-    if not checkpoint.exists():
-        console.print(f"[red]Checkpoint not found:[/red] {checkpoint}")
-        raise typer.Exit(1)
-
-    console.print(f"Loading model from [cyan]{checkpoint.name}[/cyan] ...")
+    inference = Inference()
+    predictions = {}  # one label per frame, by the name of the animal
     try:
-        # Read hparams from checkpoint without fully loading weights yet
-        raw_ckpt = torch.load(checkpoint, map_location="cpu", weights_only=False)
-        hp = raw_ckpt.get("hyper_parameters", {})
-        data_cfg = hp.get("data_cfg", {})
-        T2        = int(data_cfg.get("T2", 100))
-        T         = int(data_cfg.get("T", T2))
-        transform = data_cfg.get("transform") or ["center", "align", "pad"]
-        # Both key spellings; see core/inference.py decoder_settings for why.
-        center_node = int(
-            hp.get("graph_cfg", {}).get(
-                "center_node", hp.get("graph_cfg", {}).get("center", 0)
+        dev = resolve_device(device)
+        console.print(f"Device: [cyan]{dev}[/cyan]")
+        console.print(f"Loading model from [cyan]{checkpoint.name}[/cyan] ...")
+        decoder = inference.model_load(checkpoint, dev)
+        console.print(
+            f"Decoder settings: num_class={decoder['num_class']}  T2={decoder['T2']}  "
+            f"center_node={decoder['center_node']}  transforms={decoder['transform']}"
+        )
+        inference.input_load(pose_file)
+        for individual in inference.individuals:
+            inference.individual_select(individual)
+            inference.input_adapt()
+            batches = track(
+                inference.iter_predictions(batch_size),
+                f"Decoding {inference.n_frames} frames of {individual}",
+                total=-(-inference.n_frames // batch_size),  # rounded up
+                console=console,
             )
-        )
-        head_node = int(data_cfg.get("head", 0))
-        num_class = int(hp.get("num_class", 2))
-    except Exception as exc:
-        console.print(f"[red]Could not read checkpoint hparams:[/red] {exc}")
+            predictions[individual] = np.concatenate(list(batches))
+    except (FileNotFoundError, PoseRError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1)
 
-    console.print(
-        f"Checkpoint hparams: num_class={num_class}  T2={T2}  "
-        f"center_node={center_node}  transforms={transform}"
-    )
-
-    try:
-        from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
-        import types
-
-        # 'hparams' was a required __init__ arg that got removed from the
-        # checkpoint because it couldn't be pickled.  Provide a minimal stub
-        # so load_from_checkpoint can reconstruct the model.
-        _infer_hparams = types.SimpleNamespace(
-            learning_rate=1e-4,          # unused in eval mode
-            batch_size=batch_size,
-            dropout=float(hp.get("dropout", 0.5)),
-        )
-
-        model = ST_GCN_18.load_from_checkpoint(
-            str(checkpoint),
-            map_location=dev,
-            hparams=_infer_hparams,
-            # torch 2.6 defaults weights_only=True, which rejects the pickled
-            # poser._loader.HyperParams inside these released checkpoints.
-            weights_only=False,
-        )
-        model.eval()
-        model.to(dev)
-    except Exception as exc:
-        import traceback as _tb
-        console.print(f"[red]Failed to load model:[/red] {exc}")
-        console.print(_tb.format_exc())
-        raise typer.Exit(1)
-
-    console.print("Model loaded.")
-
-    # ── Build dataset (unlabelled sliding-window) ─────────────────────
-    from poser.core.dataset import PoseDataset
-    from poser.core.preprocessing import mirror_y
-
-    if data_cfg.get("mirror_y"):
-        pose = mirror_y(pose)  # as in training
-
-    dummy_labels = np.zeros(T_total, dtype=np.int64)
-    ds = PoseDataset(
-        data=pose,
-        labels=dummy_labels,
-        preprocess_frame=True,
-        window_size=T,
-        transform=transform,
-        augmentation=None,
-        center_node=center_node,
-        head_node=head_node,
-        T=T2,
-        num_class=num_class,
-        C=C,
-    )
-    dl = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
-
-    # ── Inference ─────────────────────────────────────────────────────
-    all_preds: list = []
-    n_batches = (T_total + batch_size - 1) // batch_size
-    console.print(f"Running inference over {T_total} frames ({n_batches} batches)...")
-
-    with torch.no_grad():
-        for batch_idx, (x, _) in enumerate(dl):
-            x = x.to(dev)
-            logits = model(x)
-            preds = logits.argmax(dim=-1).cpu().numpy()
-            all_preds.extend(preds.tolist())
-            if batch_idx % max(1, n_batches // 10) == 0:
-                console.print(
-                    f"  {min((batch_idx+1)*batch_size, T_total)}/{T_total} frames done"
-                )
-
-    predictions = np.array(all_preds, dtype=np.int64)  # (T_total,)
-
-    # ── Save outputs ──────────────────────────────────────────────────
     base = output or resolve_output_dir("predictions") / (pose_file.stem + "_predictions")
-    npy_path = base.with_suffix(".npy")
-    csv_path = base.with_suffix(".csv")
+    output_path = base.with_suffix(".npy")
+    for individual, labels in predictions.items():
+        npy_path = output_path
+        if len(predictions) > 1:  # named as the Inference panel does
+            stem = output_path.stem.removesuffix("_predictions")
+            npy_path = output_path.with_name(f"{stem}_{individual}_predictions.npy")
+        inference.predictions_save(labels, npy_path)
 
-    np.save(npy_path, predictions)
+        console.print(f"\n[green]Done.[/green]  {len(labels)} frames predicted.")
+        console.print(f"  .npy -> {npy_path}")
+        console.print(f"  .csv -> {npy_path.with_suffix('.csv')}")
 
-    import csv
-    with open(csv_path, "w", newline="") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(["frame", "predicted_label"])
-        for frame_idx, label in enumerate(predictions):
-            writer.writerow([frame_idx, int(label)])
-
-    console.print(f"\n[green]Done.[/green]  {T_total} frames predicted.")
-    console.print(f"  .npy -> {npy_path}")
-    console.print(f"  .csv -> {csv_path}")
-
-    # Quick class distribution summary
-    unique, counts = np.unique(predictions, return_counts=True)
-    console.print("\nPredicted class distribution:")
-    for cls_id, cnt in zip(unique, counts):
-        pct = 100.0 * cnt / T_total
-        console.print(f"  class {cls_id:3d}: {cnt:6d} frames  ({pct:.1f}%)")
+        # Quick class distribution summary
+        unique, counts = np.unique(labels, return_counts=True)
+        console.print("\nPredicted class distribution:")
+        for cls_id, cnt in zip(unique, counts):
+            pct = 100.0 * cnt / len(labels)
+            console.print(f"  class {cls_id:3d}: {cnt:6d} frames  ({pct:.1f}%)")
 
 
 @app.command()
