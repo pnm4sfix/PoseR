@@ -88,3 +88,21 @@ def test_labels_of_the_second_animal_are_saved_with_its_own_pose(
     assert np.allclose(pose[..., 0].transpose(0, 2, 1), moving)
     assert 1 in np.load(tmp_path / "two_labels.npy")[200:240]
     assert "ind2" in messages[-1]
+
+
+def test_raising_the_threshold_leaves_only_the_strong_movements(
+    viewer, open_panel, tmp_path
+):
+    path = _write_pose_file(tmp_path / "fish.h5", ind1=_animal(80, 200, 320))
+    data, analysis = map(open_panel, ("data", "analysis"))
+    entry = _open_file(viewer, data, path)
+    _click(analysis, "Detect")
+    at_first = entry.bouts
+
+    analysis._thresh_spin.setValue(50)
+    _click(analysis, "Detect")
+
+    assert len(at_first) > 3  # the jitter between the movements counts too
+    assert len(entry.bouts) == 3
+    for bout, start in zip(entry.bouts, (80, 200, 320), strict=True):
+        assert start <= bout["start"] < bout["end"] <= start + 40

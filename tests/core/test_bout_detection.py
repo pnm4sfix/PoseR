@@ -99,12 +99,6 @@ def moving_points() -> np.ndarray:
     )
 
 
-def test_egocentric_variance_no_longer_takes_amd_threshold(moving_points):
-    # It accepted the argument and then ignored it, hardcoding the prominence.
-    with pytest.raises(TypeError):
-        egocentric_variance(moving_points, 0, 25, V, amd_threshold=2.0)
-
-
 @pytest.mark.parametrize("fps", [60, 25, 9, 2, 1])
 def test_detectors_survive_low_frame_rates(moving_points, fps):
     # int(fps / 10) hits 0 below 10 fps, and gaussian_filter1d divides by
@@ -113,13 +107,19 @@ def test_detectors_survive_low_frame_rates(moving_points, fps):
     orthogonal_variance(moving_points, 0, fps, V)
 
 
-def test_raising_amd_threshold_detects_fewer_bouts(moving_points):
+@pytest.mark.parametrize("detect", [orthogonal_variance, egocentric_variance])
+def test_raising_amd_threshold_detects_fewer_bouts(moving_points, detect):
     counts = [
-        len(orthogonal_variance(moving_points, 0, 25, V, amd_threshold=a)[0])
+        len(detect(moving_points, 0, 25, V, amd_threshold=a)[0])
         for a in (0.5, 2.0, 8.0, 30.0)
     ]
     assert counts == sorted(counts, reverse=True)
     assert counts[0] > counts[-1]
+
+
+def test_egocentric_variance_uses_a_factor_of_7_unless_told_otherwise(moving_points):
+    default, *_ = egocentric_variance(moving_points, 0, 25, V)
+    assert default == egocentric_variance(moving_points, 0, 25, V, amd_threshold=7.0)[0]
 
 
 def test_orthogonal_variance_returns_the_threshold_it_used(moving_points):

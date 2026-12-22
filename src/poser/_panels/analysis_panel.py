@@ -42,6 +42,9 @@ from poser.core.settings import resolve_output_dir
 
 log = logging.getLogger(__name__)
 
+# The defaults of the detectors in poser.core.bout_detection.
+_DEFAULT_THRESHOLDS = {"orthogonal": 2.0, "egocentric": 7.0}
+
 
 class AnalysisPanel(QWidget):
     """Bout detection and manual annotation widget.
@@ -84,7 +87,8 @@ class AnalysisPanel(QWidget):
         method_row = QHBoxLayout()
         method_row.addWidget(QLabel("Method:"))
         self._method_combo = QComboBox()
-        self._method_combo.addItems(["orthogonal", "egocentric"])
+        self._method_combo.addItems(list(_DEFAULT_THRESHOLDS))
+        self._method_combo.currentTextChanged.connect(self._on_method_changed)
         method_row.addWidget(self._method_combo)
         params_lay.addLayout(method_row)
 
@@ -124,8 +128,13 @@ class AnalysisPanel(QWidget):
         self._thresh_spin = QDoubleSpinBox()
         self._thresh_spin.setRange(0.0, 1000.0)
         self._thresh_spin.setSingleStep(0.5)
-        self._thresh_spin.setValue(5.0)
         self._thresh_spin.setDecimals(2)
+        self._thresh_spin.setToolTip(
+            "How far a movement must stand out from the rest of the recording to "
+            "count as a bout.\nA higher value finds fewer, stronger bouts. "
+            "Each method starts at its own value."
+        )
+        self._on_method_changed(self._method_combo.currentText())
         thresh_row.addWidget(self._thresh_spin)
         params_lay.addLayout(thresh_row)
 
@@ -213,6 +222,9 @@ class AnalysisPanel(QWidget):
     # ------------------------------------------------------------------
     # Slots
     # ------------------------------------------------------------------
+
+    def _on_method_changed(self, method: str) -> None:
+        self._thresh_spin.setValue(_DEFAULT_THRESHOLDS[method])
 
     def _on_frame_changed(self, event=None) -> None:
         try:
@@ -378,10 +390,11 @@ class AnalysisPanel(QWidget):
         fps = self._fps_spin.value()
         method = self._method_combo.currentText()
         center_node = min(self._center_node_spin.value(), n_nodes - 1)
+        threshold = self._thresh_spin.value()
         log.debug(
             "Detecting bouts on %s: individual %s, %d nodes x %d frames "
-            "(%d NaN coordinates set to 0), method %s, fps %d, centre node %d; "
-            "the Threshold box (%.2f) is not passed to the detector",
+            "(%d NaN coordinates set to 0), method %s, fps %d, centre node %d, "
+            "threshold %.2f",
             entry.pose_path,
             individual,
             n_nodes,
@@ -390,17 +403,25 @@ class AnalysisPanel(QWidget):
             method,
             fps,
             center_node,
-            self._thresh_spin.value(),
+            threshold,
         )
 
         try:
             if method == "egocentric":
                 bouts, *_ = egocentric_variance(
-                    points, center_node=center_node, fps=fps, n_nodes=n_nodes
+                    points,
+                    center_node=center_node,
+                    fps=fps,
+                    n_nodes=n_nodes,
+                    amd_threshold=threshold,
                 )
             else:
                 bouts, *_ = orthogonal_variance(
-                    points, center_node=center_node, fps=fps, n_nodes=n_nodes
+                    points,
+                    center_node=center_node,
+                    fps=fps,
+                    n_nodes=n_nodes,
+                    amd_threshold=threshold,
                 )
         except Exception as exc:
             log.exception(
