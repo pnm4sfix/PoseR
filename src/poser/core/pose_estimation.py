@@ -34,6 +34,8 @@ YOLO_PRETRAINED = (
     "yolo11l-pose.pt",
     "yolo11x-pose.pt",
 )
+# At least so many frames are looked at to find the brightest value of a recording.
+SAMPLE_FRAMES = 16
 
 
 class PoseEstimator:
@@ -139,7 +141,8 @@ class PoseEstimator:
         array yields (H, W) or (H, W, C) frames, from the chosen camera when it
         has a camera axis. It is read one chunk at a time, so each chunk is
         decompressed once rather than once per frame. A TIFF stack yields
-        (H, W) or (H, W, 3) BGR frames.
+        (H, W) or (H, W, 3) BGR frames. Arrays that are not 8-bit are scaled
+        to 8 bit, every frame by the same factor.
 
         Raises:
             RuntimeError: If input_load has not been called.
@@ -158,9 +161,10 @@ class PoseEstimator:
                 cap.release()
             return
 
+        factor = self._find_factor_to_8_bit()
         if isinstance(self._source, da.Array):
             for block in self._source.blocks.ravel():
-                frames = np.asarray(block, dtype=np.uint8)
+                frames = _scale_to_8_bit(np.asarray(block), factor)
                 # YOLO expects the colours in OpenCV's order, a TIFF holds RGB.
                 yield from frames[..., ::-1] if frames.ndim == 4 else frames
             return
@@ -172,7 +176,24 @@ class PoseEstimator:
                 block = self._source[start:stop, self._camera]
             else:
                 block = self._source[start:stop]
-            yield from np.ascontiguousarray(block, dtype=np.uint8)
+            yield from _scale_to_8_bit(block, factor)
+
+    def _find_factor_to_8_bit(self) -> float:
+        """Find what to multiply the opened array by; 1 when it is 8-bit already.
+
+        Values from 0 to 1 are multiplied by 255. Otherwise the brightest value
+        in a sample of frames spread over the recording becomes 255.
+        """
+        if self._source.dtype == np.uint8:
+            return 1.0
+        step = max(1, self._n_frames // SAMPLE_FRAMES)
+        if self._source.ndim == 5:
+            sample = self._source[::step, self._camera]
+        else:
+            sample = self._source[::step]
+        # A single infinite value would make all the others black.
+        sample = np.nan_to_num(np.asarray(sample), posinf=0)
+        return 255.0 / float(sample.max(initial=1))
 
     def iter_keypoints(
         self,
@@ -335,3 +356,11 @@ class PoseEstimator:
         else:
             ids = np.arange(xy.shape[0], dtype=np.int64)
         return FrameKeypoints(frame=frame, xy=xy, conf=conf, ids=ids)
+
+
+def _scale_to_8_bit(frames: np.ndarray, factor: float) -> np.ndarray:
+    """Multiply frames by factor as uint8; frames that are uint8 stay as they are."""
+    if frames.dtype != np.uint8:
+        # A frame outside the sample can be brighter than 255 after scaling.
+        frames = np.clip(np.rint(np.nan_to_num(frames) * np.float32(factor)), 0, 255)
+    return np.ascontiguousarray(frames, dtype=np.uint8)
