@@ -577,10 +577,10 @@ def skeleton_validate(
     yaml_path: Path = typer.Argument(..., help="Path to a skeleton YAML file.")
 ) -> None:
     """Validate a custom skeleton YAML file."""
-    from poser.skeletons.registry import _registry
+    from poser.skeletons.registry import SkeletonRegistry
 
     try:
-        spec = _registry.validate_yaml(yaml_path)
+        spec = SkeletonRegistry.validate_yaml(yaml_path)
         console.print(f"[green]Valid skeleton:[/green] {spec.name}  ({spec.num_nodes} nodes)")
     except Exception as exc:
         console.print(f"[red]Validation failed:[/red] {exc}")

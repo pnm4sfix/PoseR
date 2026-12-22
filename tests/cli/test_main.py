@@ -326,3 +326,21 @@ def test_init_refuses_an_unknown_species_and_names_the_known_ones(tmp_path):
     assert "cat" in result.output
     assert "zebrafish" in result.output
     assert not (tmp_path / "new").exists()
+
+
+@pytest.mark.parametrize(
+    ("edge", "exit_code", "said"),
+    [
+        ("[0, 1]", 0, "Valid skeleton: my_fish (2 nodes)"),
+        ("[0, 2]", 1, "Validation failed: Edge 0 (0, 2) references invalid node"),
+    ],
+)
+def test_skeleton_validate_says_whether_a_file_is_valid(tmp_path, edge, exit_code, said):
+    # It imported a name that does not exist, so it failed for every file.
+    skeleton = tmp_path / "my_fish.yaml"
+    skeleton.write_text(f"name: my_fish\nnum_nodes: 2\nedges: [{edge}]")
+
+    result = runner.invoke(app, ["skeleton", "validate", str(skeleton)])
+
+    assert result.exit_code == exit_code, result.output
+    assert said in " ".join(result.output.split())

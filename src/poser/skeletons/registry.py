@@ -154,21 +154,19 @@ class _SkeletonRegistry:
         self._ensure_loaded()
         return sorted(self._specs.keys())
 
-    def validate_yaml(self, yaml_path: str) -> None:
-        """Validate a skeleton YAML file without registering it.
+    def validate_yaml(self, yaml_path: str) -> BaseSkeletonSpec:
+        """Return the skeleton in a YAML file without registering it.
 
-        Prints a summary on success, raises on failure.
+        Raises:
+            ValueError: If the skeleton is not consistent.
         """
         with open(yaml_path) as f:
             data = yaml.safe_load(f)
+        if not isinstance(data, dict) or not {"name", "num_nodes"} <= data.keys():
+            raise ValueError("A skeleton file needs the lines name and num_nodes.")
         spec = YAMLSkeletonSpec(data)
         spec.validate()
-        print(f"✓ Skeleton {spec.name!r} is valid.")
-        print(f"  Nodes: {spec.num_nodes}")
-        print(f"  Edges: {len(spec.edges)}")
-        print(f"  Center node: {spec.center_node}")
-        print(f"  Head node:   {spec.head_node}")
-        print(f"  Strategy:    {spec.partition_strategy}")
+        return spec
 
 
 # Singleton
