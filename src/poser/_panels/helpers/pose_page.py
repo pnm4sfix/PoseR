@@ -389,6 +389,12 @@ class PosePage(QWidget):
             entry.stem,
             entry.video_path,
         )
+        if len(entry.coords_data) == len(coords) == 1:
+            # The same animal under another name, so its bouts have to follow it.
+            [before], [after] = entry.coords_data, coords
+            for bout in entry.bouts:
+                if entry.individual_of(bout) == before:
+                    bout["individual"] = after
         entry.pose_path = pose_path
         entry.coords_data = coords
         name = entry.layer_name("points")

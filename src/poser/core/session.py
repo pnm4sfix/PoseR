@@ -96,6 +96,14 @@ class SessionEntry:
         """
         return f"{self.stem}_{kind}"
 
+    def individual_of(self, bout: dict) -> str | None:
+        """Return the name of the bout's animal.
+
+        A bout stored without one, as in older session files, belongs to the first
+        animal; that is None while the pose data is not loaded.
+        """
+        return bout.get("individual") or next(iter(self.coords_data), None)
+
     def to_dict(self) -> dict:
         """Serialise to a JSON-safe dict (omits large arrays)."""
         bouts = []
@@ -104,8 +112,9 @@ class SessionEntry:
             kept = {
                 key: int(bout[key]) for key in ("start", "end", "label") if key in bout
             }
-            if "label_source" in bout:
-                kept["label_source"] = str(bout["label_source"])
+            for key in ("label_source", "individual"):
+                if key in bout:
+                    kept[key] = str(bout[key])
             bouts.append(kept)
         return {
             "pose_path": self.pose_path,

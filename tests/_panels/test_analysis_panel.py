@@ -92,8 +92,8 @@ def _bout_panel(session: SessionManager) -> SimpleNamespace:
         _manual_range_label=SimpleNamespace(setText=lambda text: None),
         _btn_set_end=SimpleNamespace(setEnabled=lambda enabled: None),
     )
-    panel._save_bouts_to_session = lambda bouts: (
-        AnalysisPanel._save_bouts_to_session(panel, bouts)
+    panel._save_bouts_to_session = lambda bouts, individual: (
+        AnalysisPanel._save_bouts_to_session(panel, bouts, individual)
     )
     panel._update_bout_count = lambda *args: AnalysisPanel._update_bout_count(
         panel, *args
@@ -136,7 +136,8 @@ def test_detection_logs_its_parameters_and_the_labelled_bouts_it_keeps(
     assert (
         f"Stored 1 bouts on session entry {tmp_path / 'rec_DLC.h5'}: kept its 1 "
         "labelled bouts, replaced its 1 unlabelled bouts, added 0 detected bouts "
-        "and dropped 1 that overlap a labelled bout"
+        "and dropped 1 that overlap a labelled bout; left the 0 bouts of other "
+        "individuals than ind1"
     ) in _messages(caplog, logging.DEBUG)
 
 
@@ -167,11 +168,64 @@ def test_detecting_again_keeps_the_labelled_bouts_and_adds_the_others(
     # -1 is unlabelled, so 85-95 is replaced and 90-110 added.
     assert session.active.bouts == [
         {"start": 10, "end": 30, "label": 1, "label_source": "hand"},
-        {"start": 30, "end": 45},
+        {"start": 30, "end": 45, "individual": "ind1"},
         {"start": 60, "end": 75, "label": 0},
-        {"start": 90, "end": 110},
+        {"start": 90, "end": 110, "individual": "ind1"},
     ]
     assert shown == ["Bouts detected: 4 (2 labelled kept)"]
+
+
+def test_detecting_on_one_animal_leaves_the_other_animals_bouts(tmp_path, monkeypatch):
+    # A bout of ind2 was dropped wherever ind1 had a labelled bout at the same time,
+    # and the unlabelled bouts of ind1 were replaced by those of ind2.
+    monkeypatch.setattr(
+        bout_detection,
+        "orthogonal_variance",
+        lambda points, center_node, fps, n_nodes: ([(5, 20)], None, None, None),
+    )
+    session = _recording(tmp_path, frames=200)
+    session.active.coords_data["ind2"] = session.active.coords_data["ind1"]
+    session.active.bouts = [
+        {"start": 0, "end": 30, "label": 1},  # from an older session file: ind1
+        {"start": 40, "end": 60, "individual": "ind1"},
+        {"start": 70, "end": 90, "individual": "ind2"},
+    ]
+    panel = _bout_panel(session)
+    names = ["ind1", "ind2"]
+    panel._individual_combo = SimpleNamespace(
+        currentText=lambda: "ind2", count=lambda: 2, itemText=names.__getitem__
+    )
+
+    AnalysisPanel._on_detect(panel)
+
+    assert session.active.bouts == [
+        {"start": 0, "end": 30, "label": 1},
+        {"start": 5, "end": 20, "individual": "ind2"},
+        {"start": 40, "end": 60, "individual": "ind1"},
+    ]
+
+
+def test_detecting_drops_unlabelled_bouts_of_an_animal_no_longer_in_the_poses(
+    tmp_path, monkeypatch
+):
+    # Pose estimation run again can leave an animal out. Labels are work done by hand.
+    monkeypatch.setattr(
+        bout_detection,
+        "orthogonal_variance",
+        lambda *args, **kwargs: ([(5, 20)], None, None, None),
+    )
+    session = _recording(tmp_path, frames=200)
+    session.active.bouts = [
+        {"start": 40, "end": 60, "individual": "ind2"},
+        {"start": 70, "end": 90, "label": 1, "individual": "ind2"},
+    ]
+
+    AnalysisPanel._on_detect(_bout_panel(session))
+
+    assert session.active.bouts == [
+        {"start": 5, "end": 20, "individual": "ind1"},
+        {"start": 70, "end": 90, "label": 1, "individual": "ind2"},
+    ]
 
 
 def test_detected_and_added_bouts_are_sent_with_their_entry(tmp_path, monkeypatch):
@@ -247,6 +301,7 @@ def test_added_manual_bout_is_logged(tmp_path, caplog):
 
     AnalysisPanel._on_set_end(panel)  # the viewer is on frame 8
 
+    assert panel._session.active.bouts[0]["individual"] == "ind1"
     [message] = _messages(caplog, logging.INFO)
     assert "Added manual bout 2-8 for ind1 on " in message
     assert "1 bouts in total" in message
