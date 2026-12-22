@@ -73,6 +73,18 @@ def test_every_labelled_animal_has_files_of_its_own_name(tmp_path):
     assert [np.load(file)[0, 0, 0, 0] for file in files] == [1, 2, 3, 4, 5, 6]
 
 
+def test_an_animal_can_have_a_name_that_no_file_can_have(tmp_path):
+    bout = {"start": 2, "end": 5, "label": 1}
+    both = [{**bout, "individual": name} for name in ("male/1", "female:2")]
+    fish = _entry(tmp_path / "fish.h5", *both, **{"male/1": 1.0, "female:2": 2.0})
+
+    files = save_planned_files(plan_training_files([fish]), NAMES, tmp_path)
+
+    names = [file.name for file in files]
+    assert names == ["fish_male_1_pose.npy", "fish_female_2_pose.npy"]
+    assert [np.load(file)[0, 0, 0, 0] for file in files] == [1, 2]
+
+
 def test_names_that_differ_only_in_case_do_not_share_a_file(tmp_path):
     bout = {"start": 2, "end": 5, "label": 1}
     entries = [

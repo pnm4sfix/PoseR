@@ -161,13 +161,14 @@ def test_each_animal_of_a_file_gets_its_own_predictions_file(tmp_path):
     session.add(tmp_path / "rec.h5")
     output = tmp_path / "rec_predictions.npy"
 
-    page, results = _predict(session.entries, [output], individuals=("fish1", "fish2"))
+    # DeepLabCut lets an animal have a name that no file can have.
+    page, results = _predict(session.entries, [output], individuals=("fish1", "fish/2"))
 
     assert page._inference.saved == [
         tmp_path / "rec_fish1_predictions.npy",
-        tmp_path / "rec_fish2_predictions.npy",
+        tmp_path / "rec_fish_2_predictions.npy",
     ]
-    assert [result.prefix for result in results] == ["rec.h5, fish1", "rec.h5, fish2"]
+    assert [result.prefix for result in results] == ["rec.h5, fish1", "rec.h5, fish/2"]
 
 
 def test_an_animal_does_not_replace_the_predictions_of_another_file(tmp_path):

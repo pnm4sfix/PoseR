@@ -308,6 +308,7 @@ def predict_npy(
 
     from poser.core.exceptions import PoseRError
     from poser.core.inference import Inference, predictions_file_name
+    from poser.core.io import animal_file_stem
     from poser.core.settings import resolve_device, resolve_output_dir
 
     if not pose_file.exists():
@@ -350,7 +351,8 @@ def predict_npy(
         npy_path = output_path
         if len(predictions) > 1:  # named as the Inference panel does
             stem = output_path.stem.removesuffix("_predictions")
-            npy_path = output_path.with_name(f"{stem}_{individual}_predictions.npy")
+            stem = animal_file_stem(stem, individual)
+            npy_path = output_path.with_name(f"{stem}_predictions.npy")
         inference.predictions_save(labels, npy_path)
 
         console.print(f"\n[green]Done.[/green]  {len(labels)} frames predicted.")

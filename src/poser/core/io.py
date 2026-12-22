@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from functools import partial
 from pathlib import Path
 from typing import Dict, Optional, Union
@@ -355,6 +356,11 @@ def save_coords_to_h5(coords_data: Dict, video_file: PathLike) -> str:
         Path to the written file, relative if video_file was relative.
     """
     return save_coords_as(coords_data, str(video_file) + "_poser_coords.h5")
+
+
+def animal_file_stem(stem: str, individual: str) -> str:
+    """Return <stem>_<individual>, with _ for characters that Windows forbids."""
+    return f"{stem}_" + re.sub(r'[<>:"/\\|?*]', "_", individual)
 
 
 def save_coords_as(coords_data: Dict, path: PathLike) -> str:
