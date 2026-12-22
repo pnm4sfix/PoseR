@@ -93,7 +93,7 @@ class YAMLSkeletonSpec(BaseSkeletonSpec):
     """A skeleton spec loaded from a YAML file.  Not intended for subclassing."""
 
     def __init__(self, data: dict):
-        self.name = data["name"]
+        self.name = str(data["name"] or "")  # a name such as 2024 is read as a number
         self.num_nodes = int(data["num_nodes"])
         self.node_names = data.get("node_names", [])
         self.edges = [list(e) for e in data.get("edges", [])]

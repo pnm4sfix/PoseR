@@ -253,10 +253,16 @@ def describe_checkpoint(ckpt: Any) -> Dict[str, Any]:
     sd = ckpt["state_dict"]
     num_nodes = int(sd["A"].shape[-1])
     layout = LAYOUT_BY_NODE_COUNT.get(num_nodes, "auto")
+    # The number of matrices in A tells which strategy built them.
+    strategy = {1: "uniform", 2: "distance", 3: "spatial"}[sd["A"].shape[0]]
     return {
         "num_nodes": num_nodes,
         "in_channels": int(sd["st_gcn_networks.0.gcn.conv.weight"].shape[1]),
         "num_class": int(sd["fcn.weight"].shape[0]),
         "layout": layout,
-        "graph_cfg": {"layout": layout, "num_nodes_override": num_nodes},
+        "graph_cfg": {
+            "layout": layout,
+            "strategy": strategy,
+            "num_nodes_override": num_nodes,
+        },
     }

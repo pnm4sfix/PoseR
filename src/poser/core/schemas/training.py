@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, PositiveFloat, field_validator, model_validator
 
-from poser.skeletons import get_skeleton, list_skeletons
+from poser.skeletons import SkeletonRegistry, get_skeleton, list_skeletons
 
 
 class DataConfig(BaseModel):
@@ -270,13 +270,15 @@ class TrainingConfig(BaseModel):
         """Load a ``TrainingConfig`` from a YAML file.
 
         Supports the legacy flat ``decoder_config.yml`` format as well as
-        the new nested format produced by :meth:`to_yaml`.
+        the new nested format produced by :meth:`to_yaml`. Skeleton files
+        (*.yaml) in the same folder can be used as the layout.
         """
         import yaml
 
         path = Path(path)
         with open(path) as fh:
             raw: Dict[str, Any] = yaml.safe_load(fh) or {}
+        SkeletonRegistry.register_folder(path.parent)
 
         # --- legacy flat format compatibility ---
         if "model" not in raw and "layout" in raw:
