@@ -100,7 +100,8 @@ class IdentityLayers(QObject):
         """Colour every piece by its animal and write the names beside the animals.
 
         Args:
-            chosen: The piece to show in white.
+            chosen: The piece to show in white, with a question mark while nobody has
+                named it.
         """
         project, piece = self.project, self.project.pipeline.piece
         names = project.names.name.tolist()
@@ -112,6 +113,8 @@ class IdentityLayers(QObject):
             color_dict={None: "transparent", 0: "transparent", **numbered}
         )
         labels = np.array([project.describe(p) for p in range(len(names))], object)
+        if chosen is not None and not labels[chosen]:
+            labels[chosen] = "?"
         self._names.features = {"label": labels[piece]}
         # A dot in the middle of the body would only hide the marks of the animal.
         if self._shows_heads:

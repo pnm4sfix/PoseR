@@ -94,7 +94,18 @@ def test_animals_get_the_colour_and_the_label_of_their_name(layers):
     seen = layers._outlines.colormap.color_dict
     assert np.allclose(seen[1], [1, 1, 1, 1])  # chosen, so white
     assert np.allclose(seen[3][:3], _rgb(COLOURS[0]), atol=0.01)
-    assert layers._names.features["label"][:3].tolist() == ["", "A3 0.50", "A1"]
+    assert layers._names.features["label"][:3].tolist() == ["?", "A3 0.50", "A1"]
+
+
+def test_a_question_mark_shows_which_animal_is_meant(layers):
+    # A white outline among light grey ones was easy to miss.
+    layers.project.give(2, 0)
+
+    layers.refresh(chosen=0)
+    assert layers._names.features["label"][:3].tolist() == ["?", "", "A1"]
+
+    layers.refresh(chosen=2)
+    assert layers._names.features["label"][:3].tolist() == ["", "", "A1"]
 
 
 def test_no_dot_covers_the_marks_before_the_heads_are_found(layers):
