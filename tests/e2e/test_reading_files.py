@@ -10,8 +10,12 @@ import pandas as pd
 import pytest
 import tables as tb
 import tifffile
+import torch
 import yaml
+import zarr
 from qtpy.QtWidgets import QFileDialog, QMessageBox, QPushButton
+from torch import nn
+from ultralytics import YOLO
 
 from poser import manual_bout, read_coords, save_to_h5
 from poser.core.io import read_classification_h5
@@ -220,3 +224,63 @@ def test_a_tiff_stack_opens(viewer, open_panel, tmp_path, monkeypatch):
 
     assert warnings == []
     np.testing.assert_array_equal(np.asarray(viewer.layers["fish_video"].data), stack)
+
+
+@pytest.fixture
+def spot_model(tmp_path):
+    """A real YOLO pose model that finds the brightest spot, set by hand, not trained."""
+    pytest.importorskip("lap")  # ultralytics would download it to track animals
+    layout = {
+        "nc": 1,
+        "kpt_shape": [2, 3],
+        "backbone": [[-1, 1, "Conv", [8, 3, 2]]] * 3,
+        "head": [[[2], 1, "Pose", ["nc", "kpt_shape"]]],
+    }
+    (tmp_path / "spot-pose.yaml").write_text(yaml.safe_dump(layout))
+    yolo = YOLO(tmp_path / "spot-pose.yaml")
+    yolo.model.kpt_shape = layout["kpt_shape"]
+    head = yolo.model.model[-1]
+    with torch.no_grad():
+        # Every layer passes on the mean of what it sees, so the head sees brightness.
+        for layer in yolo.model.modules():
+            if hasattr(layer, "act"):
+                layer.act = nn.Identity()
+            if isinstance(layer, nn.Conv2d) and layer is not head.dfl.conv:
+                layer.weight.fill_(1 / layer.weight[0].numel())
+        box, score, points = head.cv2[0][-1], head.cv3[0][-1], head.cv4[0][-1]
+        box.weight.zero_()
+        box.bias.copy_(torch.eye(16)[10].repeat(4) * 50)  # 10 cells to each side
+        score.weight.mul_(20)
+        score.bias.fill_(-10)  # a confidence of 0.5 at half the full brightness
+        points.weight.zero_()
+        points.bias.copy_(torch.tensor([0, 0, 9, 2, 0, 9]))  # x, y, confidence
+    yolo.save(tmp_path / "spot.pt")
+    return tmp_path / "spot.pt"
+
+
+def _spot_recording(n_frames: int) -> np.ndarray:
+    """Dark (T, 64, 64) frames from 0 to 1 with a spot that moves right, 1 pixel a frame."""
+    frames = np.zeros((n_frames, 64, 64))
+    for i in range(n_frames):
+        frames[i, 22:28, 12 + i : 18 + i] = 1
+    return frames
+
+
+def test_poses_are_found_in_zarr_recordings_that_are_not_8_bit(
+    tmp_path, run_poser, spot_model
+):
+    frames = _spot_recording(20)
+    zarr.save_array(str(tmp_path / "camera_12_bit.zarr"), (frames * 2880).astype(np.uint16))
+    zarr.save_array(str(tmp_path / "from_0_to_1.zarr"), frames.astype(np.float32))
+
+    done = run_poser(
+        "batch", "camera_12_bit.zarr", "from_0_to_1.zarr",
+        "--mode", "pose_estimation", "--checkpoint", spot_model, "--output", "poses",
+    )
+
+    assert "2/2 files processed" in done.stdout, done.stdout + done.stderr
+    for name in ("camera_12_bit", "from_0_to_1"):
+        coords = read_coords(tmp_path / "poses" / f"{name}.zarr_poser_coords.h5")
+        [spot] = coords.values()
+        np.testing.assert_allclose(np.asarray(spot["x"])[0], np.arange(20) + 15, atol=2)
+        np.testing.assert_allclose(np.asarray(spot["y"])[0], 25, atol=2)
