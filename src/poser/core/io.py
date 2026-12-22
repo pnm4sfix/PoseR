@@ -94,9 +94,6 @@ def read_dlc(
         else:
             indv = data_t[data_t.individuals == individual].copy()
 
-        if clean:
-            indv.loc[:, 0:] = indv.loc[:, 0:].interpolate(axis=1)
-
         x = indv.loc[indv.coords == "x", 0:].reset_index(drop=True)
         y = indv.loc[indv.coords == "y", 0:].reset_index(drop=True)
         ci = indv.loc[indv.coords == "likelihood", 0:].reset_index(drop=True)
