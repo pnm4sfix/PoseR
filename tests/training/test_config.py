@@ -110,3 +110,11 @@ def test_no_body_point_is_left_out_unless_the_config_says_so(tmp_path, config):
     data = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml").data
 
     assert data.confidence_threshold == 0
+
+
+def test_a_config_that_asks_for_interpolation_is_told_to_use_pad(tmp_path):
+    # It was accepted and gave the same clips as "pad".
+    (tmp_path / "decoder_config.yml").write_text("data: {T_method: interpolate}")
+
+    with pytest.raises(ValueError, match="Set T_method to \"pad\""):
+        TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
