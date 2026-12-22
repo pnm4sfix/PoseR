@@ -6,6 +6,8 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
+from napari.components import ViewerModel
 
 from poser._panels.helpers import pose_page
 from poser._panels.helpers.pose_page import PosePage, _VideoResult
@@ -210,3 +212,31 @@ def test_the_worker_logs_the_model_it_loaded_and_the_end_of_the_run(tmp_path, ca
     loaded, finished = _messages(caplog, logging.INFO)
     assert "model.pt" in loaded
     assert "finished on 1 video" in finished
+
+
+@pytest.mark.parametrize(
+    "found, owners",
+    [
+        (["ind1"], ["ind1", "ind1", "ind2"]),
+        (["ind1", "ind2"], ["individual1", None, "ind2"]),
+    ],
+)
+def test_bouts_follow_a_single_animal_into_its_new_poses(tmp_path, found, owners):
+    # A DeepLabCut animal is called individual1 and becomes ind1, so its labels
+    # belonged to nobody. With several animals nobody can tell which one it is.
+    animal = {key: np.ones((3, 10)) for key in ("x", "y", "ci")}
+    session = SessionManager()
+    entry = session.add(tmp_path / "rec_DLC.h5", tmp_path / "rec.avi")
+    entry.coords_data = {"individual1": animal}
+    entry.bouts = [
+        {"start": 1, "end": 3, "label": 1, "individual": "individual1"},
+        {"start": 4, "end": 6},  # from an older session file: the first animal
+        {"start": 7, "end": 9, "label": 1, "individual": "ind2"},  # of an earlier run
+    ]
+    page = SimpleNamespace(_viewer=ViewerModel(), _session=session)
+
+    PosePage._add_points_layer(
+        page, entry, str(tmp_path / "rec.h5"), {name: animal for name in found}
+    )
+
+    assert [b.get("individual") for b in entry.bouts] == owners

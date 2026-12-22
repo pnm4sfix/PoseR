@@ -273,6 +273,7 @@ def test_a_saved_session_keeps_its_bouts_labels_and_label_names(tmp_path):
         "ci": np.zeros(8),
         "classification": "",
         "bout_method": "manual",
+        "individual": "ind2",
     }
     saved.entries[1].bouts = [
         {"start": 2, "end": 5, "label": 3, "label_source": "hand"},
@@ -288,7 +289,7 @@ def test_a_saved_session_keeps_its_bouts_labels_and_label_names(tmp_path):
     assert session.entries[1].bouts == [
         {"start": 2, "end": 5, "label": 3, "label_source": "hand"},
         {"start": 6, "end": 9},
-        {"start": 10, "end": 14},
+        {"start": 10, "end": 14, "individual": "ind2"},
     ]
     assert session.behaviour_labels == {
         0: "other",

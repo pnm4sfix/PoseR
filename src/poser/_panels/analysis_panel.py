@@ -413,8 +413,8 @@ class AnalysisPanel(QWidget):
 
         # Detection functions return (start, end) tuples — convert to dicts
         bouts = [
-            b if isinstance(b, dict) else {"start": int(b[0]), "end": int(b[1])}
-            for b in bouts
+            {"start": int(start), "end": int(end), "individual": individual}
+            for start, end in bouts
         ]
         log.debug(
             "The %s method found %d bouts before the length filter", method, len(bouts)
@@ -437,7 +437,7 @@ class AnalysisPanel(QWidget):
             max_f,
         )
 
-        kept = self._save_bouts_to_session(bouts)
+        kept = self._save_bouts_to_session(bouts, individual)
         self._update_bout_count(kept)
         log.debug(
             "Emitting bouts_changed for %s (%d bouts)",
@@ -446,31 +446,41 @@ class AnalysisPanel(QWidget):
         )
         self.bouts_changed.emit(entry)
 
-    def _save_bouts_to_session(self, bouts: list) -> int:
-        """Store detected bouts on the active entry, keeping its labelled bouts."""
+    def _save_bouts_to_session(self, bouts: list, individual: str) -> int:
+        """Store the bouts detected on individual, keeping its labelled bouts."""
         entry = self._session.active
         if entry is None:
             return 0
+        others = [
+            b
+            for b in entry.bouts
+            if entry.individual_of(b) != individual
+            # New poses can lack an animal; of its bouts only the labelled ones stay.
+            and (entry.individual_of(b) in entry.coords_data or b.get("label", -1) >= 0)
+        ]
+        own = [b for b in entry.bouts if entry.individual_of(b) == individual]
         # Labelled bouts stay as they are, so a detected bout that shares a frame
         # with one (end frames are exclusive) is dropped.
-        kept = [b for b in entry.bouts if b.get("label", -1) >= 0]
+        kept = [b for b in own if b.get("label", -1) >= 0]
         added = [
             b
             for b in bouts
             if not any(b["start"] < k["end"] and k["start"] < b["end"] for k in kept)
         ]
-        replaced = len(entry.bouts) - len(kept)
-        entry.bouts = sorted(kept + added, key=lambda b: b["start"])
+        entry.bouts = sorted(others + kept + added, key=lambda b: b["start"])
         log.debug(
             "Stored %d bouts on session entry %s: kept its %d labelled bouts, "
             "replaced its %d unlabelled bouts, added %d detected bouts and dropped "
-            "%d that overlap a labelled bout",
+            "%d that overlap a labelled bout; left the %d bouts of other individuals "
+            "than %s",
             len(entry.bouts),
             entry.pose_path,
             len(kept),
-            replaced,
+            len(own) - len(kept),
             len(added),
             len(bouts) - len(added),
+            len(others),
+            individual,
         )
         return len(kept)
 

@@ -265,9 +265,10 @@ def manual_bout(
         individual_key: Which individual to slice.
 
     Returns:
-        Keys start, end, coords, ci, classification and bout_method. coords is
-        (V * T_window, 3) holding x, y and ci, which is the layout save_to_h5
-        writes; ci is repeated there and also given separately as (V * T).
+        Keys start, end, individual, coords, ci, classification and bout_method.
+        coords is (V * T_window, 3) holding x, y and ci, which is the layout
+        save_to_h5 writes; ci is repeated there and also given separately as
+        (V * T).
 
     Note:
         The end frame is under the key "end", matching what the panels read.
@@ -292,6 +293,7 @@ def manual_bout(
     return {
         "start": start,
         "end": end,
+        "individual": individual_key,
         "coords": coords_flat,
         "ci": ci_flat,
         "classification": "",
