@@ -92,8 +92,18 @@ class OptimiserConfig(BaseModel):
 
     learning_rate: float = Field(1e-3, gt=0.0)
     weight_decay: float = Field(1e-4, ge=0.0)
-    scheduler: Literal["cosine", "step", "none"] = "cosine"
-    warmup_epochs: int = Field(5, ge=0)
+    scheduler: Literal["cosine", "step", "reduce_on_plateau", "none"] = Field(
+        "cosine",
+        description=(
+            "How the learning rate changes during training. "
+            '"cosine": rises for warmup_epochs, then falls slowly to zero. '
+            '"step": is divided by 10 after each third of max_epochs. '
+            '"reduce_on_plateau": is halved when the validation loss has not '
+            "improved for more than 5 epochs. "
+            '"none": stays the same.'
+        ),
+    )
+    warmup_epochs: int = Field(5, ge=0, description='Used by "cosine" only.')
     auto_lr: bool = Field(False, description="Run LR-finder before training.")
 
 
