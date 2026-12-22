@@ -19,6 +19,7 @@ from matplotlib import pyplot as plt
 from ultralytics import YOLO
 
 from poser import Animation, PoseDataset, animation
+from poser._panels.helpers import PointsLayerManager
 from poser.core.frame_export import save_frame_as_yolo
 
 
@@ -130,3 +131,17 @@ def test_finetune_trains_and_names_the_folder_of_the_run(
     assert weights.parents[1] != earlier_run
     assert f"Outputs: {weights.parents[1]}" in done.stdout
     assert YOLO(weights).model.kpt_shape == [9, 3]
+
+
+def test_a_script_shows_tracked_points_over_the_frames(viewer):
+    poses = np.random.default_rng(0).uniform(0, 200, (50, 9, 2))
+    manager = PointsLayerManager(viewer)
+    layer = manager.add_individual("fish", n_nodes=9)
+    for frame, xy in enumerate(poses):
+        manager.update_frame("fish", frame, xy)
+    manager.flush()
+
+    viewer.dims.set_current_step(0, 42)
+
+    x, y = poses[42, 3]
+    assert layer.get_value((42, y, x), world=True) == 42 * 9 + 3
