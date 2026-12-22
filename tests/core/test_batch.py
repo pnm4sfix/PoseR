@@ -13,6 +13,7 @@ import csv
 import sys
 
 import numpy as np
+import pytest
 
 from poser.core import batch
 from poser.core.batch import BatchJob
@@ -217,3 +218,44 @@ def test_pose_estimation_does_not_overwrite_a_same_named_video(tmp_path, monkeyp
     ).run()
     assert [r.status for r in results] == ["ok", "error"]
     assert "rec.avi" in results[1].error
+
+
+@pytest.mark.parametrize(
+    ("second", "output_dir"),
+    [("b/rec.h5", "out"), ("b/Rec.h5", "out"), ("a/rec.csv", "out"), ("a/rec.csv", "")],
+)
+def test_behaviour_does_not_overwrite_a_same_named_recording(
+    tmp_path, monkeypatch, second, output_dir
+):
+    # Both give rec_bouts.csv in one folder, and the first one's was lost.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(batch, "decode_behaviours", lambda pose_path, *args: pose_path)
+
+    results = BatchJob(pose_files=["a/rec.h5", second], output_dir=output_dir).run()
+
+    assert [r.status for r in results] == ["ok", "error"]
+    assert f"The bouts of {second[2:]} would replace" in results[1].error
+
+
+@pytest.mark.parametrize("status", ["error", "ok"])
+def test_a_recording_without_a_result_does_not_block_a_same_named_one(
+    tmp_path, monkeypatch, status
+):
+    def decode(pose_path, *args):
+        if pose_path == "a/rec.h5" and status == "error":
+            raise ValueError("a/rec.h5 is damaged")
+        return "" if pose_path == "a/rec.h5" else "rec_bouts.csv"  # "": it has no bouts
+
+    monkeypatch.setattr(batch, "decode_behaviours", decode)
+
+    results = BatchJob(pose_files=["a/rec.h5", "b/rec.h5"], output_dir=tmp_path).run()
+
+    assert [r.status for r in results] == [status, "ok"]
+
+
+def test_same_named_recordings_can_be_decoded_beside_themselves(monkeypatch):
+    monkeypatch.setattr(batch, "decode_behaviours", lambda pose_path, *args: pose_path)
+
+    results = BatchJob(pose_files=["a/rec.h5", "b/rec.h5"]).run()
+
+    assert [r.status for r in results] == ["ok", "ok"]

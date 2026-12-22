@@ -90,7 +90,7 @@ class BatchRunner:
 
     def __init__(self, job: BatchJob):
         self._job = job
-        # What this run has already named a coords file after, under output_dir.
+        # What this run has already named an output file after.
         self._named_after: set = set()
 
     def run(self) -> List[BatchResult]:
@@ -164,6 +164,16 @@ class BatchRunner:
                 coords = estimator.coords_from_keypoints(records)
                 output = save_coords_to_h5(coords, named_after)
             else:
+                folder = Path(job.output_dir) if job.output_dir else Path(pose_path).parent
+                named_after = str(folder / Path(pose_path).stem)
+                # Fish_bouts.csv and fish_bouts.csv are one file on Windows and macOS.
+                if named_after.lower() in self._named_after:
+                    raise ValueError(
+                        f"The bouts of {Path(pose_path).name} would replace those of an "
+                        f"earlier file in this batch, as both go to {named_after}"
+                        "_bouts.csv. Decode it in a run of its own, with another "
+                        "output folder."
+                    )
                 output = decode_behaviours(
                     pose_path,
                     job.checkpoint,
@@ -171,6 +181,8 @@ class BatchRunner:
                     job.output_dir,
                     job.device,
                 )
+                if output:
+                    self._named_after.add(named_after.lower())
         except Exception as exc:
             log.error("Error processing %s: %s", pose_path, exc)
             return BatchResult(

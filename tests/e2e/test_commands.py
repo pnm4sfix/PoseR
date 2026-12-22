@@ -203,3 +203,22 @@ def test_batch_says_which_frames_each_label_is_about(decoder, run_poser, tmp_pat
     bouts = pd.read_csv(tmp_path / row.output)
     middles = (bouts["start"] + bouts["end"]) // 2
     assert (bouts["label"] == labels[middles]).mean() > 0.6
+
+
+def test_batch_keeps_the_first_of_two_recordings_with_one_name(
+    decoder, run_poser, tmp_path
+):
+    for day, bouts in (("day1", 5), ("day2", 9)):
+        (tmp_path / day).mkdir()
+        fish = _swim(seed=2, bouts=bouts)[0]
+        save_coords_as({"ind1": fish}, tmp_path / day / "fish.h5")
+    files = [Path("day1", "fish.h5"), Path("day2", "fish.h5")]
+
+    done = run_poser("batch", *files, "-w", decoder, "--output", "results")
+
+    assert "1/2 files processed" in done.stdout
+    first, second = pd.read_csv(tmp_path / "results" / "batch_manifest.csv").itertuples()
+    assert (first.status, second.status) == ("ok", "error")
+    assert "another output folder" in second.error
+    last_frame = pd.read_csv(tmp_path / first.output)["end"].max()
+    assert last_frame <= 5 * 15  # day 1 has 5 bouts of 15 frames
