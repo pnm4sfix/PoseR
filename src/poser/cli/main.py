@@ -240,20 +240,17 @@ def train(
 def predict(
     pose_file: Path = typer.Argument(..., help="Input pose HDF5 or CSV file."),
     checkpoint: Path = typer.Option(..., "--checkpoint", "-w", help="Model .ckpt / .pt file."),
-    config: Path = typer.Option("decoder_config.yml", "--config", "-c"),
     output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output .json path. Defaults to data/predictions."),
     individual: str = typer.Option("ind1", "--individual", "-i"),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Run behaviour inference on a single pose file."""
+    """Run frame-by-frame behaviour inference on a single pose file."""
     _setup_logging(verbose)
 
     from poser.api import PoseR
     from poser.core.settings import resolve_output_dir
 
-    cfg_path = config if config.exists() else None
-    poser = PoseR(config=cfg_path)
-    result = poser.predict(
+    result = PoseR().predict(
         pose_file=pose_file,
         checkpoint=checkpoint,
         individual=individual,
