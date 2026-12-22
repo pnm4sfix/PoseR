@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from poser.training.config import DataConfig, TrainingConfig
+from poser.training.config import AugmentationConfig, DataConfig, TrainingConfig
 
 
 @pytest.mark.parametrize(
@@ -75,6 +75,14 @@ def test_an_old_config_gets_its_nodes_in_the_same_way(tmp_path, old_config, node
     config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
 
     assert (config.data.center_node, config.data.head_node) == nodes
+
+
+def test_an_old_config_with_augmentation_is_augmented_as_before(tmp_path):
+    (tmp_path / "decoder_config.yml").write_text("data_cfg: {augmentation: true}")
+
+    config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+
+    assert config.augmentation == AugmentationConfig()
 
 
 @pytest.mark.parametrize("weight", [0.0, -1.0])

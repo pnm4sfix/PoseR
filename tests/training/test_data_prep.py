@@ -185,6 +185,26 @@ def test_training_inputs_are_still_augmented(pose_npy):
     assert not torch.equal(train_ds[0][0], train_ds[0][0])
 
 
+def test_augmentation_strengths_of_the_config_reach_the_training_clips(pose_npy):
+    # Whatever the config said, clips were turned by 30 degrees, shifted by 2
+    # pixels and scaled by 0 to 3.
+    config = TrainingConfig(
+        data={"T": WINDOW, "T2": WINDOW},
+        augmentation={
+            "rotate_max_deg": 0,
+            "jitter_sigma": 0,
+            "scale_range": (2, 2),
+            "shear": True,
+            "shear_max": 0,
+        },
+    )
+    train_loader, val_loader = prepare_dataset([pose_npy], config)
+    train_clip, _ = train_loader.dataset.dataset[50]
+    clip, _ = val_loader.dataset.dataset[50]
+
+    np.testing.assert_allclose(train_clip[:2], 2 * clip[:2], rtol=1e-6)
+
+
 def test_hdf5_training_bouts_are_augmented(classification_h5):
     # PoseDataset augments inside its transform branch, and the HDF5 dataset
     # was built without a transform list, so the switches did nothing for it.

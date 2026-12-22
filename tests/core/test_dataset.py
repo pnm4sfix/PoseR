@@ -7,6 +7,7 @@ import pytest
 
 from poser.core import augmentation
 from poser.core.dataset import PoseDataset
+from poser.core.schemas import AugmentationConfig
 
 SEED = 20260916
 SWITCHES = ("rotate", "jitter", "scale", "shear", "roll", "fragment")
@@ -18,14 +19,19 @@ def clips(rng) -> np.ndarray:
     return rng.normal(0, 1, (4, 3, 30, 5, 1)).astype(np.float32)
 
 
-@pytest.mark.parametrize("enabled", ["rotate", "jitter", "scale", "shear"])
-def test_augmentation_dict_applies_only_the_enabled_transform(clips, enabled):
+@pytest.mark.parametrize("enabled", SWITCHES)
+def test_augmentation_applies_only_the_enabled_transform(clips, enabled):
     # Any switch being on used to apply rotate, jitter, scale and shear
     # together, so a switch that was off still changed the training data.
+    # The switches roll and fragment did nothing.
     flags = dict.fromkeys(SWITCHES, False)
     flags[enabled] = True
     dataset = PoseDataset(
-        data=clips, labels=np.zeros(4), transform=["pad"], T=30, augmentation=flags
+        data=clips,
+        labels=np.zeros(4),
+        transform=["pad"],
+        T=30,
+        augmentation=AugmentationConfig(**flags),
     )
 
     np.random.seed(SEED)
@@ -36,7 +42,26 @@ def test_augmentation_dict_applies_only_the_enabled_transform(clips, enabled):
     np.testing.assert_allclose(sample.numpy(), expected.astype(np.float32))
 
 
-def test_augment_flag_without_dict_applies_random_augmentation(clips):
+def test_default_augmentation_is_what_poser_always_did(clips):
+    dataset = PoseDataset(
+        data=clips,
+        labels=np.zeros(4),
+        transform=["pad"],
+        T=30,
+        augmentation=AugmentationConfig(),
+    )
+
+    np.random.seed(SEED)
+    sample, _ = dataset[0]
+    np.random.seed(SEED)
+    expected = augmentation.rotate_transform(clips[0], 1)[0]
+    expected = augmentation.jitter_transform(expected, 1)[0]
+    expected = augmentation.scale_transform(expected, 1)[0]
+
+    np.testing.assert_allclose(sample.numpy(), expected.astype(np.float32))
+
+
+def test_augment_flag_without_settings_applies_random_augmentation(clips):
     dataset = PoseDataset(
         data=clips, labels=np.zeros(4), transform=["pad"], T=30, augment=True
     )
