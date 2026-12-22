@@ -42,6 +42,17 @@ def test_an_old_config_gets_the_usual_steps(tmp_path, old_config):
     assert config.data.steps == ["center", "align", "pad"]
 
 
+@pytest.mark.parametrize("old_config", ["layout: zebrafish\nT2: 300", "data_cfg: {T2: 300}"])
+def test_an_old_config_sets_only_what_it_names(tmp_path, old_config):
+    # Its made-up 25 fps went before the frame rate that the decoder stores.
+    (tmp_path / "decoder_config.yml").write_text(old_config)
+
+    data = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml").data
+
+    assert (data.fps, data.T, data.T2) == (25, 100, 300)
+    assert data.model_fields_set & {"fps", "T", "T2"} == {"T2"}
+
+
 @pytest.mark.parametrize(
     ("layout", "data", "nodes"),
     [

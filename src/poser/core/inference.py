@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 
 from ..models.registry import describe_checkpoint
 from ..models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
@@ -17,6 +17,7 @@ from .dataset import PoseDataset
 from .exceptions import CheckpointError, PoseFormatError
 from .io import read_dlc, read_poser_coords, read_sleap
 from .preprocessing import fill_missing, mirror_y
+from .schemas.training import DataConfig
 
 log = logging.getLogger(__name__)
 
@@ -39,12 +40,14 @@ def decoder_settings(checkpoint: dict) -> dict:
         num_class    hyper_parameters["num_class"], else from fcn.weight's shape
         mirror_y     data_cfg["mirror_y"], else False if
                      data_cfg["preprocess_frame"] is true, else True
+        fps          data_cfg["fps"], else None
 
     Args:
         checkpoint: A checkpoint dict, as torch.load returns it.
 
     Returns:
-        Keys transform, center_node, T, T2, head_node, num_class and mirror_y.
+        Keys transform, center_node, T, T2, head_node, num_class, mirror_y and
+        fps.
     """
     hp = checkpoint.get("hyper_parameters", {}) or {}
     data_cfg = hp.get("data_cfg", {}) or {}
@@ -74,6 +77,7 @@ def decoder_settings(checkpoint: dict) -> dict:
         "mirror_y": data_cfg.get(
             "mirror_y", not data_cfg.get("preprocess_frame", False)
         ),
+        "fps": data_cfg.get("fps"),
     }
 
 
@@ -102,18 +106,23 @@ class Inference:
         self._poses: dict[str, np.ndarray]  # each animal's pose, by its name
         self._pose: np.ndarray  # (C, T, V, M=1), the animal being decoded
 
-    def model_load(self, path: Path, device: torch.device) -> dict:
+    def model_load(
+        self, path: Path, device: torch.device, config: DataConfig | None = None
+    ) -> dict:
         """Load an ST-GCN decoder checkpoint onto device.
 
         The architecture is read from the weights, via
         models.registry.describe_checkpoint, not from stored metadata: four of
         the eight published checkpoints saved none (FR-B7). A checkpoint with no
         stored data_cfg still loads, with a warning, because its preprocessing
-        falls back to defaults that may not match its training.
+        falls back to config, or to defaults that may not match its training.
 
         Args:
             path: A .ckpt file written by training.
             device: Where to run, normally core.settings.resolve_device().
+            config: Used only for what the checkpoint does not store: all
+                settings when it stores no data_cfg, or the clip length T, which
+                earlier versions of PoseR left out.
 
         Returns:
             The decoder's preprocessing settings, from decoder_settings, for the
@@ -138,17 +147,33 @@ class Inference:
 
         architecture = describe_checkpoint(checkpoint)
         hp = checkpoint.get("hyper_parameters", {}) or {}
-        if "data_cfg" not in hp:
+        settings = decoder_settings(checkpoint)
+        if "data_cfg" not in hp and config is not None and config.model_fields_set:
+            settings.update(
+                transform=config.steps,
+                center_node=config.center_node,
+                T=config.T,
+                T2=config.T2,
+                head_node=config.head_node,
+            )
+            log.warning(
+                "%s stores no data_cfg, so the config's settings are used. Its "
+                "labels may be wrong if it was trained with other ones.",
+                path.name,
+            )
+        elif "data_cfg" not in hp:
             log.warning(
                 "%s stores no data_cfg, so its preprocessing falls back to defaults "
                 "and its labels may be wrong. Run 'poser model repair' to embed "
                 "the settings it was trained with.",
                 path.name,
             )
-        settings = decoder_settings(checkpoint)
+        graph_cfg, data_cfg = hp.get("graph_cfg") or {}, hp.get("data_cfg") or {}
+        if "T" not in data_cfg and config and config.model_fields_set & {"T", "T2"}:
+            # Whoever set only T2 in the config trained with the default T.
+            settings["T"] = config.T
         # Earlier versions of from_training_config stored num_nodes_override but
         # no mirror_y. No released decoder has num_nodes_override.
-        graph_cfg, data_cfg = hp.get("graph_cfg") or {}, hp.get("data_cfg") or {}
         self._maybe_mirrored = (
             "num_nodes_override" in graph_cfg and "mirror_y" not in data_cfg
         )
@@ -306,7 +331,9 @@ class Inference:
             log.warning(message)
         return messages
 
-    def iter_predictions(self, batch_size: int = 64) -> Iterator[np.ndarray]:
+    def iter_predictions(
+        self, batch_size: int = 64, frames: list[int] | None = None
+    ) -> Iterator[np.ndarray]:
         """Yield the selected animal's labels batch by batch, in frame order.
 
         Each frame is labelled from the T-frame window centred on it,
@@ -316,6 +343,7 @@ class Inference:
         Args:
             batch_size: Windows per forward pass. Lower it if the GPU runs out
                 of memory; it does not change the labels.
+            frames: Label only these frames, in this order. None labels all.
 
         Raises:
             RuntimeError: If model_load or input_load has not been called.
@@ -326,7 +354,10 @@ class Inference:
             raise RuntimeError("Call model_load and input_load first.")
         self._check_pose_fits_decoder()
 
-        loader = DataLoader(self._windows(), batch_size=batch_size, shuffle=False)
+        windows = self._windows()
+        if frames is not None:
+            windows = Subset(windows, frames)
+        loader = DataLoader(windows, batch_size=batch_size, shuffle=False)
         for batch, _ in loader:
             with torch.no_grad():
                 scores = self._model(batch.to(self._device))
