@@ -35,3 +35,7 @@ class CheckpointError(PoseRError):
 
 class TrainingError(PoseRError):
     """A training run did not produce a usable decoder."""
+
+
+class IdentityError(PoseRError):
+    """The animals of a recording cannot be named with these masks and examples."""
