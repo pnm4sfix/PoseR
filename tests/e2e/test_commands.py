@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 import yaml
 
 from poser import PoseR, TrainingConfig
@@ -222,3 +223,25 @@ def test_batch_keeps_the_first_of_two_recordings_with_one_name(
     assert "another output folder" in second.error
     last_frame = pd.read_csv(tmp_path / first.output)["end"].max()
     assert last_frame <= 5 * 15  # day 1 has 5 bouts of 15 frames
+
+
+def test_a_decoder_that_does_not_store_its_shape_labels_a_pose_array(
+    decoder, run_poser, tmp_path, data_dir
+):
+    # Released decoders store neither their shape nor that they learned flipped poses.
+    checkpoint = torch.load(decoder, weights_only=False)
+    data_cfg = checkpoint["hyper_parameters"]["data_cfg"]
+    del data_cfg["mirror_y"]
+    checkpoint["hyper_parameters"] = {"data_cfg": data_cfg, "graph_cfg": {"center": 4}}
+    torch.save(checkpoint, tmp_path / "released.ckpt")
+    fish, labels = _swim(seed=2, bouts=9)
+    pose = np.stack([fish[key].T for key in ("x", "y", "ci")])[..., np.newaxis]
+    np.save(tmp_path / "new_pose.npy", pose)
+
+    done = run_poser("predict-npy", "new_pose.npy", "--checkpoint", "released.ckpt")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    [saved] = (data_dir / "predictions").glob("new*.csv")
+    predictions = pd.read_csv(saved)
+    assert list(predictions["frame"]) == list(range(len(labels)))
+    assert (predictions["predicted_label"] == labels).mean() > 0.6
