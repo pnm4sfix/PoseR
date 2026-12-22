@@ -265,14 +265,14 @@ def manual_bout(
         individual_key: Which individual to slice.
 
     Returns:
-        Keys start, end, coords, ci, classification and bout_method. coords is
-        (V * T_window, 3) holding x, y and ci, which is the layout save_to_h5
-        writes; ci is repeated there and also given separately as (V * T).
+        A bout save_to_h5 can write once its classification is filled in, with
+        keys start, end, stop, coords, ci, classification and bout_method.
+        coords is (V * T_window, 3) holding frame, y and x, with frames counted
+        from the start of the bout; ci is (V * T_window).
 
     Note:
-        The end frame is under the key "end", matching what the panels read.
-        save_to_h5 reads "stop", so a bout from here cannot be saved without
-        translating the key first.
+        The end frame is under "end", which the panels read, and under "stop",
+        which save_to_h5 reads.
     """
     data = coords_data[individual_key]
     # np.array covers both shapes core.io returns: DataFrames from read_dlc,
@@ -285,13 +285,15 @@ def manual_bout(
     y_win = y[:, start:end]
     ci_win = ci[:, start:end]
 
-    coords = np.stack([x_win, y_win, ci_win], axis=-1)  # (V, T_window, 3)
+    frames = np.broadcast_to(np.arange(x_win.shape[1]), x_win.shape)
+    coords = np.stack([frames, y_win, x_win], axis=-1)  # (V, T_window, 3)
     coords_flat = coords.reshape(-1, 3)
     ci_flat = ci_win.reshape(-1)
 
     return {
         "start": start,
         "end": end,
+        "stop": end,
         "coords": coords_flat,
         "ci": ci_flat,
         "classification": "",

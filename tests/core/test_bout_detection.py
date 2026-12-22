@@ -8,6 +8,7 @@ import pytest
 from poser.core.bout_detection import (
     check_behaviour_confidence,
     egocentric_variance,
+    manual_bout,
     orthogonal_variance,
 )
 
@@ -127,3 +128,24 @@ def test_orthogonal_variance_returns_the_threshold_it_used(moving_points):
         moving_points, 0, 25, V, amd_threshold=8.0
     )
     assert threshold > 0
+
+
+# --- manual_bout --------------------------------------------------------------
+
+
+def test_a_manual_bout_holds_frame_y_x_rows_and_a_stop_frame():
+    # It held x, y and confidence, so training took the confidence for x.
+    x = np.array([[10, 11, 12, 13], [20, 21, 22, 23]])  # 2 nodes, 4 frames
+    pose = {"ind1": {"x": x, "y": x + 100, "ci": x / 100}}
+
+    bout = manual_bout(1, 3, pose, "ind1")
+
+    assert (bout["start"], bout["end"], bout["stop"]) == (1, 3, 3)
+    # Frames count from the start of the bout, as in existing classification files.
+    assert bout["coords"].tolist() == [
+        [0, 111, 11],
+        [1, 112, 12],
+        [0, 121, 21],
+        [1, 122, 22],
+    ]
+    assert bout["ci"].tolist() == [0.11, 0.12, 0.21, 0.22]
