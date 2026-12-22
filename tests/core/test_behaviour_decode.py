@@ -228,3 +228,57 @@ def test_fps_comes_from_the_config_or_else_the_decoder(
 
     assert seen["fps"] == used
     assert ("Assuming 25 frames per second" in caplog.text) == (used == 25)
+
+
+def test_an_individual_that_does_not_fit_the_decoder_is_left_out(
+    tmp_path, monkeypatch, xy_ci, caplog
+):
+    # It stopped the whole file. DeepLabCut writes such individuals, called "single".
+    x, y, ci = xy_ci
+    mouse = {"x": x, "y": y, "ci": ci}
+    single = {"x": x[:1], "y": y[:1], "ci": ci[:1]}
+    pose_paths = [
+        save_coords_to_h5({"single": single, "mouse": mouse}, tmp_path / "both"),
+        save_coords_to_h5({"single": single}, tmp_path / "alone"),
+    ]
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10)
+    monkeypatch.setattr(
+        behaviour_decode, "orthogonal_variance", lambda *args, **kwargs: ([(5, 15)],)
+    )
+
+    saved = decode_behaviours(pose_paths[0], checkpoint, None, str(tmp_path), "cpu")
+
+    assert len(np.load(saved)) == 1  # the bout of the mouse
+    assert "single is left out. The pose has 1 body points" in caplog.text
+    with pytest.raises(ValueError, match="The pose has 1 body points"):
+        decode_behaviours(pose_paths[1], checkpoint, None, str(tmp_path), "cpu")
+
+
+def test_every_animal_of_the_file_is_decoded(tmp_path, monkeypatch, xy_ci, caplog):
+    # Only the first one was, and the run said it had succeeded.
+    caplog.set_level(logging.INFO)
+    x, y, ci = xy_ci
+    coords = {
+        "mouse1": {"x": x, "y": y, "ci": ci},
+        "mouse2": {"x": x + 500, "y": y, "ci": ci},
+    }
+    pose_path = save_coords_to_h5(coords, tmp_path / "mice")
+    steps = {"center_data": False, "align_data": False}
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10, **steps)
+
+    def detect(points, **kwargs):
+        is_first = points[:, 2].mean() < 250
+        return ([(5, 15)] if is_first else [(0, 6), (8, 18)],)
+
+    def forward(self, clips):
+        is_first = clips[:, 0].mean(dim=(1, 2, 3)) < 250
+        return torch.stack([is_first, ~is_first], dim=1).float()
+
+    monkeypatch.setattr(behaviour_decode, "orthogonal_variance", detect)
+    monkeypatch.setattr(ST_GCN_18, "forward", forward)
+
+    saved = decode_behaviours(pose_path, checkpoint, None, str(tmp_path), "cpu")
+
+    assert np.load(saved).tolist() == [0, 1, 1]
+    assert "labels 0 to 0 are the bouts of mouse1" in caplog.text
+    assert "labels 1 to 2 are the bouts of mouse2" in caplog.text

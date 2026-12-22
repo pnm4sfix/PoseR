@@ -472,7 +472,11 @@ def batch(
     output_dir: Optional[Path] = typer.Option(
         None, "--output", "-o", help="Defaults to data/batch."
     ),
-    n_individuals: int = typer.Option(1, "--individuals", "-n"),
+    n_individuals: int = typer.Option(
+        1, "--individuals", "-n",
+        help="Most animals to find per frame with --mode pose_estimation. "
+        "--mode behaviour decodes every animal in the file.",
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
     """Batch process multiple pose files."""
