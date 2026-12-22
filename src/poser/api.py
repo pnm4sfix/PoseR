@@ -90,6 +90,12 @@ class PoseR:
 
         Supports DLC HDF5, SLEAP HDF5, and PoseR native HDF5.
 
+        Parameters
+        ----------
+        confidence_threshold:
+            ``x`` and ``y`` of points with a lower confidence become NaN.
+            Overrides ``config.data.confidence_threshold``.
+
         Returns
         -------
         coords_data : dict
@@ -97,10 +103,11 @@ class PoseR:
         """
         from poser.core.io import read_coords
 
-        thresh = confidence_threshold or self._config.data.confidence_threshold
+        if confidence_threshold is None:
+            confidence_threshold = self._config.data.confidence_threshold
         return read_coords(
             pose_file,
-            confidence_threshold=thresh,
+            confidence_threshold=confidence_threshold,
             bodypoints=bodypoints,
         )
 

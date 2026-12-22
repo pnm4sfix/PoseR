@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+
 import numpy as np
 import pytest
 import torch
@@ -9,6 +11,7 @@ import yaml
 from typer.testing import CliRunner
 
 from poser.cli.main import app
+from poser.core.io import save_coords_as
 
 V = 9
 COMMON, RARE = 0, 1
@@ -176,3 +179,39 @@ def test_a_clip_length_worked_out_as_zero_is_explained(train):
 
     accepted = train_on_windows(5)
     assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+
+
+def test_points_with_a_low_confidence_do_not_ruin_a_decoder(train):
+    labels = np.arange(40) % 2
+    pose = _swim(1, labels, bend=0.2)
+    # Where the tracker lost a point it wrote an impossible place. Trained on, that
+    # ends in a loss that is not a number.
+    pose[:, 20:30, 6] = np.array([3e38, 3e38, 0.1])[:, None, None]
+
+    done = train(pose, labels, data={"confidence_threshold": 0.6})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_batch_leaves_out_bouts_that_were_tracked_badly(train, data_dir, tmp_path):
+    labels = np.arange(40) % 2
+    done = train(
+        _swim(1, labels, bend=0.2), labels, data={"confidence_threshold": 0.6}
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    frames = np.arange(300)
+    moves = np.isin(frames // 25, [3, 8]) * np.sin(frames) * np.arange(1, V + 1)[:, None]
+    for name, confidence in {"seen": 0.9, "unseen": 0.1}.items():
+        coords = {"x": moves, "y": moves[:, ::-1], "ci": np.full_like(moves, confidence)}
+        save_coords_as({"ind1": coords}, tmp_path / f"{name}.h5")
+
+    decoder = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    command = ["batch", tmp_path / "seen.h5", tmp_path / "unseen.h5", "-w", decoder]
+    command += ["-c", tmp_path / "decoder_config.yml", "-o", tmp_path / "decoded"]
+    done = CliRunner().invoke(app, list(map(str, command)))
+
+    assert done.exit_code == 0, done.output
+    with open(tmp_path / "decoded" / "batch_manifest.csv", newline="") as file:
+        seen, unseen = csv.DictReader(file)
+    assert (seen["status"], unseen["status"]) == ("ok", "ok")
+    assert seen["output"] and not unseen["output"]  # without bouts there is no file

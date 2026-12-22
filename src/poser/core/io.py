@@ -169,11 +169,24 @@ def read_poser_coords(h5_file: PathLike) -> Dict:
     return coords_data
 
 
+def _without_uncertain_points(
+    coords_data: Dict, confidence_threshold: Optional[float]
+) -> Dict:
+    """Make points below confidence_threshold missing: their x and y become NaN."""
+    if not confidence_threshold:
+        return coords_data
+    for coords in coords_data.values():
+        uncertain = coords["ci"] < confidence_threshold
+        coords["x"][uncertain] = np.nan
+        coords["y"][uncertain] = np.nan
+    return coords_data
+
+
 def read_coords(
     h5_file: PathLike,
     *,
     clean: bool = False,
-    confidence_threshold: float = 0.8,
+    confidence_threshold: Optional[float] = None,
     bodypoints: Optional[list[str]] = None,
 ) -> Dict:
     """Read a pose file, detecting its format.
@@ -182,8 +195,11 @@ def read_coords(
     Anything else is tried as DeepLabCut, then SLEAP, then PoseR-native.
 
     Args:
-        clean, confidence_threshold, bodypoints: Forwarded to read_dlc and
-            ignored by the other two readers.
+        clean, bodypoints: Forwarded to read_dlc and ignored by the other two
+            readers.
+        confidence_threshold: Points with a lower confidence count as missing: x
+            and y become NaN, or are filled in when read_dlc cleans the file. None
+            keeps every point, and cleaning then uses 0.8.
 
     Returns:
         Mapping of individual to {"x", "y", "ci"}.
@@ -193,7 +209,9 @@ def read_coords(
             what each reader rejected it for.
     """
     if "poser_coords" in str(h5_file):
-        return read_poser_coords(h5_file)
+        return _without_uncertain_points(
+            read_poser_coords(h5_file), confidence_threshold
+        )
 
     attempts = (
         (
@@ -202,7 +220,9 @@ def read_coords(
                 read_dlc,
                 h5_file,
                 clean=clean,
-                confidence_threshold=confidence_threshold,
+                confidence_threshold=(
+                    0.8 if confidence_threshold is None else confidence_threshold
+                ),
                 bodypoints=bodypoints,
             ),
         ),
@@ -214,12 +234,16 @@ def read_coords(
     last_exc: Optional[Exception] = None
     for fmt, reader in attempts:
         try:
-            return reader()
+            coords_data = reader()
         except Exception as exc:
             # Format probe: any parse failure just means "not this format".
             last_exc = exc
             log.debug("%s reader rejected %s: %s", fmt, h5_file, exc)
             failures.append(f"{fmt}: {type(exc).__name__}: {exc}")
+        else:
+            if clean and fmt == "DeepLabCut":
+                return coords_data  # read_dlc has filled uncertain points in
+            return _without_uncertain_points(coords_data, confidence_threshold)
 
     raise PoseFormatError(
         f"{h5_file} is not a readable pose file. Tried:\n  "

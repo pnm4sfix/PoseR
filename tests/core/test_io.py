@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import tables as tb
 
 from poser.core.exceptions import (
     BehaviourWriteError,
@@ -138,6 +139,33 @@ def test_read_coords_detects_dlc(dlc_h5):
 
 def test_read_coords_detects_sleap(sleap_h5):
     assert list(read_coords(sleap_h5)) == ["ind1", "ind2"]
+
+
+@pytest.mark.parametrize("file_format", ["dlc", "sleap", "poser_coords"])
+def test_points_below_the_confidence_threshold_are_missing(
+    file_format, tmp_path, dlc_frame, xy_ci
+):
+    # The threshold was used with clean=True only, and for DeepLabCut files only.
+    x, y, ci = xy_ci
+    ci[2, 7] = dlc_frame.iloc[7, 2 * 3 + 2] = 0.3
+    path = tmp_path / f"rec.{file_format}.h5"
+    if file_format == "dlc":
+        dlc_frame.to_hdf(path, key="df_with_missing", mode="w")
+    elif file_format == "sleap":
+        with tb.open_file(str(path), mode="w") as f:
+            f.create_array("/", "tracks", np.stack([x, y])[None])
+            f.create_array("/", "point_scores", ci[None])
+    else:
+        path = save_coords_to_h5({"1": {"x": x, "y": y, "ci": ci}}, path)
+    uncertain = ci < 0.5
+
+    [everything] = read_coords(path).values()
+    [certain] = read_coords(path, confidence_threshold=0.5).values()
+
+    np.testing.assert_allclose(everything["x"], x)
+    np.testing.assert_allclose(certain["x"], np.where(uncertain, np.nan, x))
+    np.testing.assert_allclose(certain["y"], np.where(uncertain, np.nan, y))
+    np.testing.assert_allclose(certain["ci"], ci)
 
 
 def test_read_coords_shortcuts_on_poser_coords_in_name(tmp_path, xy_ci):

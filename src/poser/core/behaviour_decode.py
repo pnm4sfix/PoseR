@@ -46,7 +46,9 @@ def decode_behaviours(
     data_cfg = config.data if config else DataConfig()
     model_cfg = config.model if config else ModelConfig()
 
-    coords_data = read_coords(pose_path)
+    coords_data = read_coords(
+        pose_path, confidence_threshold=data_cfg.confidence_threshold
+    )
     x, y, ci_arr = _first_individual(coords_data)
 
     n_nodes = x.shape[0] if x.ndim >= 1 else 9
@@ -61,6 +63,8 @@ def decode_behaviours(
         # TrainingConfig has no amd_threshold field, so this stays the
         # orthogonal_variance default rather than becoming configurable.
         amd_threshold=2.0,
+        confidence_threshold=data_cfg.confidence_threshold,
+        ci=ci_arr if data_cfg.confidence_threshold else None,
     )
     if not bouts:
         return ""
