@@ -634,12 +634,16 @@ class DataPanel(QWidget):
             selected = -1
         self._session_list.clear()
         for i, entry in enumerate(self._session.entries):
-            icon = {"done": "🟢", "active": "🟡", "pending": "⚪"}.get(entry.status, "⚪")
+            is_active = i == self._session.active_idx
+            if entry.status == "done":
+                icon = "🟢"
+            else:
+                icon = "🟡" if is_active else "⚪"
             text = f"{icon}  {entry.stem}"
             if entry.video_path:
                 text += f"  [{Path(entry.video_path).name}]"
             item = QListWidgetItem(text)
-            if entry.status == "active":
+            if is_active:
                 font = item.font()
                 font.setBold(True)
                 item.setFont(font)

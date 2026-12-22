@@ -57,7 +57,7 @@ class SessionEntry:
     video_path:
         Path to the paired video file.
     status:
-        One of ``"loaded"``, ``"annotating"``, ``"done"``.
+        "pending" or "done". The active entry is SessionManager.active, not a status.
     coords_data:
         Decoded pose data dict (populated after loading).
     classification_data:
@@ -121,7 +121,8 @@ class SessionEntry:
         return cls(
             pose_path=d["pose_path"],
             video_path=d.get("video_path", ""),
-            status=d.get("status", "loaded"),
+            # Older files also hold "active" and "loaded", which mean not done.
+            status="done" if d.get("status") == "done" else "pending",
             layer_names=d.get("layer_names", []),
             bouts=d.get("bouts", []),
             meta=d.get("meta", {}),
@@ -254,7 +255,6 @@ class SessionManager:
             raise IndexError(f"No session entry at index {idx}")
         self._active_idx = idx
         entry = self.entries[idx]
-        entry.status = "active"
 
         if self.viewer is not None:
             # Collect all layer names belonging to other entries

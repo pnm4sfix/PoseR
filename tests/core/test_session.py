@@ -76,6 +76,39 @@ def test_next_pending_looks_after_the_active_entry_and_then_from_the_top():
     assert session.next_pending() is None
 
 
+def test_activating_an_entry_changes_no_status():
+    # It set the status to active, which stayed on every entry opened before and
+    # replaced done on a finished one.
+    session = _session(3)
+    session.mark_done(0)
+
+    session.activate(1)
+    session.activate(2)
+    session.activate(0)
+
+    assert [e.status for e in session.entries] == ["done", "pending", "pending"]
+
+
+def test_entries_saved_as_active_or_loaded_load_as_pending(tmp_path):
+    path = tmp_path / "day1.json"
+    statuses = ["active", "done", "loaded", "pending"]
+    entries = [{"pose_path": f"{s}.h5", "status": s} for s in statuses]
+    entries.append({"pose_path": "no_status.h5"})
+    path.write_text(json.dumps({"entries": entries, "active_idx": 1}))
+    session = SessionManager()
+
+    session.load(path)
+
+    assert [e.status for e in session.entries] == [
+        "pending",
+        "done",
+        "pending",
+        "pending",
+        "pending",
+    ]
+    assert session.active_idx == 1
+
+
 def test_each_session_starts_with_its_own_behaviour_label_map():
     # Label names lived in the Annotation panel and were lost when it was reopened.
     first, second = SessionManager(), SessionManager()
