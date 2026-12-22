@@ -19,10 +19,6 @@ from typing import Any, Dict, List, Optional
 log = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Viewer-keyed singleton registry
-# ---------------------------------------------------------------------------
-
 _SESSION_REGISTRY: Dict[int, "SessionManager"] = {}
 
 
@@ -42,10 +38,6 @@ def get_session(viewer) -> "SessionManager":
         _SESSION_REGISTRY[key] = SessionManager(viewer=viewer)
     return _SESSION_REGISTRY[key]
 
-
-# ---------------------------------------------------------------------------
-# Data model
-# ---------------------------------------------------------------------------
 
 @dataclass
 class SessionEntry:
@@ -146,10 +138,6 @@ class SessionEntry:
         )
 
 
-# ---------------------------------------------------------------------------
-# Session manager
-# ---------------------------------------------------------------------------
-
 class SessionManager:
     """Manages a queue of :class:`SessionEntry` objects.
 
@@ -183,10 +171,6 @@ class SessionManager:
             1: "behaviour_1",
             2: "behaviour_2",
         }
-
-    # ------------------------------------------------------------------
-    # Entry management
-    # ------------------------------------------------------------------
 
     def add(self, pose_path: str, video_path: str = "", meta: Optional[Dict] = None) -> SessionEntry:
         """Add a new entry to the session queue."""
@@ -266,10 +250,6 @@ class SessionManager:
         entry.layer_names.append(name)
         return name
 
-    # ------------------------------------------------------------------
-    # Activation (single-active model)
-    # ------------------------------------------------------------------
-
     @property
     def active_idx(self) -> int | None:
         """The index of the active entry, or None."""
@@ -342,10 +322,6 @@ class SessionManager:
         else:
             log.warning("Mark done: no index given and no active entry; nothing marked")
 
-    # ------------------------------------------------------------------
-    # Iteration helpers
-    # ------------------------------------------------------------------
-
     def next_pending(self) -> Optional[int]:
         """Return the index of the next entry not done, or None.
 
@@ -367,10 +343,6 @@ class SessionManager:
             len(self.entries),
         )
         return all(e.status == "done" for e in self.entries)
-
-    # ------------------------------------------------------------------
-    # Persistence
-    # ------------------------------------------------------------------
 
     def save(self, path=None) -> None:
         """Write current session to *path* or ``session.json`` in project_dir."""
@@ -446,10 +418,6 @@ class SessionManager:
             sum(b.get("label", -1) >= 0 for b in bouts),
             self.behaviour_labels,
         )
-
-    # ------------------------------------------------------------------
-    # String representation
-    # ------------------------------------------------------------------
 
     def __repr__(self) -> str:
         lines = [f"SessionManager({len(self.entries)} entries):"]
