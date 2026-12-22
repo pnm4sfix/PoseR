@@ -589,10 +589,28 @@ class DataPanel(QWidget):
             self, "Load session", "", "JSON (*.json)"
         )
         log.debug("Load session: dialog returned %s", path or "(cancelled)")
-        if path:
-            self._session.load(Path(path))
+        if not path:
+            return
+        replaced = {name for e in self._session.entries for name in e.layer_names}
+        names = {
+            (e.pose_path, e.video_path): e.layer_names
+            for e in self._session.entries
+            if e.layer_names
+        }
+        self._session.load(Path(path))
+        # The layers are still in the viewer, but older session files do not name them.
+        for entry in self._session.entries:
+            files = (entry.pose_path, entry.video_path)
+            entry.layer_names = names.get(files, entry.layer_names)
+        # Opening an entry hides only the layers of the entries now in the session.
+        for layer in self._viewer.layers:
+            if layer.name in replaced:
+                layer.visible = False
+        if self._session.active_idx is None:
             self._refresh_table()
-            self.active_entry_changed.emit(self._session.active)
+            self.active_entry_changed.emit(None)
+        else:
+            self._open_entry(self._session.active_idx)
 
     def _refresh_table(self) -> None:
         self._session_list.clear()
