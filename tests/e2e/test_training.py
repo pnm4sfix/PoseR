@@ -289,3 +289,17 @@ def test_a_script_trains_on_a_skeleton_file_of_the_project(
     PoseR(tmp_path / "decoder_config.yml").train([tmp_path / "rec_pose.npy"], epochs=1)
 
     assert (data_dir / "runs" / "run" / "checkpoints" / "last.ckpt").is_file()
+
+
+def test_a_skeleton_file_is_checked_and_corrected_before_training(run_poser, tmp_path):
+    skeleton = tmp_path / "my_fish.yaml"
+
+    skeleton.write_text("name: my_fish\nnum_nodes: 3\nedges: [[1, 2], [2, 3]]")
+    counted_from_one = run_poser("skeleton", "validate", "my_fish.yaml")
+    skeleton.write_text("name: my_fish\nnum_nodes: 3\nedges: [[0, 1], [1, 2]]")
+    corrected = run_poser("skeleton", "validate", "my_fish.yaml")
+
+    assert counted_from_one.returncode == 1
+    assert "Edge 1 (2, 3) references invalid node" in counted_from_one.stdout
+    assert corrected.returncode == 0, corrected.stdout + corrected.stderr
+    assert "Valid skeleton: my_fish" in corrected.stdout
