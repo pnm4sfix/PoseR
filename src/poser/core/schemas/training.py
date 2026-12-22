@@ -43,13 +43,24 @@ class DataConfig(BaseModel):
         description='Ordered list of per-clip transforms to apply. Tokens: "center", "align", "pad", "pad_flip", "flipy".',
     )
     ideal_sample_no: Optional[int] = Field(None, description="Oversample to this many samples via dynamic augmentation. None = no oversampling.")
-    T_method: Literal["pad", "window", "interpolate"] = Field(
+    T_method: Literal["pad", "window"] = Field(
         "pad",
         description=(
             '"pad" — use T directly as clip length. '
             '"window" — compute T from fps/denominator: T = 2*int(fps/denominator).'
         ),
     )
+
+    @field_validator("T_method", mode="before")
+    @classmethod
+    def _refuse_interpolate(cls, value: Any) -> Any:
+        """Tell configs written for earlier versions what to use instead."""
+        if value == "interpolate":
+            raise ValueError(
+                "T_method \"interpolate\" was removed, because clips were never "
+                "interpolated. Set T_method to \"pad\", which gives the same clips."
+            )
+        return value
 
     @model_validator(mode="after")
     def _resolve_window_T(self) -> "DataConfig":
