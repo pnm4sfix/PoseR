@@ -33,7 +33,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from poser.core.schemas.training import TrainingConfig
+from poser.core.schemas.training import BehaviourSchema, TrainingConfig
 from poser.core.session import SessionManager
 from poser.core.settings import resolve_output_dir
 
@@ -218,41 +218,35 @@ class TrainPanel(QWidget):
             folder,
             ", ".join(pf.name for pf in paired),
         )
+        self._set_num_classes(paired)
 
-        # Auto-set num_class from schema if present
-        for pf in paired:
-            stem = pf.stem[: -len("_pose")]
-            schema_path = folder / f"{stem}_schema.json"
-            if schema_path.exists():
-                import json
-                try:
-                    schema = json.loads(schema_path.read_text())
-                    # A removed label leaves a gap, so classes run to the highest index.
-                    n = max((int(k) for k in schema), default=0) + 1
-                    log.debug(
-                        "%s lists %d class(es); highest index %d",
-                        schema_path,
-                        len(schema),
-                        n - 1,
-                    )
-                    if n >= 2:
-                        self._num_class_spin.setValue(n)
-                        self._log_signal.emit(
-                            f"[INFO] num_class set to {n} from {schema_path.name}"
-                        )
-                        log.info(
-                            "num_class set to %d from %s (schema lists %d)",
-                            self._num_class_spin.value(),
-                            schema_path,
-                            len(schema),
-                        )
-                except Exception:
-                    log.debug(
-                        "Could not read the class count from %s; num_class unchanged",
-                        schema_path,
-                        exc_info=True,
-                    )
-                break
+    def _set_num_classes(self, files: list[Path]) -> None:
+        """Count the behaviours of *_pose.npy files the way training numbers them.
+
+        Without names in the config or beside the files, the box stays as it is.
+        """
+        try:
+            schemas = [BehaviourSchema.from_recording(pf) for pf in files]
+            schemas = [schema for schema in schemas if schema is not None]
+            labels = BehaviourSchema.merge(schemas).labels if schemas else {}
+            if self._config_path:
+                config = TrainingConfig.from_yaml(self._config_path)
+                labels = config.behaviour_schema.labels or labels
+        except Exception:
+            log.debug(
+                "Could not read the class count from %s; num_class unchanged",
+                files,
+                exc_info=True,
+            )
+            return
+        # A removed label leaves a gap, so classes run to the highest index.
+        n = max(labels, default=0) + 1
+        if n >= 2:
+            self._num_class_spin.setValue(n)
+            self._log_signal.emit(
+                f"[INFO] num_class set to {n}: {', '.join(labels.values())}"
+            )
+            log.info("num_class set to %d from the names of the files: %s", n, labels)
 
     def _on_add_files(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(
@@ -317,6 +311,8 @@ class TrainPanel(QWidget):
             self._epochs_spin.setValue(config.trainer.max_epochs)
         if "num_class" in config.model.model_fields_set:
             self._num_class_spin.setValue(config.model.num_class)
+        elif config.behaviour_schema.labels:
+            self._set_num_classes(self._training_files)
         if "run_name" in config.model_fields_set:
             self._run_name_edit.setText(config.run_name)
         log.info(

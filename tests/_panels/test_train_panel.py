@@ -161,6 +161,7 @@ def test_a_schema_with_a_removed_label_sets_num_class_past_its_highest_index(
     )
     chosen = []
     panel = SimpleNamespace(
+        _config_path=None,
         _file_list_label=_Label(),
         _num_class_spin=SimpleNamespace(
             setValue=chosen.append, value=lambda: chosen[-1]
@@ -168,10 +169,52 @@ def test_a_schema_with_a_removed_label_sets_num_class_past_its_highest_index(
         _log_signal=SimpleNamespace(emit=lambda text: None),
     )
     panel._update_file_label = lambda: TrainPanel._update_file_label(panel)
+    panel._set_num_classes = lambda files: TrainPanel._set_num_classes(panel, files)
 
     TrainPanel._on_add_numpy_folder(panel)
 
     assert chosen == [4]  # labels 0 to 3
+
+
+def test_num_classes_counts_the_behaviours_of_every_recording(
+    qtbot, tmp_path, monkeypatch
+):
+    # Only the names of the first recording were read, so a behaviour that was added
+    # later was missing.
+    schemas = {
+        "fish1": '{"0": "other", "1": "swim", "2": "turn"}',
+        "fish2": '{"0": "other", "1": "turn", "2": "swim", "3": "rest"}',
+        "fish3": '{"0": "other", "1": "swim", "3": "burst"}',
+    }
+    for stem, schema in schemas.items():
+        (tmp_path / f"{stem}_pose.npy").write_bytes(b"")
+        (tmp_path / f"{stem}_labels.npy").write_bytes(b"")
+        (tmp_path / f"{stem}_schema.json").write_text(schema)
+    monkeypatch.setattr(
+        train_panel,
+        "QFileDialog",
+        SimpleNamespace(getExistingDirectory=lambda *args: str(tmp_path)),
+    )
+    panel = TrainPanel(SimpleNamespace(), session=SessionManager())
+    qtbot.addWidget(panel)
+
+    panel._on_add_numpy_folder()
+
+    assert panel._num_class_spin.value() == 5  # other, swim, turn, rest and burst
+
+    # Names listed in the config win over those of the recordings, as in training.
+    config = tmp_path / "decoder_config.yml"
+    config.write_text("behaviour_schema: {labels: {0: other, 1: swim, 2: turn}}")
+    panel._config_path = config
+    panel._on_add_numpy_folder()
+
+    assert panel._num_class_spin.value() == 3
+
+    # The files may also be there before the config.
+    config.write_text("behaviour_schema: {labels: {0: other, 1: swim}}")
+    _browse_config(panel, monkeypatch, config)
+
+    assert panel._num_class_spin.value() == 2
 
 
 def _browse_config(panel: TrainPanel, monkeypatch, path) -> list[str]:
