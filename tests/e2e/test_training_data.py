@@ -295,6 +295,45 @@ def test_a_decoder_trained_here_is_scored_in_the_metrics_panel(
     assert panel._score.accuracy > 0.8
 
 
+def test_a_decoder_without_names_is_not_scored_with_those_of_another(
+    run_poser, viewer, open_panel, qtbot, tmp_path, data_dir, monkeypatch
+):
+    names = ["other", "swim", "turn"]
+    _save_recording(tmp_path, "monday", names, seed=1)
+    _save_recording(tmp_path, "tuesday", names, seed=2)
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(CONFIG))
+    done = run_poser("train", "monday_pose.npy", "--name", "run", "--num-class", "3")
+    assert done.returncode == 0, done.stdout + done.stderr
+    new, old = data_dir / "runs/run/checkpoints/last.ckpt", tmp_path / "old.ckpt"
+    checkpoint = torch.load(new, weights_only=False)
+    # Decoders trained by earlier versions stored no names.
+    checkpoint["hyper_parameters"]["data_cfg"]["label_dict"] = None
+    torch.save(checkpoint, old)
+    session = get_session(viewer)
+    session.add(tmp_path / "tuesday_pose.npy")
+    session.activate(0)
+    metrics, page = open_panel("metrics"), open_panel("inference")._decode_page
+
+    def click(button: QPushButton, answer: Path) -> None:
+        for dialog in ("getOpenFileName", "getSaveFileName"):
+            monkeypatch.setattr(
+                metrics_panel.QFileDialog, dialog, lambda *a, **k: (str(answer), "")
+            )
+        button.click()
+
+    click(metrics._labels_button, tmp_path / "tuesday_labels.npy")
+    scores = []
+    for decoder in (new, old):
+        click(page._browse_button, decoder)
+        qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
+        click(page._predict_button, tmp_path / "tuesday_predictions.npy")
+        qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
+        scores.append(metrics._summary.text())
+
+    assert "20 bouts scored" in scores[0], page._status.toPlainText()
+    assert scores[1] == "Load predictions, hand labels and class names."
+
+
 def test_frames_saved_one_by_one_train_a_decoder(
     viewer, open_panel, run_poser, tmp_path, data_dir, monkeypatch
 ):
