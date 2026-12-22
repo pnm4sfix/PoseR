@@ -23,6 +23,7 @@ def _panel(session: SessionManager, export_type: str) -> SimpleNamespace:
         _session=session,
         _export_type_combo=SimpleNamespace(currentText=lambda: export_type),
         _individual_combo=SimpleNamespace(currentText=lambda: "ind1"),
+        show_entry=lambda entry: None,
     )
 
 
@@ -62,6 +63,27 @@ def test_classification_frame_is_added_to_the_chosen_file(tmp_path, monkeypatch)
     assert (tmp_path / "swims.h5").is_file()
 
 
+def test_a_classification_frame_without_pose_data_says_so(tmp_path, monkeypatch):
+    # Such an entry holds an empty dict, so the export went on and crashed.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        analysis_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "swims.h5"))
+    )
+    shown = []
+    monkeypatch.setattr(
+        analysis_panel,
+        "QMessageBox",
+        SimpleNamespace(warning=lambda *args: shown.append(args[-1])),
+    )
+    session = SessionManager()
+    session.add("", tmp_path / "video.avi")
+    session.activate(0)
+
+    AnalysisPanel._on_export_frame(_panel(session, "Classification (behaviour)"))
+
+    assert shown == ["No pose data loaded."]
+
+
 def _recording(tmp_path, frames: int) -> SessionManager:
     """A session whose active entry holds ind1: 3 nodes over the given frames."""
     session = SessionManager()
@@ -77,9 +99,8 @@ def _bout_panel(session: SessionManager) -> SimpleNamespace:
     panel = SimpleNamespace(
         _viewer=SimpleNamespace(dims=SimpleNamespace(current_step=(8, 0, 0))),
         _session=session,
-        _individual_combo=SimpleNamespace(
-            currentText=lambda: "ind1", count=lambda: 1, itemText=lambda i: "ind1"
-        ),
+        _individual_combo=SimpleNamespace(currentText=lambda: "ind1"),
+        show_entry=lambda entry: None,
         _method_combo=SimpleNamespace(currentText=lambda: "orthogonal"),
         _fps_spin=SimpleNamespace(value=lambda: 25),
         _center_node_spin=SimpleNamespace(value=lambda: 0),
@@ -191,10 +212,7 @@ def test_detecting_on_one_animal_leaves_the_other_animals_bouts(tmp_path, monkey
         {"start": 70, "end": 90, "individual": "ind2"},
     ]
     panel = _bout_panel(session)
-    names = ["ind1", "ind2"]
-    panel._individual_combo = SimpleNamespace(
-        currentText=lambda: "ind2", count=lambda: 2, itemText=names.__getitem__
-    )
+    panel._individual_combo = SimpleNamespace(currentText=lambda: "ind2")
 
     AnalysisPanel._on_detect(panel)
 
@@ -336,6 +354,31 @@ def test_added_manual_bout_is_logged(tmp_path, caplog):
     [message] = _messages(caplog, logging.INFO)
     assert "Added manual bout 2-8 for ind1 on " in message
     assert "1 bouts in total" in message
+
+
+def test_the_individual_box_lists_the_animals_of_the_entry_shown(tmp_path, qtbot):
+    # It said ind1 until Detect or Set End, so saving a DeepLabCut frame crashed.
+    session = _recording(tmp_path, frames=10)
+    animal = session.active.coords_data.pop("ind1")
+    session.active.coords_data = {"mother": animal, "pup": animal}
+    panel = AnalysisPanel(SimpleNamespace(dims=SimpleNamespace()), session=session)
+    qtbot.addWidget(panel)
+    combo = panel._individual_combo
+
+    def listed():
+        return [combo.itemText(i) for i in range(combo.count())], combo.currentText()
+
+    assert listed() == ([], "")
+    panel.show_entry(session.active)
+    assert listed() == (["mother", "pup"], "mother")
+    combo.setCurrentText("pup")
+    panel.show_entry(session.active)
+    assert listed() == (["mother", "pup"], "pup")
+    session.active.coords_data = {"father": animal, "pup": animal}
+    panel._on_detect()  # new pose data does not have to come with a new entry
+    assert listed() == (["father", "pup"], "pup")
+    panel.show_entry(None)
+    assert listed() == ([], "")
 
 
 def test_detection_without_pose_data_logs_why_nothing_happened(monkeypatch, caplog):

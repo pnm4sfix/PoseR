@@ -101,7 +101,9 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
     resent = []
     panels = {
         "_data_cache": SimpleNamespace(active_entry_changed=_Signal()),
-        "_analysis_cache": SimpleNamespace(bouts_changed=_Signal()),
+        "_analysis_cache": SimpleNamespace(
+            bouts_changed=_Signal(), show_entry=lambda entry: None
+        ),
         "_annotation_cache": SimpleNamespace(
             annotations_changed=_Signal(),
             labels_changed=_Signal(),
@@ -137,6 +139,7 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         "Connected the Inference panel's predictions to the Ethogram",
         "Connected the Inference panel's predictions to the Metrics panel",
         "Connected the Data panel's active entry to the Annotation panel",
+        "Connected the Data panel's active entry to the Analysis panel",
         "Connected the Analysis panel's bouts to the Annotation panel",
         "Connected the Inference panel's predictions to the Annotation panel",
     ]
@@ -144,7 +147,8 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         panels["_annotation_cache"].set_predictions
     )
     assert panels["_data_cache"].active_entry_changed.slots == [
-        panels["_annotation_cache"].show_entry
+        panels["_annotation_cache"].show_entry,
+        panels["_analysis_cache"].show_entry,
     ]
     assert panels["_analysis_cache"].bouts_changed.slots == [
         panels["_annotation_cache"].show_entry
@@ -207,6 +211,25 @@ def test_an_annotation_panel_opened_after_detection_lists_the_bouts(
 
     assert panel._bout_list.count() == 2
     assert panel._bout_list.currentRow() == 1  # the first unlabelled bout
+
+
+def test_an_analysis_panel_opened_after_a_file_lists_its_animals(monkeypatch, qtbot):
+    session = SessionManager()
+    session.add("rec_DLC.h5").coords_data = {"mother": {}, "pup": {}}
+    session.activate(0)
+    viewer = SimpleNamespace(dims=SimpleNamespace())
+    monkeypatch.setattr(_factories.napari, "current_viewer", lambda: viewer)
+    monkeypatch.setattr(_factories, "get_session", lambda viewer: session)
+    monkeypatch.setattr(_factories, "_configure_logging", lambda: None)
+    monkeypatch.setattr(_factories, "_enlarge_titlebar_buttons", lambda: None)
+    monkeypatch.setattr(_factories, "_analysis_cache", {})
+    monkeypatch.setattr(_factories, "_wired", set())
+
+    panel = _factories.make_analysis_panel()
+    qtbot.addWidget(panel)
+
+    combo = panel._individual_combo
+    assert [combo.itemText(i) for i in range(combo.count())] == ["mother", "pup"]
 
 
 def test_detected_bouts_are_listed_in_an_open_annotation_panel(

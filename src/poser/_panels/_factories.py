@@ -169,6 +169,13 @@ def _wire_panels(viewer) -> None:
             _wired.add(pair)
             log.info("Connected the Data panel's active entry to the Annotation panel")
 
+    if data is not None and analysis is not None:
+        pair = (id(data), id(analysis), "analysed_entry")
+        if pair not in _wired:
+            data.active_entry_changed.connect(analysis.show_entry)
+            _wired.add(pair)
+            log.info("Connected the Data panel's active entry to the Analysis panel")
+
     if analysis is not None and annotation is not None:
         pair = (id(analysis), id(annotation), "bouts")
         if pair not in _wired:
@@ -216,7 +223,10 @@ def make_analysis_panel() -> AnalysisPanel:
     _enlarge_titlebar_buttons()
     v = napari.current_viewer()
     log.debug("Opening the analysis panel for viewer %s", id(v))
-    panel = AnalysisPanel(v, session=get_session(v))
+    session = get_session(v)
+    panel = AnalysisPanel(v, session=session)
+    # The animals of a file activated before the panel was opened.
+    panel.show_entry(session.active)
     _analysis_cache[id(v)] = panel
     _wire_panels(v)
     return panel
