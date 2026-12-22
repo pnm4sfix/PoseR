@@ -391,7 +391,7 @@ class EthogramPanel(QWidget):
                 base = p.parent / (p.stem[: -len(suffix)] + "_schema.json")
                 if base.exists():
                     try:
-                        with open(base) as fh:
+                        with open(base, encoding="utf-8") as fh:
                             raw = json.load(fh)
                         names = {int(k): v for k, v in raw.items()}
                         log.info("Loaded class names from %s: %s", base, names)

@@ -219,7 +219,7 @@ class BatchRunner:
         if not self._job.output_dir:
             return
         path = Path(self._job.output_dir) / "batch_manifest.csv"
-        with open(path, "w", newline="") as f:
+        with open(path, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=MANIFEST_COLUMNS)
             writer.writeheader()
             for r in results:

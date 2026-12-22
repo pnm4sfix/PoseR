@@ -64,7 +64,7 @@ def class_names_from_config(path: Path) -> ClassNames | None:
     numbers or strings, and labels_to_ignore may name a class or give its number.
     None if a config of the current format names no behaviours.
     """
-    raw = yaml.safe_load(Path(path).read_text())
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if "data_cfg" not in raw:
         config = TrainingConfig.from_yaml(path)
         if not config.behaviour_schema.labels:
@@ -225,7 +225,7 @@ def save_score_csv(score: DecoderScore, base: Path) -> list[Path]:
     metrics_path = base.with_name(f"{base.stem}_metrics.csv")
     matrix_path = base.with_name(f"{base.stem}_matrix.csv")
 
-    with open(metrics_path, "w", newline="") as fh:
+    with open(metrics_path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["class", "precision", "recall", "f1", "support"])
         for name in score.class_names:
@@ -239,7 +239,7 @@ def save_score_csv(score: DecoderScore, base: Path) -> list[Path]:
             ["balanced accuracy", "", "", score.balanced_accuracy, score.n_scored]
         )
 
-    with open(matrix_path, "w", newline="") as fh:
+    with open(matrix_path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["true \\ predicted", *score.class_names])
         for name, counts in zip(score.class_names, score.confusion_matrix):

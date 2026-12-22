@@ -241,3 +241,14 @@ def test_the_learning_rate_of_an_old_config_is_used(tmp_path, name):
     config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
 
     assert config.optimiser.learning_rate == 0.01
+
+
+def test_behaviours_can_have_names_in_any_language(tmp_path):
+    # Windows read the config in an encoding of its own, so rückwärts was missing there.
+    labels = {0: "other", 1: "rückwärts", 2: "állás"}
+    config = f"behaviour_schema: {{labels: {labels}}}"
+    (tmp_path / "decoder_config.yml").write_bytes(config.encode("utf-8"))
+
+    read = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+
+    assert read.behaviour_schema.labels == labels

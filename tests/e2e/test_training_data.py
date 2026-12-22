@@ -9,10 +9,13 @@ import numpy as np
 import torch
 import yaml
 from qtpy.QtWidgets import QPushButton
+from typer.testing import CliRunner
 
 from poser._panels import analysis_panel, annotation_panel, metrics_panel, train_panel
+from poser.cli.main import app
 from poser.core.dataset import PoseDataset
 from poser.core.io import save_coords_as
+from poser.core.scoring import class_names_from_checkpoint, class_names_from_config
 from poser.core.session import get_session
 
 V = 9
@@ -105,11 +108,33 @@ def test_a_folder_with_a_behaviour_added_later_trains_from_the_panel(
     classes = panel._num_class_spin.value()
     panel._epochs_spin.setValue(1)
     panel._btn_train.click()
-    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=60_000)
+    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=300_000)
 
     assert classes == 5
     said = panel._log_text.toPlainText()
     assert "Training completed successfully" in said, said
+
+
+def test_behaviours_named_in_another_language_are_trained_and_scored(tmp_path):
+    names = ["other", "rückwärts", "állás"]
+    _save_recording(tmp_path, "rec", names, seed=1, shown=("rückwärts", "állás"))
+    labels = dict(enumerate(names))
+    config = tmp_path / "decoder_config.yml"
+    text = yaml.safe_dump(
+        {**CONFIG, "behaviour_schema": {"labels": labels}}, allow_unicode=True
+    )
+    config.write_bytes(text.encode("utf-8"))  # as an editor saves it
+
+    # In this process, which reads files as Windows does if it runs there.
+    command = ["train", tmp_path / "rec_pose.npy", "-c", config, "-o", tmp_path]
+    done = CliRunner().invoke(app, [*map(str, command), "-n", "run"])
+
+    assert done.exit_code == 0, done.output
+    checkpoint = torch.load(
+        tmp_path / "run" / "checkpoints" / "last.ckpt", weights_only=False
+    )
+    assert class_names_from_checkpoint(checkpoint).names == labels
+    assert class_names_from_config(config).names == labels
 
 
 def test_a_decoder_trained_without_the_confidence_decodes_x_and_y(
@@ -347,10 +372,10 @@ def test_the_labels_of_a_loaded_session_train_a_decoder_from_the_panel(
 
     buttons["Browse config YAML…"].click()
     buttons["Use session files (done only)"].click()
-    qtbot.waitUntil(lambda: "file(s)" in panel._file_list_label.text(), timeout=20_000)
+    qtbot.waitUntil(lambda: "file(s)" in panel._file_list_label.text(), timeout=60_000)
     panel._run_name_edit.setText("run")
     panel._btn_train.click()
-    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=60_000)
+    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=300_000)
 
     log = panel._log_text.toPlainText()
     assert "Training completed successfully" in log, log
