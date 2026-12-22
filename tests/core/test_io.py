@@ -52,6 +52,23 @@ def test_read_dlc_preserves_values(dlc_h5, xy_ci):
     np.testing.assert_allclose(coords["x"].to_numpy(), x)
 
 
+def test_cleaning_fills_x_and_y_but_not_confidence(tmp_path, dlc_frame):
+    # Confidence was interpolated too, so an empty cell came back as a number.
+    dlc_frame.iloc[3] = np.nan  # a frame without a detection
+    dlc_frame.iloc[8, 2] = 0.1  # node0 is uncertain
+    path = tmp_path / "gaps.h5"
+    dlc_frame.to_hdf(path, key="df_with_missing", mode="w")
+    raw = read_dlc(path)["individual1"]
+
+    clean = read_dlc(path, clean=True)["individual1"]
+
+    np.testing.assert_array_equal(clean["ci"], raw["ci"])
+    for key in ("x", "y"):
+        node0 = raw[key].iloc[0]
+        assert clean[key].iloc[0, 3] == pytest.approx((node0[2] + node0[4]) / 2)
+        assert clean[key].iloc[0, 8] == pytest.approx((node0[7] + node0[9]) / 2)
+
+
 def test_read_dlc_rejects_other_extensions(tmp_path):
     path = tmp_path / "recording.txt"
     path.write_text("not a pose file")
