@@ -17,6 +17,9 @@ from poser.core.session import SessionEntry, SessionManager
 
 _NO_NAME = "#a8adb5"
 _CHOSEN = "#ffffff"
+# Frames by which the layers come late, so that no frame lies exactly between two mask
+# images. There, napari would show the names of both.
+_DELAY = 0.01
 
 
 class IdentityLayers(QObject):
@@ -51,7 +54,7 @@ class IdentityLayers(QObject):
             recording.paint(piece + 1),
             name=session.claim_layer_name(entry, "identity"),
             scale=(step, scale, scale),
-            translate=(0, offset, offset),
+            translate=(_DELAY, offset, offset),
             opacity=1.0,
         )
         self._outlines.contour = 1
@@ -60,6 +63,7 @@ class IdentityLayers(QObject):
             np.column_stack([recording.moment, recording.center[:, ::-1]]),
             name=session.claim_layer_name(entry, "names"),
             scale=(step, 1, 1),
+            translate=(_DELAY, 0, 0),
             size=recording.body_length / 8,
             face_color="transparent",
             border_width=0,

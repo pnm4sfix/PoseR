@@ -97,6 +97,18 @@ def test_animals_get_the_colour_and_the_label_of_their_name(layers):
     assert layers._names.features["label"][:3].tolist() == ["?", "A3 0.50", "A1"]
 
 
+def test_halfway_between_two_masks_every_animal_has_one_name(layers):
+    # napari showed the names of both neighbours there, so they flickered in a video.
+    for frame in (4, 12):
+        layers._viewer.dims.set_point(0, frame)
+
+        places = layers._names._view_data
+        assert len(places) == 3
+        # The outlines on the screen belong to the same mask image as the names.
+        for y, x in places:
+            assert layers._outlines.get_value((frame, y, x), world=True)
+
+
 def test_a_question_mark_shows_which_animal_is_meant(layers):
     # A white outline among light grey ones was easy to miss.
     layers.project.give(2, 0)
