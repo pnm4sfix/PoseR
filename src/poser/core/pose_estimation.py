@@ -13,12 +13,14 @@ from itertools import islice
 from pathlib import Path
 
 import cv2
+import dask.array as da
 import numpy as np
 import pandas as pd
 import torch
 import zarr
 
 from .schemas.pose_estimation import FrameKeypoints, InferenceMode
+from .video import TIFF_SUFFIXES, read_video
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +41,7 @@ class PoseEstimator:
 
     def __init__(self) -> None:
         self._model = None
-        self._source = None  # video Path, or an open zarr array
+        self._source = None  # video Path, an open zarr array, or a TIFF as dask array
         self._camera = 0
         self._n_frames = 0
 
@@ -74,14 +76,14 @@ class PoseEstimator:
         self._model = YOLO(source).to(device)
 
     def input_load(self, path: str | Path, camera: int = 0) -> int:
-        """Open a video file or zarr array without reading its frames.
+        """Open a video file, TIFF stack or zarr array without reading its frames.
 
         Frames are read later, one at a time, by iter_frames, so memory use
         does not grow with video length.
 
         Args:
-            path: A video file, or a zarr array store shaped (frames, H, W),
-                (frames, H, W, C) or (frames, cameras, H, W, C).
+            path: A video file, a TIFF stack, or a zarr array store shaped
+                (frames, H, W), (frames, H, W, C) or (frames, cameras, H, W, C).
             camera: Which camera of a 5-D zarr array to use. Ignored otherwise.
 
         Returns:
@@ -90,8 +92,8 @@ class PoseEstimator:
 
         Raises:
             FileNotFoundError: If path does not exist.
-            ValueError: If the video cannot be opened, the zarr array has an
-                unsupported shape, or camera is out of range.
+            ValueError: If the video cannot be opened, the zarr array or TIFF
+                has an unsupported shape, or camera is out of range.
         """
         path = Path(path)
         if not path.exists():
@@ -110,6 +112,10 @@ class PoseEstimator:
                     f"{source.shape[1]} cameras (0 to {source.shape[1] - 1})."
                 )
             n_frames = int(source.shape[0])
+        elif path.suffix.lower() in TIFF_SUFFIXES:
+            # OpenCV would read only the first page.
+            source = read_video(path)
+            n_frames = len(source)
         else:
             cap = cv2.VideoCapture(str(path))
             try:
@@ -132,7 +138,8 @@ class PoseEstimator:
         A video yields (H, W, 3) BGR frames as OpenCV decodes them. A zarr
         array yields (H, W) or (H, W, C) frames, from the chosen camera when it
         has a camera axis. It is read one chunk at a time, so each chunk is
-        decompressed once rather than once per frame.
+        decompressed once rather than once per frame. A TIFF stack yields
+        (H, W) or (H, W, 3) BGR frames.
 
         Raises:
             RuntimeError: If input_load has not been called.
@@ -149,6 +156,13 @@ class PoseEstimator:
                     ok, frame = cap.read()
             finally:
                 cap.release()
+            return
+
+        if isinstance(self._source, da.Array):
+            for block in self._source.blocks.ravel():
+                frames = np.asarray(block, dtype=np.uint8)
+                # YOLO expects the colours in OpenCV's order, a TIFF holds RGB.
+                yield from frames[..., ::-1] if frames.ndim == 4 else frames
             return
 
         chunk_len = self._source.chunks[0]

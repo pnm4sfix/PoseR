@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import tables as tb
+import tifffile
 import yaml
 from qtpy.QtWidgets import QFileDialog, QMessageBox, QPushButton
 
@@ -196,3 +197,26 @@ def test_the_viewer_shows_the_right_frames_after_the_camera_paused(
     assert warnings == []
     frames = viewer.layers["paused_video"].data
     assert [_frame_number(frames[i]) for i in (0, 70, 99, 100, 199)] == [0, 70, 99, 100, 199]
+
+
+def test_an_mkv_video_opens(viewer, open_panel, tmp_path, monkeypatch):
+    video = tmp_path / "fish.mkv"
+    _write_numbered_video(video, range(150))
+
+    warnings = _open_file(open_panel("data"), "Add Video(s)…", video, monkeypatch)
+
+    assert warnings == []
+    frames = viewer.layers["fish_video"].data
+    assert len(frames) == 150
+    assert [_frame_number(frames[i]) for i in (0, 70, 149)] == [0, 70, 149]
+
+
+def test_a_tiff_stack_opens(viewer, open_panel, tmp_path, monkeypatch):
+    stack = np.random.default_rng(0).integers(0, 4096, (150, 32, 48)).astype(np.uint16)
+    video = tmp_path / "fish.tif"
+    tifffile.imwrite(video, stack, photometric="minisblack")
+
+    warnings = _open_file(open_panel("data"), "Add Video(s)…", video, monkeypatch)
+
+    assert warnings == []
+    np.testing.assert_array_equal(np.asarray(viewer.layers["fish_video"].data), stack)
