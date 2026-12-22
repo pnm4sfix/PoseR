@@ -28,7 +28,7 @@ from qtpy.QtWidgets import (
 from poser._panels.helpers.option_help import help_button
 from poser.core.inference import Inference, predictions_file_name
 from poser.core.session import SessionEntry, SessionManager
-from poser.core.settings import resolve_device, resolve_output_dir
+from poser.core.settings import resolve_device, resolve_output_dir, settings
 
 log = logging.getLogger(__name__)
 
@@ -281,7 +281,8 @@ class DecodePage(QWidget):
                         yield f"{animal_prefix}: Warning: {message}"
 
                     batches, n_done = [], 0
-                    for labels in self._inference.iter_predictions():
+                    batch_size = settings.inference_batch_size
+                    for labels in self._inference.iter_predictions(batch_size):
                         batches.append(labels)
                         n_done += len(labels)
                         animals_done = number + n_done / max(n_frames, 1)

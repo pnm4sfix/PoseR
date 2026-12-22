@@ -6,7 +6,7 @@ Experiment parameters belong in TrainingConfig instead.
 
 Every field is read from a POSER_-prefixed environment variable, so
 
-    POSER_INFERENCE_BATCH_SIZE=64 poser batch ...
+    POSER_INFERENCE_BATCH_SIZE=8 poser batch ...
 
 overrides the default for that run. Import the module-level ``settings``
 rather than constructing Settings, so one object is shared process-wide.
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     )
 
     inference_batch_size: int = Field(
-        16,
+        64,
         ge=1,
         description="Clips per forward pass during behaviour decoding. "
         "Lower it if inference runs out of GPU memory.",

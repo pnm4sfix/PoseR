@@ -17,7 +17,10 @@ import torch
 import yaml
 
 from poser import PoseR, TrainingConfig
+from poser._panels.helpers import decode_page
 from poser.core.io import read_classification_h5, save_coords_as
+from poser.core.session import get_session
+from poser.core.settings import settings
 
 V = 9
 LEFT, RIGHT = 0, 1
@@ -262,3 +265,29 @@ def test_recordings_named_with_a_dot_keep_their_own_predictions(
     saved = data_dir / "predictions"
     assert len(pd.read_csv(saved / "fish.day1_predictions.csv")) == 5 * 15
     assert len(pd.read_csv(saved / "fish.day2_predictions.csv")) == 9 * 15
+
+
+def test_the_memory_setting_works_in_the_inference_panel(
+    decoder, viewer, open_panel, qtbot, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(settings, "inference_batch_size", 4)
+    save_coords_as({"ind1": _swim(seed=2, bouts=2)[0]}, tmp_path / "new.h5")
+    session = get_session(viewer)
+    session.add(tmp_path / "new.h5")
+    session.activate(0)
+    page = open_panel("inference")._decode_page
+    dialog, saved = decode_page.QFileDialog, tmp_path / "labels.npy"
+    monkeypatch.setattr(dialog, "getOpenFileName", lambda *a, **k: (str(decoder), ""))
+    monkeypatch.setattr(dialog, "getSaveFileName", lambda *a, **k: (str(saved), ""))
+    page._browse_button.click()
+    qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
+    at_once = []
+    page._inference._model.register_forward_pre_hook(
+        lambda model, clips: at_once.append(len(clips[0]))
+    )
+
+    page._predict_button.click()
+    qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
+
+    assert at_once == [4] * 7 + [2], page._status.toPlainText()  # 30 frames
+    assert len(np.load(saved)) == 30
