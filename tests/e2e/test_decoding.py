@@ -68,13 +68,19 @@ def train(tmp_path, data_dir, run_poser):
 
 @pytest.fixture
 def decode(tmp_path, viewer, open_panel, qtbot, monkeypatch):
-    """Decode a pose in the Inference panel; returns the labels and the status box."""
+    """Decode a pose in the Inference panel; returns the labels and the status box.
+
+    The labels are those of the first animal.
+    """
 
     def run(checkpoint: Path, pose: np.ndarray) -> tuple[np.ndarray, str]:
         monkeypatch.setattr(settings, "device", "cpu")
-        x, y, ci = pose[..., 0].swapaxes(1, 2)
+        coords = {}
+        for number in range(pose.shape[-1]):
+            x, y, ci = pose[..., number].swapaxes(1, 2)
+            coords[f"ind{number + 1}"] = {"x": x, "y": y, "ci": ci}
         pose_file = tmp_path / "new.h5"
-        save_coords_as({"ind1": {"x": x, "y": y, "ci": ci}}, pose_file)
+        save_coords_as(coords, pose_file)
         data = open_panel("data")
         get_session(viewer).add(pose_file)
         data._refresh_table()
@@ -82,7 +88,7 @@ def decode(tmp_path, viewer, open_panel, qtbot, monkeypatch):
         data._on_activate()
 
         page = open_panel("inference")._decode_page
-        output = tmp_path / "new_predictions.npy"
+        suggested = str(tmp_path / "new_predictions.npy")
         monkeypatch.setattr(
             decode_page.QFileDialog,
             "getOpenFileName",
@@ -91,15 +97,16 @@ def decode(tmp_path, viewer, open_panel, qtbot, monkeypatch):
         monkeypatch.setattr(
             decode_page.QFileDialog,
             "getSaveFileName",
-            lambda *args, **kwargs: (str(output), ""),
+            lambda *args, **kwargs: (suggested, ""),
         )
         page._browse_button.click()
         qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
         page._predict_button.click()
         qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
         status = page._status.toPlainText()
-        assert output.is_file(), status
-        return np.load(output), status
+        outputs = sorted(tmp_path.glob("new*_predictions.npy"))
+        assert outputs, status
+        return np.load(outputs[0]), status
 
     return run
 
@@ -153,3 +160,21 @@ def test_the_starter_config_decodes_animals_that_face_any_way(
     predictions, _ = decode(checkpoint, pose)
 
     assert (predictions == labels).mean() > 0.6
+
+
+def test_two_animals_in_one_recording_get_their_own_labels(
+    train, decode, open_panel, tmp_path
+):
+    checkpoint = train(*_swim(seed=1))
+    first, labels = _swim(seed=2, bouts=8)
+    # Filmed with a second animal that turns the other way at every moment.
+    second = _swim(seed=3, bouts=9)[0][:, 15:]
+    ethogram = open_panel("ethogram")
+
+    of_first, status = decode(checkpoint, np.concatenate([first, second], axis=-1))
+    of_second = np.load(tmp_path / "new_ind2_predictions.npy")
+
+    assert (of_first == labels).mean() > 0.6
+    assert (of_second == 1 - labels).mean() > 0.6
+    np.testing.assert_array_equal(ethogram._predictions, of_first)
+    assert "panels show ind1, the first animal of the file" in status
