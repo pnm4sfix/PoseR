@@ -7,6 +7,7 @@ import sys
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 import yaml
 from typer.testing import CliRunner
@@ -212,3 +213,26 @@ def test_model_repair_writes_under_data_models_by_default(tmp_path, monkeypatch)
 
     assert result.exit_code == 0, result.output
     assert (tmp_path / "data" / "models" / "decoder.repaired.ckpt").is_file()
+
+
+@pytest.mark.parametrize(
+    ("species", "nodes"), [("zebrafish", (9, 5, 0)), ("ntu_rgbd", (25, 20, 3))]
+)
+def test_init_writes_the_nodes_of_the_species(tmp_path, species, nodes):
+    # Every species got 9 nodes with centre and head at node 0, which switches
+    # alignment off without a word.
+    result = runner.invoke(app, ["init", str(tmp_path), "--species", species])
+
+    assert result.exit_code == 0, result.output
+    config = yaml.safe_load((tmp_path / "decoder_config.yml").read_text())
+    data, model = config["data"], config["model"]
+    assert (model["num_nodes"], data["center_node"], data["head_node"]) == nodes
+
+
+def test_init_refuses_an_unknown_species_and_names_the_known_ones(tmp_path):
+    result = runner.invoke(app, ["init", str(tmp_path / "new"), "--species", "cat"])
+
+    assert result.exit_code == 1
+    assert "cat" in result.output
+    assert "zebrafish" in result.output
+    assert not (tmp_path / "new").exists()

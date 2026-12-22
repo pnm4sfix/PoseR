@@ -85,6 +85,15 @@ def prepare_dataset(
     mcfg = config.model
     aug = config.augmentation
 
+    centred_and_aligned = {"center", "align"} <= set(dcfg.steps)
+    if centred_and_aligned and dcfg.center_node == dcfg.head_node:
+        log.warning(
+            "Animals are not turned to face the same way, although alignment is on: "
+            "center_node and head_node are both %d. Set them to two different body "
+            "points in the config.",
+            dcfg.center_node,
+        )
+
     aug_flags = {
         "rotate": aug.rotate,
         "jitter": aug.jitter,
