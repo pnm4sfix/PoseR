@@ -729,29 +729,8 @@ class AnalysisPanel(QWidget):
                     "wrong one can be moved."
                 )
 
-        # map individual name to index
-        ind_names = sorted(set(inds))
-        try:
-            ind_idx = int(individual.replace("ind", "")) - 1
-        except Exception:
-            log.debug(
-                "No individual number in %s; using individual 0 of the Points layer",
-                individual,
-                exc_info=True,
-            )
-            ind_idx = 0
-
-        ind_mask = inds == ind_idx
-        if not ind_mask.any():
-            # fallback: just use all points at this frame
-            log.debug(
-                "No points of individual %d at frame %d; using all %d points",
-                ind_idx,
-                frame_idx,
-                len(xs),
-            )
-            ind_mask = np.ones(len(xs), dtype=bool)
-
+        # ind holds the place of each animal in the pose data.
+        ind_mask = inds == list(poses).index(individual)
         keypoints = np.full((n_nodes, 3), np.nan)
         keypoints[nodes[ind_mask]] = np.stack([xs, ys, confs], axis=-1)[ind_mask]
         return keypoints

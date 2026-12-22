@@ -286,14 +286,16 @@ def test_a_yolo_frame_is_saved_when_another_animals_pose_data_is_shorter(
     assert _yolo_label(panel, tmp_path, 4) == []
 
 
-def test_a_yolo_frame_with_only_another_animal_is_not_saved_as_empty(
-    qtbot, tmp_path, monkeypatch
+@pytest.mark.parametrize("layer_visible", [True, False])
+def test_a_yolo_frame_with_only_another_animal_is_not_saved(
+    qtbot, tmp_path, monkeypatch, layer_visible
 ):
+    # With the layer visible, the other animal was saved as the chosen one.
     here = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
     away = {key: np.full((4, 5), np.nan) for key in ("x", "y", "ci")}
     coords_data = {"ind1": here, "ind2": away}
     panel = _yolo_panel(qtbot, tmp_path, monkeypatch, coords_data)
-    panel._viewer.layers["fish_points"].visible = False
+    panel._viewer.layers["fish_points"].visible = layer_visible
     shown = _shown_messages(monkeypatch)
     panel.show_entry(panel._session.active)
     panel._individual_combo.setCurrentText("ind2")
@@ -302,6 +304,26 @@ def test_a_yolo_frame_with_only_another_animal_is_not_saved_as_empty(
 
     assert "ind2 was not found in frame" in shown[-1]
     assert not (tmp_path / "labels").exists()
+
+
+@pytest.mark.parametrize(
+    "names", [("individual1", "individual2"), ("mother", "pup"), ("ind1", "ind10", "ind2")]
+)
+def test_a_yolo_frame_holds_the_chosen_animal_whatever_its_name(
+    qtbot, tmp_path, monkeypatch, names
+):
+    # The place of the animal was guessed from its name, which works for ind1 and ind2.
+    coords_data = {
+        name: {key: np.full((4, 5), 10.0 * place) for key in ("x", "y", "ci")}
+        for place, name in enumerate(names, 1)
+    }
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, coords_data)
+    panel.show_entry(panel._session.active)
+
+    for place, name in enumerate(names, 1):
+        panel._individual_combo.setCurrentText(name)
+        label = _yolo_label(panel, tmp_path, 2)
+        assert float(label[5]) == place / 10, name
 
 
 def _recording(tmp_path, frames: int) -> SessionManager:
