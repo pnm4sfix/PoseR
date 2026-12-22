@@ -70,6 +70,13 @@ def test_a_named_device_is_logged(monkeypatch, caplog):
     assert record.getMessage() == "Using device cpu, as POSER_DEVICE asks"
 
 
+def test_a_requested_device_goes_before_the_one_in_the_settings(monkeypatch):
+    monkeypatch.setattr(settings, "device", "cuda")
+
+    assert resolve_device("cpu").type == "cpu"
+    assert resolve_device("CPU").type == "cpu"  # as POSER_DEVICE=CPU does
+
+
 def test_the_device_auto_picks_is_logged_with_the_reason(monkeypatch, caplog):
     caplog.set_level(logging.DEBUG, logger="poser")
     monkeypatch.setattr(settings, "device", "auto")

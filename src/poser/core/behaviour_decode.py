@@ -26,6 +26,7 @@ def decode_behaviours(
     checkpoint: str = "",
     config: Optional[TrainingConfig] = None,
     output_dir: str = "",
+    device: str = "auto",
 ) -> str:
     """Classify the bouts in one pose file and save the predictions.
 
@@ -35,6 +36,7 @@ def decode_behaviours(
         config: Supplies the bout detection and preprocessing parameters.
             None uses the DataConfig and ModelConfig defaults.
         output_dir: Where to write the .npy. Empty writes beside pose_path.
+        device: Where to run, as core.settings.resolve_device takes it.
 
     Returns:
         Path to the written predictions, or an empty string when no bouts
@@ -95,7 +97,7 @@ def decode_behaviours(
         head_node=data_cfg.head_node,
     )
 
-    predictions = _predict(padded, model_cfg.architecture, checkpoint)
+    predictions = _predict(padded, model_cfg.architecture, checkpoint, device)
 
     pose_file = Path(pose_path)
     out_dir = Path(output_dir) if output_dir else pose_file.parent
@@ -135,7 +137,9 @@ def _points_from_coords(
     ).astype(float)
 
 
-def _predict(padded: np.ndarray, architecture: str, checkpoint: str) -> np.ndarray:
+def _predict(
+    padded: np.ndarray, architecture: str, checkpoint: str, requested_device: str
+) -> np.ndarray:
     """Run the classifier over the padded bouts and return one label each."""
     if not checkpoint:
         raise CheckpointError(
@@ -147,7 +151,7 @@ def _predict(padded: np.ndarray, architecture: str, checkpoint: str) -> np.ndarr
     # so this module cannot reach the registry at import time
     from ..models.registry import load_model
 
-    device = resolve_device()
+    device = resolve_device(requested_device)
     model = load_model(architecture, checkpoint, map_location=str(device))
     model.eval().to(device)
 

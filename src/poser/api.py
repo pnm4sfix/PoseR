@@ -48,7 +48,8 @@ class PoseR:
         :class:`~poser.training.config.TrainingConfig` instance.
         If ``None``, a default configuration is used.
     device:
-        Inference device — ``"cpu"``, ``"cuda"``, ``"mps"``, or ``"auto"``.
+        Device of :meth:`predict` and :meth:`batch` — ``"cpu"``, ``"cuda"``,
+        ``"mps"``, or ``"auto"``.  One that this computer lacks is a ``ValueError``.
     """
 
     def __init__(
@@ -56,6 +57,7 @@ class PoseR:
         config: Optional[Union[str, Path, "TrainingConfig"]] = None,
         device: str = "auto",
     ):
+        from poser.core.settings import resolve_device  # lazy: imports torch
         from poser.training.config import TrainingConfig
 
         if config is None:
@@ -65,6 +67,8 @@ class PoseR:
         else:
             self._config = TrainingConfig.from_yaml(config)
 
+        if device != "auto":
+            resolve_device(device)  # stops here if there is no such device
         self._device = device
 
     # ------------------------------------------------------------------
@@ -241,7 +245,7 @@ class PoseR:
             raise ValueError("Provide either pose_file or coords_data.")
 
         inference = Inference()
-        inference.model_load(checkpoint, resolve_device())
+        inference.model_load(checkpoint, resolve_device(self._device))
         inference.input_load(pose_file if coords_data is None else None, coords_data)
         individual = _choose_individual(inference.individuals, individual)
         inference.individual_select(individual)
@@ -279,6 +283,7 @@ class PoseR:
             config=self._config,
             output_dir=Path(output_dir) if output_dir else resolve_output_dir("batch"),
             n_individuals=n_individuals,
+            device=self._device,
         )
         return job.run()
 
