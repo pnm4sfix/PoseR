@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+import tables as tb
+import yaml
 from qtpy.QtWidgets import QFileDialog, QMessageBox, QPushButton
 
 
@@ -49,3 +51,50 @@ def test_a_deeplabcut_file_with_two_animals_opens(
     assert len(points.data) == 2 * 2 * 29  # animals, body points, frames
     assert set(points.data[points.properties["ind"] == 0][:, 2]) == {1}
     assert set(points.data[points.properties["ind"] == 1][:, 2]) == {200}
+
+
+@pytest.fixture
+def decoder(tmp_path, run_poser, data_dir):
+    """A decoder of two behaviours, trained for one epoch on made-up fish poses."""
+    rng = np.random.default_rng(0)
+    pose = rng.normal(50, 5, (3, 60, 9, 1)).astype(np.float32)  # (C, T, V, M)
+    np.save(tmp_path / "training_pose.npy", pose)
+    np.save(tmp_path / "training_labels.npy", np.arange(60) // 10 % 2)
+    config = {
+        "data": {"T": 10, "T2": 10, "center_node": 5},
+        "model": {"layout": "zebrafish", "num_class": 2, "num_nodes": 9},
+        "trainer": {"max_epochs": 1, "accelerator": "cpu"},
+    }
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
+
+    done = run_poser("train", "training_pose.npy", "--config", "decoder_config.yml")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    [checkpoint] = data_dir.glob("runs/**/last.ckpt")
+    return checkpoint
+
+
+def test_a_sleap_file_is_decoded_without_opening_it_first(
+    viewer, open_panel, decoder, tmp_path, monkeypatch, qtbot
+):
+    sleap = tmp_path / "fish.analysis.h5"
+    with tb.open_file(str(sleap), "w") as f:  # one track of 9 nodes over 40 frames
+        f.create_array("/", "tracks", np.random.default_rng(1).normal(50, 5, (1, 2, 9, 40)))
+        f.create_array("/", "point_scores", np.ones((1, 9, 40)))
+    answers = {
+        "getOpenFileNames": ([str(sleap)], ""),
+        "getOpenFileName": (str(decoder), ""),
+        "getExistingDirectory": str(tmp_path),
+    }
+    for dialog, answer in answers.items():
+        monkeypatch.setattr(QFileDialog, dialog, lambda *_, answer=answer: answer)
+    _click(open_panel("data"), "Add Pose File(s)…")
+    page = open_panel("inference")._decode_page
+
+    _click(page, "Browse for checkpoint (.ckpt)…")
+    qtbot.waitUntil(page._predict_all_button.isEnabled, timeout=60_000)
+    _click(page, "▶▶  Predict behaviours (all session files)")
+    qtbot.waitUntil(page._predict_all_button.isEnabled, timeout=60_000)
+
+    assert "ERROR" not in page._status.toPlainText()
+    assert len(np.load(tmp_path / "fish.analysis_predictions.npy")) == 40
