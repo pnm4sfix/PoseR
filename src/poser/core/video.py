@@ -30,6 +30,8 @@ def read_video(path: str | Path) -> da.Array:
     n_frames = props.n_images
     if not n_frames:
         raise OSError("Could not read video metadata")
+    frame_times = _frame_times(path)
+    n_frames = len(frame_times)
     # props.shape is (H, W, C) or (N, H, W, C), so count from the end.
     height, width = int(props.shape[-3]), int(props.shape[-2])
 
@@ -45,40 +47,61 @@ def read_video(path: str | Path) -> da.Array:
         count = min(CHUNK_FRAMES, n_frames - start)
         shape = (count, height, width) if grey else (count, height, width, 3)
         chunk = dask.delayed(_read_chunk)(
-            path, start, count, height, width, grey, props.dtype
+            path, frame_times[start], count, height, width, grey, props.dtype
         )
         chunks.append(da.from_delayed(chunk, shape=shape, dtype=props.dtype))
     return da.concatenate(chunks, axis=0)
 
 
+def _frame_times(path: str) -> list[tuple[int, int]]:
+    """Read when each frame is shown and where to seek for it, without decoding.
+
+    Returns:
+        One pair of timestamps per frame, in the order the frames are shown:
+        its own, and the one a seek needs to reach the keyframe before it.
+    """
+    with av.open(path) as container:
+        # Files store frames in decoding order (dts), which can differ from the
+        # order they are shown in (pts). Seeking goes by the decoding order.
+        packets = sorted(
+            (
+                packet.pts,
+                packet.pts if packet.dts is None else packet.dts,
+                packet.is_keyframe,
+                packet.is_discard,
+            )
+            for packet in container.demux(video=0)
+            if packet.pts is not None
+        )
+    times = []
+    for shown_time, decoded_time, is_keyframe, is_discard in packets:
+        if is_keyframe or not times:
+            seek_time = decoded_time
+        # A trimmed file marks the frames that no player shows.
+        if not is_discard:
+            times.append((shown_time, seek_time))
+    return times
+
+
 def _read_chunk(
     path: str,
-    start: int,
+    first_frame: tuple[int, int],
     count: int,
     height: int,
     width: int,
     grey: bool,
     dtype: np.dtype,
 ) -> np.ndarray:
-    """Decode count frames from start: seek to the keyframe before, read forward."""
+    """Decode count frames from first_frame on, a pair from _frame_times."""
+    first_time, seek_time = first_frame
     shape = (count, height, width) if grey else (count, height, width, 3)
     out = np.empty(shape, dtype=dtype)
     written = 0
     with av.open(path) as container:
         stream = container.streams.video[0]
-        fps = float(stream.average_rate or stream.guessed_rate or 25.0)
-        time_base = float(stream.time_base)
-        if start > 0:
-            target = int(start / fps / time_base)
-            container.seek(target, stream=stream, backward=True, any_frame=False)
+        container.seek(seek_time, stream=stream, backward=True, any_frame=False)
         for frame in container.decode(stream):
-            # The frame's index, from its timestamp: a seek lands on a keyframe
-            # at or before start, so the frames before start are skipped.
-            if frame.pts is not None:
-                index = int(round(float(frame.pts or 0) * time_base * fps))
-            else:
-                index = start + written
-            if index < start:
+            if frame.pts is not None and frame.pts < first_time:
                 continue
             if written >= count:
                 break
