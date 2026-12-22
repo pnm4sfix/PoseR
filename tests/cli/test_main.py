@@ -109,33 +109,28 @@ def test_predict_says_in_plain_words_what_is_wrong(
     assert message in result.output
 
 
-class _StubDecoder:
-    """Stands in for a loaded ST_GCN_18 and labels every window class 1."""
-
-    def eval(self):
-        return self
-
-    def to(self, device):
-        return self
-
-    def __call__(self, windows):
-        return torch.tensor([[0.0, 1.0]]).repeat(len(windows), 1)
+def _save_decoder(path, **hyper_parameters) -> None:
+    """Save a decoder of 9 body points that, like a released one, stores no shape."""
+    decoder = ST_GCN_18(in_channels=3, num_class=2, graph_cfg={"layout": "zebrafish"})
+    checkpoint = {
+        "state_dict": decoder.state_dict(),
+        "pytorch-lightning_version": "2.6.0",
+        "hyper_parameters": hyper_parameters,
+    }
+    torch.save(checkpoint, path)
 
 
 def test_predict_npy_writes_under_data_predictions_by_default(tmp_path, monkeypatch):
     # The .npy and .csv used to land beside the pose file.
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
-    pose_file = tmp_path / "rec_pose.npy"
-    np.save(pose_file, np.random.default_rng(0).normal(size=(3, 12, 9, 1)))
-    checkpoint = tmp_path / "decoder.ckpt"
-    checkpoint.touch()
-    hparams = {"hyper_parameters": {"data_cfg": {"T2": 4}, "num_class": 2}}
-    monkeypatch.setattr(torch, "load", lambda *args, **kwargs: hparams)
     monkeypatch.setattr(
         ST_GCN_18,
-        "load_from_checkpoint",
-        classmethod(lambda cls, *args, **kwargs: _StubDecoder()),
+        "forward",
+        lambda decoder, windows: torch.tensor([[0.0, 1.0]]).repeat(len(windows), 1),
     )
+    pose_file, checkpoint = tmp_path / "rec_pose.npy", tmp_path / "decoder.ckpt"
+    np.save(pose_file, np.random.default_rng(0).normal(size=(3, 12, 9, 1)))
+    _save_decoder(checkpoint, data_cfg={"T2": 4})
 
     result = runner.invoke(
         app,
@@ -152,17 +147,14 @@ def _windows_predict_npy_decodes(tmp_path, monkeypatch, pose, data_cfg) -> torch
     """What poser predict-npy shows a decoder that stored data_cfg, (N, C, T, V, M)."""
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     np.save(tmp_path / "rec_pose.npy", pose)
-    (tmp_path / "decoder.ckpt").touch()
-    stored = {"hyper_parameters": {"data_cfg": data_cfg}}
-    monkeypatch.setattr(torch, "load", lambda *args, **kwargs: stored)
+    _save_decoder(tmp_path / "decoder.ckpt", data_cfg=data_cfg)
     seen = []
 
-    class Decoder(_StubDecoder):
-        def __call__(self, windows):
-            seen.append(windows)
-            return super().__call__(windows)
+    def forward(decoder, windows):
+        seen.append(windows)
+        return torch.zeros(len(windows), 2)
 
-    monkeypatch.setattr(ST_GCN_18, "load_from_checkpoint", lambda *a, **k: Decoder())
+    monkeypatch.setattr(ST_GCN_18, "forward", forward)
     arguments = [tmp_path / "rec_pose.npy", "-w", tmp_path / "decoder.ckpt", "-d", "cpu"]
 
     result = runner.invoke(app, ["predict-npy", *map(str, arguments)])
@@ -171,14 +163,13 @@ def _windows_predict_npy_decodes(tmp_path, monkeypatch, pose, data_cfg) -> torch
     return torch.cat(seen)
 
 
-def test_predict_npy_flips_y_for_a_decoder_that_learned_it_flipped(
-    tmp_path, monkeypatch
-):
+def test_predict_npy_flips_y_for_a_released_decoder(tmp_path, monkeypatch):
+    # It learned bouts, which are flipped, and does not say so.
     windows = _windows_predict_npy_decodes(
         tmp_path,
         monkeypatch,
         pose=np.ones((3, 8, 9, 1)),
-        data_cfg={"T2": 4, "transform": ["pad"], "mirror_y": True},
+        data_cfg={"T2": 4, "transform": ["pad"]},
     )
 
     assert (windows[:, 1] == -1).all()  # y
@@ -197,6 +188,42 @@ def test_predict_npy_cuts_windows_as_long_as_in_training(tmp_path, monkeypatch):
     )
 
     assert windows[4, 0, :, 0, 0].tolist() == [3, 4] * 3
+
+
+def test_predict_npy_decodes_each_animal_on_its_own(tmp_path, monkeypatch):
+    # Two animals used to be decoded together, with one label for both.
+    monkeypatch.chdir(tmp_path)
+    np.save("pair.npy", np.random.default_rng(0).normal(size=(3, 12, 9, 2)))
+    _save_decoder("decoder.ckpt", data_cfg={"T2": 4})
+
+    command = ["predict-npy", "pair.npy", "-w", "decoder.ckpt", "-d", "cpu"]
+    result = runner.invoke(app, [*command, "-o", "pair"])
+
+    assert result.exit_code == 0, result.output
+    for name in ("pair_ind1_predictions", "pair_ind2_predictions"):
+        assert np.load(f"{name}.npy").shape == (12,)
+        assert (tmp_path / f"{name}.csv").is_file()
+
+
+def test_predict_npy_says_in_plain_words_what_is_wrong(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    np.save("mouse_pose.npy", np.zeros((3, 12, 7, 1)))
+    np.save("mouse_labels.npy", np.zeros(12))
+    _save_decoder("decoder.ckpt")
+    (tmp_path / "damaged.ckpt").write_bytes(b"this is not a checkpoint")
+    torch.save({"weights": 1}, "foreign.ckpt")
+
+    def says(*arguments, decoder="decoder.ckpt") -> str:
+        result = runner.invoke(app, ["predict-npy", *arguments, "-w", decoder])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)  # no traceback
+        return " ".join(result.output.split())
+
+    assert "The pose has 7 body points" in says("mouse_pose.npy")
+    assert "holds an array of shape (12,), but a pose" in says("mouse_labels.npy")
+    for name in ("damaged.ckpt", "foreign.ckpt"):
+        assert f"{name} is damaged or is not" in says("mouse_pose.npy", decoder=name)
+    assert "no device 'gpu'" in says("mouse_pose.npy", "-d", "gpu")
 
 
 def test_batch_writes_under_data_batch_by_default(tmp_path, monkeypatch):
