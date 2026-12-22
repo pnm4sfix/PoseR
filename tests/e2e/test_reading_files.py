@@ -144,3 +144,19 @@ def test_hand_picked_bouts_can_be_saved_corrected_and_trained_on(
     done = run_poser("train", saved, "--config", "decoder_config.yml")
     assert done.returncode == 0, done.stdout + done.stderr
     assert list(data_dir.glob("runs/**/last.ckpt"))
+
+
+def test_a_cleaned_recording_keeps_the_confidence_of_the_file(tmp_path):
+    columns = pd.MultiIndex.from_product(
+        [["net"], ["nose"], ["x", "y", "likelihood"]],
+        names=["scorer", "bodyparts", "coords"],
+    )
+    table = pd.DataFrame(np.full((6, 3), 0.9), columns=columns)
+    table["net", "nose", "x"] = [10, 11, 12, 13, 14, 15]
+    table.iloc[3] = np.nan  # a frame without a detection
+    table.to_csv(tmp_path / "fish.csv")
+
+    nose = read_coords(tmp_path / "fish.csv", clean=True)["individual1"]
+
+    assert nose["x"].iloc[0].tolist() == [10, 11, 12, 13, 14, 15]
+    assert nose["ci"].iloc[0].isna().tolist() == [False] * 3 + [True] + [False] * 2
