@@ -145,3 +145,16 @@ def test_a_decoder_of_a_custom_skeleton_can_be_trained_and_opened(tmp_path, stra
     checkpoint = {"state_dict": model.state_dict(), "pytorch-lightning_version": "2.0"}
     torch.save(checkpoint, tmp_path / "decoder.ckpt")
     torch.testing.assert_close(ST_GCN_18.load_from(tmp_path / "decoder.ckpt").A, expected)
+
+
+def test_a_list_of_edges_becomes_the_graph_of_the_network():
+    config = TrainingConfig(model={"layout": [(0, 1), (1, 2)], "num_nodes": 4})
+
+    connected = ST_GCN_18.from_training_config(config).A.sum(dim=0) > 0
+
+    assert connected.int().tolist() == [
+        [1, 1, 0, 0],
+        [1, 1, 1, 0],
+        [0, 1, 1, 0],
+        [0, 0, 0, 1],
+    ]

@@ -373,6 +373,8 @@ class ST_GCN_18(LightningModule):
             # For named layouts (zebrafish, rat, etc.) this is stored but ignored.
             "num_nodes_override": mcfg.num_nodes,
         }
+        if isinstance(mcfg.layout, list):
+            graph_cfg.update(layout="list", edge_list=mcfg.layout)
 
         data_cfg = {
             "data_dir": ".",

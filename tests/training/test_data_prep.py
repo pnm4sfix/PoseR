@@ -477,3 +477,46 @@ def test_bouts_can_be_trained_on_x_and_y_only_with_a_named_skeleton(classificati
 
     assert train_loader.dataset.dataset.data.shape[1] == 2
     assert config.model.in_channels == 2
+
+
+def test_bouts_of_a_class_to_ignore_are_left_out(classification_h5):
+    config = TrainingConfig(
+        data={"T": T, "T2": T, "labels_to_ignore": ["turn"]},
+        behaviour_schema={"labels": {0: "swim"}},
+    )
+
+    _, val_loader = prepare_dataset([classification_h5], config)
+
+    assert val_loader.dataset.labels.tolist() == [0]  # the only swim bout
+
+
+def test_frames_of_a_class_to_ignore_count_as_unlabelled(tmp_path):
+    names = {"0": "other", "1": "swim", "2": "unclassified"}
+    first = _labelled_recording(tmp_path, "a", [0, 2, 1], names)
+    second = _labelled_recording(tmp_path, "b", [2, 1], names)
+    config = TrainingConfig(
+        data={"T": T, "T2": T, "labels_to_ignore": ["unclassified"]},
+        behaviour_schema={"labels": {0: "other", 1: "swim"}},
+    )
+
+    assert _trained_labels([first, second], config) == [[0, -1, 1], [-1, 1]]
+    assert config.model.num_class == 2
+
+
+def test_a_class_to_ignore_is_found_by_its_number_in_recordings_without_names(tmp_path):
+    files = [_labelled_recording(tmp_path, stem, [0, 2, 1]) for stem in "ab"]
+    config = TrainingConfig(
+        data={"T": T, "T2": T, "labels_to_ignore": ["unclassified"]},
+        behaviour_schema={"labels": {0: "other", 1: "swim", 2: "unclassified"}},
+    )
+
+    assert _trained_labels(files, config) == [[0, -1, 1], [0, -1, 1]]
+    assert config.model.num_class == 2
+
+
+def test_training_on_one_channel_is_refused(classification_h5):
+    # A published config says so: its decoder was trained on angles, not on poses.
+    config = TrainingConfig(data={"C": 1}, behaviour_schema={"labels": NAMES})
+
+    with pytest.raises(ValueError, match="needs x and y"):
+        prepare_dataset([classification_h5], config)
