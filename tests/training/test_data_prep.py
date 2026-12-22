@@ -11,6 +11,7 @@ import torch
 from torch.utils.data import WeightedRandomSampler
 
 from poser.core.bout_detection import manual_bout
+from poser.core.frame_export import save_frame_as_classification
 from poser.core.io import save_to_h5
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from poser.training import data_prep
@@ -68,7 +69,7 @@ def _hdf5_bouts(path: str, **data) -> np.ndarray:
 def named_bouts(monkeypatch) -> None:
     """Six bouts named turn, swim, turn, ... with the HDF5 reading stubbed out."""
     names = np.array(["turn", "swim"] * 3)
-    monkeypatch.setattr(data_prep, "read_classification_h5", lambda path: {})
+    monkeypatch.setattr(data_prep, "read_classification_h5", lambda path: {1: {}})
     monkeypatch.setattr(
         data_prep,
         "classification_data_to_bouts",
@@ -520,3 +521,64 @@ def test_training_on_one_channel_is_refused(classification_h5):
 
     with pytest.raises(ValueError, match="needs x and y"):
         prepare_dataset([classification_h5], config)
+
+
+def test_a_saved_frame_is_trained_as_a_clip_that_stands_still(tmp_path):
+    # Nothing could read the file that Save Current Frame writes.
+    x, y, ci = np.random.default_rng(20261222).normal(300, 20, (3, V, 8))
+    coords = {"ind1": {"x": x, "y": y, "ci": ci}}
+    for frame, label in ((3, 1), (5, 4), (7, 6)):
+        frames = save_frame_as_classification(
+            coords, "ind1", frame, label, "fish.h5", str(tmp_path)
+        )
+    # The same pose in a recording where the animal never moves.
+    still = np.stack([x, y, ci])[:, :, [3]].repeat(T, axis=2)
+    np.save(tmp_path / "still_pose.npy", still.swapaxes(1, 2)[..., None])
+    np.save(tmp_path / "still_labels.npy", np.ones(T, dtype=int))
+    config = TrainingConfig(
+        data={
+            "T": T,
+            "T2": 2 * T,
+            "center_node": CENTER_NODE,
+            "labels_to_ignore": ["unclassified"],
+        },
+        behaviour_schema={"labels": {1: "swim", 4: "turn", 6: "unclassified"}},
+    )
+
+    _, val_loader = prepare_dataset([frames, tmp_path / "still_pose.npy"], config)
+
+    clips = val_loader.dataset.dataset
+    # As the user typed them, except for the class to ignore.
+    assert [int(clips[i][1]) for i in (0, 1, 2)] == [1, 4, -1]
+    assert clips[0][0].shape == (3, 2 * T, V, 1)
+    torch.testing.assert_close(clips[0][0], clips[3][0])
+    assert config.model.num_class == 5
+    assert config.model.num_nodes == V
+
+
+def test_the_confidence_threshold_leaves_points_of_saved_frames_out(tmp_path):
+    x, y = np.random.default_rng(20261222).normal(300, 20, (2, V, 1))
+    ci = np.linspace(0.1, 0.9, V)[:, None]
+    coords = {"ind1": {"x": x, "y": y, "ci": ci}}
+    for label in (0, 1):
+        frames = save_frame_as_classification(
+            coords, "ind1", 0, label, f"fish{label}.h5", str(tmp_path)
+        )
+    config = TrainingConfig(
+        data={"T2": T, "center_data": False, "confidence_threshold": 0.5}
+    )
+
+    _, val_loader = prepare_dataset([frames], config)
+
+    clip = val_loader.dataset.dataset[0][0]
+    missing = (clip[:2] == 0).all(dim=0)[0, :, 0]
+    assert missing.tolist() == (ci[:, 0] < 0.5).tolist()
+
+
+def test_an_h5_file_without_labelled_poses_is_skipped_with_a_message(tmp_path, caplog):
+    tb.open_file(str(tmp_path / "empty.h5"), "w").close()
+
+    with pytest.raises(ValueError, match="No valid data found"):
+        prepare_dataset([tmp_path / "empty.h5"], TrainingConfig())
+
+    assert "empty.h5" in caplog.text

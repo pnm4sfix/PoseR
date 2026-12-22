@@ -10,7 +10,7 @@ import torch
 import yaml
 from qtpy.QtWidgets import QPushButton
 
-from poser._panels import annotation_panel, metrics_panel, train_panel
+from poser._panels import analysis_panel, annotation_panel, metrics_panel, train_panel
 from poser.core.dataset import PoseDataset
 from poser.core.session import get_session
 
@@ -267,3 +267,45 @@ def test_a_decoder_trained_here_is_scored_in_the_metrics_panel(
     assert panel._score is not None, panel._status.toPlainText()
     assert panel._score.n_scored == 20
     assert panel._score.accuracy > 0.8
+
+
+def test_frames_saved_one_by_one_train_a_decoder(
+    viewer, open_panel, run_poser, tmp_path, data_dir, monkeypatch
+):
+    session = get_session(viewer)
+    session.add(tmp_path / "fish.h5")
+    session.activate(0)
+    behaviours = np.repeat(["swim", "turn"] * 10, 15)
+    x, y, ci = _film(behaviours, seed=1)[..., 0].swapaxes(1, 2)
+    session.active.coords_data = {"ind1": {"x": x, "y": y, "ci": ci}}
+    frames = np.arange(len(behaviours))
+    viewer.add_points(np.outer(frames, [1, 0, 0]))  # gives the viewer its frames
+    panel = open_panel("analysis")
+    panel._export_type_combo.setCurrentText("Classification (behaviour)")
+    monkeypatch.setattr(
+        analysis_panel.QFileDialog,
+        "getSaveFileName",
+        lambda *args, **kwargs: (str(tmp_path / "classification_frames.h5"), ""),
+    )
+    monkeypatch.setattr(analysis_panel.QMessageBox, "information", lambda *args: None)
+    buttons = {button.text(): button for button in panel.findChildren(QPushButton)}
+
+    for frame in frames[::3]:
+        viewer.dims.set_point(0, frame)
+        label = 1 if behaviours[frame] == "swim" else 2
+        monkeypatch.setattr(panel, "_ask_label", lambda label=label: (label, True))
+        buttons["Save Current Frame…"].click()
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(CONFIG))
+    done = run_poser(
+        "train", "classification_frames.h5", "--name", "run", "--epochs", "10"
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    np.save(tmp_path / "new_pose.npy", _film(behaviours, seed=3))
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    done = run_poser(
+        "predict-npy", "new_pose.npy", "-w", checkpoint, "-o", "new.npy", "-d", "cpu"
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    names = np.array(["other", "swim", "turn"])[np.load(tmp_path / "new.npy")]
+    assert (names == behaviours).mean() > 0.8

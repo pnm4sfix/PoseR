@@ -29,6 +29,7 @@ import numpy as np
 import torch
 from torch.utils.data import ConcatDataset, DataLoader, Subset, random_split
 
+from poser.core.frame_export import load_classification_frames
 from poser.core.io import read_classification_h5
 from poser.core.preprocessing import classification_data_to_bouts, mirror_y
 from poser.core.dataset import PoseDataset
@@ -91,6 +92,18 @@ def _match_behaviours_by_name(
             ds.labels[saved == idx] = index_of[name]
 
 
+def _still_clips(
+    path: Path, n_frames: int, confidence_threshold: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Read a classification_frames.h5 as (N, C, n_frames, V, M) clips and labels."""
+    poses, labels = load_classification_frames(str(path))  # (N, C, V)
+    uncertain = poses[:, 2] < confidence_threshold
+    poses[:, 0][uncertain] = poses[:, 1][uncertain] = np.nan
+    clips = np.repeat(poses[:, :, np.newaxis, :, np.newaxis], n_frames, axis=2)
+    clips[:, 1] *= -1  # y is flipped, as in recordings and bouts
+    return clips, labels.astype(np.int64)
+
+
 def prepare_dataset(
     classification_files: List[str | Path],
     config: TrainingConfig,
@@ -102,7 +115,8 @@ def prepare_dataset(
 
     Accepts both HDF5 classification files (legacy) and numpy pose files
     exported by the Annotation panel (``*_pose.npy`` paired with
-    ``*_labels.npy``).  The two formats can be mixed freely in one call.
+    ``*_labels.npy``).  The two formats can be mixed freely in one call, also with
+    a classification_frames.h5, whose frames become clips that stand still.
     Behaviours are matched by name: numpy files take theirs from ``*_schema.json``.
 
     **Numpy path** (``*_pose.npy``): each file is treated as a continuous
@@ -157,7 +171,7 @@ def prepare_dataset(
             dcfg.center_node,
         )
 
-    numpy_datasets: List[PoseDataset] = []    # one per *_pose.npy file
+    numpy_datasets: List[PoseDataset] = []    # one per *_pose.npy or frames file
     recordings: list[tuple[Path, BehaviourSchema | None]] = []  # the same files
     hdf5_bouts:    List[np.ndarray]   = []
     hdf5_labels:   List[np.ndarray]   = []
@@ -205,8 +219,30 @@ def prepare_dataset(
         # ── legacy HDF5 format ────────────────────────────────────────
         try:
             classification_data = read_classification_h5(fpath)
+            # Without bouts it holds single frames, or nothing to train on.
+            frames = None
+            if not classification_data:
+                frames = _still_clips(fpath, dcfg.T2, dcfg.confidence_threshold)
         except Exception as exc:
             log.warning("Skipping %s: %s", fpath, exc)
+            continue
+
+        if frames is not None:
+            clips, frame_labels = frames
+            ds = PoseDataset(
+                data=clips[:, : dcfg.C],
+                labels=frame_labels,
+                transform=dcfg.steps,
+                T=dcfg.T2,
+                augmentation=config.augmentation,
+                center_node=dcfg.center_node,
+                head_node=dcfg.head_node,
+                num_class=mcfg.num_class,
+                C=dcfg.C,
+            )
+            numpy_datasets.append(ds)
+            recordings.append((fpath, None))
+            log.info("Loaded %d single frames from %s", len(clips), fpath.name)
             continue
 
         for individual in classification_data.values():
