@@ -32,9 +32,59 @@ from torch.utils.data import ConcatDataset, DataLoader, Subset, random_split
 from poser.core.io import read_classification_h5
 from poser.core.preprocessing import classification_data_to_bouts, mirror_y
 from poser.core.dataset import PoseDataset
-from poser.training.config import TrainingConfig
+from poser.training.config import BehaviourSchema, TrainingConfig
 
 log = logging.getLogger(__name__)
+
+
+def _match_behaviours_by_name(
+    recordings: list[tuple[Path, BehaviourSchema | None]],
+    datasets: list[PoseDataset],
+    config: TrainingConfig,
+) -> None:
+    """Relabel the datasets so that a behaviour has one number in all recordings.
+
+    The numbers in config.behaviour_schema win. If it lists none, it gets those of
+    the recordings.
+
+    Raises:
+        ValueError: If a frame has a behaviour that the config does not list.
+    """
+    schemas = [schema for _, schema in recordings if schema is not None]
+    if not schemas:
+        return
+    if not config.behaviour_schema.labels:
+        config.behaviour_schema = BehaviourSchema.merge(schemas)
+    labels = config.behaviour_schema.labels
+    log.info("Behaviours: %s", labels)
+
+    index_of = {name: idx for idx, name in labels.items()}
+    for (path, schema), ds in zip(recordings, datasets):
+        if schema is None:
+            log.warning(
+                "%s has no names for its behaviours (*_schema.json), so its label "
+                "numbers are taken to mean %s.",
+                path.name,
+                labels,
+            )
+            continue
+        saved = ds.labels.copy()
+        used = {
+            idx: schema.labels.get(idx, str(idx))
+            for idx in np.unique(saved).tolist()
+            if idx >= 0  # -1 is unlabelled
+        }
+        unknown = sorted(set(used.values()) - set(index_of))
+        if unknown:
+            raise ValueError(
+                f"{path.name} has behaviours {unknown} that are not in "
+                f"config.behaviour_schema.labels ({sorted(index_of)}). Write the names "
+                "of your behaviours there, or leave behaviour_schema (in older configs "
+                "classification_dict) out of the config to use the names saved with "
+                "the recordings."
+            )
+        for idx, name in used.items():
+            ds.labels[saved == idx] = index_of[name]
 
 
 def prepare_dataset(
@@ -49,6 +99,7 @@ def prepare_dataset(
     Accepts both HDF5 classification files (legacy) and numpy pose files
     exported by the Annotation panel (``*_pose.npy`` paired with
     ``*_labels.npy``).  The two formats can be mixed freely in one call.
+    Behaviours are matched by name: numpy files take theirs from ``*_schema.json``.
 
     **Numpy path** (``*_pose.npy``): each file is treated as a continuous
     recording ``(C, T_total, V, M)``.  A :class:`~poser.core.dataset.PoseDataset`
@@ -94,6 +145,7 @@ def prepare_dataset(
         )
 
     numpy_datasets: List[PoseDataset] = []    # one per *_pose.npy file
+    recordings: list[tuple[Path, BehaviourSchema | None]] = []  # the same files
     hdf5_bouts:    List[np.ndarray]   = []
     hdf5_labels:   List[np.ndarray]   = []
 
@@ -110,6 +162,7 @@ def prepare_dataset(
                 # (C, T_total, V, M), with y flipped as in HDF5 bouts and decoding
                 pose   = mirror_y(np.load(fpath))
                 lbl    = np.load(labels_path)  # (T_total,) int
+                schema = BehaviourSchema.from_recording(fpath)
             except Exception as exc:
                 log.warning("Skipping %s: %s", fpath, exc)
                 continue
@@ -132,6 +185,7 @@ def prepare_dataset(
                 C=dcfg.C,
             )
             numpy_datasets.append(ds)
+            recordings.append((fpath, schema))
             log.info("Registered numpy recording %s — %d frames.", fpath.name, len(lbl))
             continue
 
@@ -173,6 +227,10 @@ def prepare_dataset(
             hdf5_bouts.append(bouts)
             hdf5_labels.append(labels)
             log.info("Loaded %d bouts from %s", len(bouts), fpath.name)
+
+    _match_behaviours_by_name(recordings, numpy_datasets, config)
+    for ds in numpy_datasets:  # every label in use needs a class
+        mcfg.num_class = max(mcfg.num_class, int(ds.labels.max(initial=0)) + 1)
 
     # ── Assemble full dataset ─────────────────────────────────────────
     all_datasets: List = list(numpy_datasets)

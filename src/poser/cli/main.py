@@ -648,12 +648,7 @@ def init(
 ) -> None:
     """Scaffold a new PoseR project directory with a starter config."""
     from poser.skeletons import get_skeleton, list_skeletons
-    from poser.training.config import (
-        BehaviourSchema,
-        DataConfig,
-        ModelConfig,
-        TrainingConfig,
-    )
+    from poser.training.config import DataConfig, ModelConfig, TrainingConfig
 
     if species not in list_skeletons():
         console.print(
@@ -671,9 +666,6 @@ def init(
         ),
         model=ModelConfig(
             layout=species, num_class=num_classes, num_nodes=skeleton.num_nodes
-        ),
-        behaviour_schema=BehaviourSchema(
-            labels={i: f"behaviour_{i}" for i in range(num_classes)}
         ),
         species=species,
         run_name="run_01",

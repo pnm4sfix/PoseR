@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 import tables as tb
@@ -362,3 +364,81 @@ def test_only_its_own_switch_turns_the_balanced_sampler_off(
     train_loader, _ = prepare_dataset([pose_npy], config)
 
     assert isinstance(train_loader.sampler, WeightedRandomSampler) == balanced
+
+
+def _labelled_recording(folder, stem: str, labels: list[int], names=None):
+    """Save 10 frames per label as the Annotation panel does; returns the pose file."""
+    labels = np.repeat(labels, 10)
+    pose = np.random.default_rng(20261222).normal(300, 20, (3, len(labels), V, 1))
+    np.save(folder / f"{stem}_pose.npy", pose)
+    np.save(folder / f"{stem}_labels.npy", labels)
+    if names is not None:
+        (folder / f"{stem}_schema.json").write_text(json.dumps(names))
+    return folder / f"{stem}_pose.npy"
+
+
+def _trained_labels(files: list, config: TrainingConfig) -> list[list[int]]:
+    """The class of every tenth frame of each file, as training sees them."""
+    _, val_loader = prepare_dataset(files, config)
+    recordings = val_loader.dataset.dataset.datasets
+    return [recording.labels[::10].tolist() for recording in recordings]
+
+
+def test_recordings_are_matched_by_the_names_of_their_behaviours(tmp_path):
+    # Labels were used as they are, so swim and turn were mixed when two sessions
+    # had added them in a different order.
+    first = _labelled_recording(
+        tmp_path, "a", [0, 1, 2, -1], {"0": "other", "1": "swim", "2": "turn"}
+    )
+    second = _labelled_recording(
+        tmp_path, "b", [0, 1, 2, 3], {"0": "other", "1": "turn", "2": "swim", "3": "rest"}
+    )
+    config = TrainingConfig(data={"T": T, "T2": T})
+
+    labels = _trained_labels([first, second], config)
+
+    assert labels == [[0, 1, 2, -1], [0, 2, 1, 3]]
+    assert config.behaviour_schema.labels == {0: "other", 1: "swim", 2: "turn", 3: "rest"}
+    assert config.model.num_class == 4
+
+
+def test_the_numbers_in_the_config_win_over_those_of_the_recordings(tmp_path):
+    names = {"0": "other", "1": "behaviour_1", "3": "swim", "4": "turn"}
+    first = _labelled_recording(tmp_path, "a", [0, 3, 4], names)
+    second = _labelled_recording(tmp_path, "b", [4, 3], names)
+    config = TrainingConfig(
+        data={"T": T, "T2": T},
+        model={"num_class": 3},
+        behaviour_schema={"labels": {0: "other", 1: "turn", 2: "swim", 3: "rest"}},
+    )
+
+    # No frame is labelled behaviour_1, so the config does not have to list it.
+    # No frame is labelled rest either, so it needs no class.
+    assert _trained_labels([first, second], config) == [[0, 2, 1], [1, 2]]
+    assert config.model.num_class == 3
+
+
+def test_a_behaviour_the_config_does_not_list_is_rejected(tmp_path):
+    recording = _labelled_recording(tmp_path, "a", [0, 1], {"0": "other", "1": "rest"})
+    config = TrainingConfig(behaviour_schema={"labels": {0: "other", 1: "swim"}})
+
+    with pytest.raises(ValueError, match=r"a_pose.npy.*\['rest'\].*behaviour_schema"):
+        prepare_dataset([recording], config)
+
+
+def test_a_recording_without_names_keeps_its_numbers_with_a_warning(tmp_path, caplog):
+    named = _labelled_recording(tmp_path, "a", [2, 1], {"1": "swim", "2": "turn"})
+    nameless = _labelled_recording(tmp_path, "b", [1, 2])
+    config = TrainingConfig(data={"T": T, "T2": T})
+
+    assert _trained_labels([named, nameless], config) == [[2, 1], [1, 2]]
+    assert "b_pose.npy has no names" in caplog.text
+
+
+def test_recordings_without_any_names_are_trained_by_number(tmp_path, caplog):
+    files = [_labelled_recording(tmp_path, stem, [0, 1]) for stem in "ab"]
+    config = TrainingConfig(data={"T": T, "T2": T})
+
+    assert _trained_labels(files, config) == [[0, 1], [0, 1]]
+    assert config.behaviour_schema.labels == {}
+    assert "names" not in caplog.text
