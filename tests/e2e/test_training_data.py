@@ -131,3 +131,41 @@ def test_a_decoder_trained_without_the_confidence_decodes_x_and_y(
 
     names = np.array(["other", "swim", "turn"])[np.load(tmp_path / "new.npy")]
     assert (names == behaviours).mean() > 0.8
+
+
+def test_an_old_published_config_trains_a_decoder(run_poser, tmp_path, data_dir):
+    names = ["swim", "turn", "unclassified"]
+    _save_recording(tmp_path, "rec", names, seed=1, shown=("swim", "turn", "unclassified"))
+    (tmp_path / "decoder_config.yml").write_text(
+        """
+data_cfg:
+  T: None
+  V: 9
+  T2: 10
+  numLabels: 2
+  center: 4
+  classification_dict: {0: "swim", 1: "turn", 2: "unclassified"}
+  labels_to_ignore: ["unclassified"]
+train_cfg:
+  accelerator: "cpu"
+  batch_size: 8
+  graph_layout: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]]
+  dropout: 0
+  num_channels: 2
+  transform: None
+"""
+    )
+    behaviours = np.repeat(["swim", "turn"] * 4, 15)
+    np.save(tmp_path / "new_pose.npy", _film(behaviours, seed=3)[:2])
+
+    done = run_poser("train", "rec_pose.npy", "--name", "run", "--epochs", "2")
+    assert done.returncode == 0, done.stdout + done.stderr
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    done = run_poser(
+        "predict-npy", "new_pose.npy", "-w", checkpoint, "-o", "new.npy", "-d", "cpu"
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    # "unclassified" frames look like "swim" here, so they would spoil the decoder.
+    names = np.array(names)[np.load(tmp_path / "new.npy")]
+    assert (names == behaviours).mean() > 0.75
