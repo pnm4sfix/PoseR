@@ -6,10 +6,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import tables as tb
 import yaml
 
 from poser._panels.helpers import decode_page
-from poser.core.io import save_coords_as
+from poser.core.io import save_coords_as, save_to_h5
 from poser.core.session import get_session
 from poser.core.settings import settings
 
@@ -49,11 +50,39 @@ def _swim(
     return _film(angles, rng), labels
 
 
+class _Behaviour(tb.IsDescription):
+    """The label table of a bout file."""
+
+    number = tb.Int32Col()
+    classification = tb.StringCol(16)
+    n_nodes = tb.Int32Col()
+    start = tb.Int32Col()
+    stop = tb.Int32Col()
+
+
+def _save_bouts(folder: Path, pose: np.ndarray, labels: np.ndarray, length: int) -> Path:
+    """Save a labelled bout file (.h5) with one bout every length frames."""
+    bouts = {}
+    for number, start in enumerate(range(0, len(labels), length)):
+        x, y, ci = pose[:, start : start + length, :, 0].swapaxes(1, 2)
+        frames = np.tile(np.arange(start, start + length), (V, 1))
+        bouts[number] = {
+            "classification": "left" if labels[start] == LEFT else "right",
+            "coords": np.stack([frames, y, x], axis=-1).reshape(-1, 3),
+            "ci": ci.ravel(),
+            "start": start,
+            "stop": start + length,
+        }
+    return Path(save_to_h5({1: bouts}, folder / "rec", V, _Behaviour))
+
+
 @pytest.fixture
 def train(tmp_path, data_dir, run_poser):
     """Train a decoder on a recording with poser train; returns its checkpoint."""
 
-    def run(pose: np.ndarray, labels: np.ndarray, config=None, **data) -> Path:
+    def run(
+        pose: np.ndarray, labels: np.ndarray, config=None, bout_file=None, **data
+    ) -> Path:
         # What Save Training Data in the Annotation panel writes.
         np.save(tmp_path / "rec_pose.npy", pose)
         np.save(tmp_path / "rec_labels.npy", labels)
@@ -65,7 +94,7 @@ def train(tmp_path, data_dir, run_poser):
         config["optimiser"] = {"scheduler": "none"}
         config["trainer"] = {"batch_size": 8, "max_epochs": 2, "accelerator": "cpu"}
         (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
-        done = run_poser("train", "rec_pose.npy", "--name", "run")
+        done = run_poser("train", bout_file or "rec_pose.npy", "--name", "run")
         assert done.returncode == 0, done.stdout + done.stderr
         return data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
 
@@ -191,6 +220,23 @@ def test_a_decoder_of_a_skeleton_with_seven_points_opens_and_decodes(train, deco
     config = {"data": {"center_node": 3}, "model": {}}
     checkpoint = train(*_swim(seed=1, points=7), config)
     pose, labels = _swim(seed=2, bouts=8, points=7)
+
+    predictions, _ = decode(checkpoint, pose)
+
+    assert (predictions == labels).mean() > 0.6
+
+
+def test_a_decoder_trained_on_x_and_y_only_decodes(train, decode, tmp_path):
+    recording = _swim(seed=1, bouts=200)
+    config = {
+        "data": {"center_node": 4, "C": 2},
+        "model": {},
+        "behaviour_schema": {"labels": {LEFT: "left", RIGHT: "right"}},
+    }
+    checkpoint = train(
+        *recording, config, bout_file=_save_bouts(tmp_path, *recording, length=15)
+    )
+    pose, labels = _swim(seed=2, bouts=8)
 
     predictions, _ = decode(checkpoint, pose)
 

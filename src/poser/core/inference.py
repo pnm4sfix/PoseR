@@ -254,9 +254,12 @@ class Inference:
 
         Raises:
             RuntimeError: If model_load or input_load has not been called.
+            ValueError: If the pose has a different number of body points or
+                channels from the decoder's training data.
         """
         if self._model is None or not hasattr(self, "_pose"):
             raise RuntimeError("Call model_load and input_load first.")
+        self._check_pose_fits_decoder()
         messages = []
         if self._maybe_mirrored:
             messages.append(
@@ -268,7 +271,7 @@ class Inference:
         if not isinstance(norm, torch.nn.BatchNorm1d):
             return messages  # built without input normalisation: nothing to compare
 
-        n_channels = self._pose.shape[0]
+        n_channels = self._decoder_pose.shape[0]
         # The decoder normalises its input laid out as (body point, channel).
         trained_mean = norm.running_mean.view(-1, n_channels).cpu().numpy()
         trained_std = norm.running_var.sqrt().view(-1, n_channels).cpu().numpy()
@@ -321,8 +324,7 @@ class Inference:
         """
         if self._model is None or not hasattr(self, "_pose"):
             raise RuntimeError("Call model_load and input_load first.")
-        n_channels, _, n_nodes, _ = self._pose.shape
-        self._check_pose_fits_decoder(n_channels, n_nodes)
+        self._check_pose_fits_decoder()
 
         loader = DataLoader(self._windows(), batch_size=batch_size, shuffle=False)
         for batch, _ in loader:
@@ -348,10 +350,17 @@ class Inference:
             writer.writerows(enumerate(predictions.tolist()))
         return path
 
+    @property
+    def _decoder_pose(self) -> np.ndarray:
+        """The pose, without confidence for a decoder trained on x and y only."""
+        return self._pose[:2] if self._architecture["in_channels"] == 2 else self._pose
+
     def _windows(self) -> PoseDataset:
         """One window per frame, prepared exactly as the decoder's training data."""
         settings = self._settings
-        pose = mirror_y(self._pose) if settings["mirror_y"] else self._pose
+        pose = self._decoder_pose
+        if settings["mirror_y"]:
+            pose = mirror_y(pose)
         return PoseDataset(
             data=pose,
             labels=np.zeros(pose.shape[1], dtype=np.int64),  # unused, but required
@@ -366,8 +375,9 @@ class Inference:
             augmentation=None,
         )
 
-    def _check_pose_fits_decoder(self, n_channels: int, n_nodes: int) -> None:
+    def _check_pose_fits_decoder(self) -> None:
         """Fail with a plain message, not a torch matrix-size error, on a mismatch."""
+        n_channels, _, n_nodes, _ = self._decoder_pose.shape
         expected_nodes = self._architecture["num_nodes"]
         expected_channels = self._architecture["in_channels"]
         if n_nodes != expected_nodes:

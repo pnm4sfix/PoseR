@@ -14,9 +14,11 @@ from poser.core.schemas.training import TrainingConfig
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 
 
-def _checkpoint(num_nodes: int = 9, **data) -> dict:
+def _checkpoint(num_nodes: int = 9, in_channels: int = 3, **data) -> dict:
     """An untrained decoder's checkpoint, as poser train stores it."""
-    config = TrainingConfig(data=data, model={"num_nodes": num_nodes})
+    config = TrainingConfig(
+        data=data, model={"num_nodes": num_nodes, "in_channels": in_channels}
+    )
     model = ST_GCN_18.from_training_config(config)
     stored = {key: value for key, value in model.hparams.items() if key != "hparams"}
     return {
@@ -206,3 +208,27 @@ def test_a_decoder_of_a_skeleton_without_a_named_layout_opens(tmp_path):
     trained, loaded = checkpoint["state_dict"], inference._model.state_dict()
     torch.testing.assert_close(loaded["A"], trained["A"])
     assert len(np.concatenate(list(inference.iter_predictions()))) == 30
+
+
+def test_a_decoder_trained_on_x_and_y_only_gets_no_confidence(tmp_path):
+    # The pose always has three channels, which such a decoder cannot take.
+    torch.save(_checkpoint(in_channels=2, C=2), tmp_path / "best.ckpt")
+    np.save(tmp_path / "rec_pose.npy", np.random.default_rng(0).random((3, 30, 9, 1)))
+    inference = Inference()
+    inference.model_load(tmp_path / "best.ckpt", torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+
+    assert inference.input_adapt() == []
+    assert len(np.concatenate(list(inference.iter_predictions()))) == 30
+
+
+def test_a_decoder_of_another_skeleton_is_refused_in_plain_words(tmp_path):
+    # The comparison with the training data failed first, on array shapes.
+    torch.save(_checkpoint(num_nodes=7), tmp_path / "best.ckpt")
+    np.save(tmp_path / "rec_pose.npy", np.random.default_rng(0).random((3, 30, 9, 1)))
+    inference = Inference()
+    inference.model_load(tmp_path / "best.ckpt", torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+
+    with pytest.raises(ValueError, match="has 9 body points, but best.ckpt was tr"):
+        inference.input_adapt()
