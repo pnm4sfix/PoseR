@@ -92,3 +92,18 @@ def test_a_wrong_number_of_class_weights_is_explained(train):
 
     assert done.returncode == 1, done.stdout + done.stderr
     assert "Give one weight per class" in " ".join(done.stdout.split())
+
+
+def test_a_recording_with_unlabelled_frames_trains_without_the_sampler(train, decode):
+    behaviour = np.repeat(np.arange(24) % 2, 15)
+    labels = np.where(np.arange(24).repeat(15) < 16, -1, behaviour)  # 240 of 360 frames
+
+    done = train(
+        _swim(1, behaviour, bend=0.2),
+        labels,
+        trainer={"weighted_random_sampler": False, "max_epochs": 3},
+        optimiser={"scheduler": "none"},
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    assert (decode(_swim(2, behaviour, bend=0.2)) == behaviour).mean() > 0.6
