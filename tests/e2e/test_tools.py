@@ -7,16 +7,19 @@ import csv
 import json
 import os
 import re
+import shutil
 from configparser import ConfigParser
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+from matplotlib import get_data_path
 from matplotlib import pyplot as plt
 from ultralytics import YOLO
 
 from poser import Animation, PoseDataset, animation
+from poser.core.frame_export import save_frame_as_yolo
 
 
 def test_install_torch_repairs_a_pytorch_that_does_not_start(
@@ -96,3 +99,34 @@ def test_the_density_film_shows_every_behaviour(behaviours, monkeypatch):
     # The axes are black on white, only a density is coloured.
     coloured = np.ptp(pixels.astype(int), axis=2) > 30
     assert all(half.any() for half in np.array_split(coloured, behaviours, axis=1))
+
+
+def test_finetune_trains_and_names_the_folder_of_the_run(
+    run_poser, tmp_path, data_dir, monkeypatch
+):
+    # Ultralytics wants Arial for its charts and would search the whole computer and then
+    # the internet, so it finds a font of matplotlib under that name in its own folder.
+    monkeypatch.setenv("YOLO_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "Ultralytics").mkdir()
+    font = Path(get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
+    shutil.copy(font, tmp_path / "Ultralytics" / "Arial.ttf")
+    monkeypatch.setenv("YOLO_OFFLINE", "true")
+    monkeypatch.setenv("COLUMNS", "300")  # keeps the printed folder on one line
+    chance = np.random.default_rng(0)
+    for frame in range(2):
+        image = chance.integers(0, 255, (64, 64, 3), np.uint8)
+        points = chance.uniform(10, 50, (9, 3))
+        save_frame_as_yolo(image, points, frame, "fish", str(tmp_path / "frames"))
+    YOLO("yolo11n-pose.yaml").save(tmp_path / "untrained.pt")
+    earlier_run = data_dir / "finetune" / "run"
+    earlier_run.mkdir(parents=True)
+
+    done = run_poser(
+        "finetune", "frames", "--weights", "untrained.pt", "--epochs", "1", "--batch", "2"
+    )
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    [weights] = data_dir.glob("finetune/*/weights/best.pt")
+    assert weights.parents[1] != earlier_run
+    assert f"Outputs: {weights.parents[1]}" in done.stdout
+    assert YOLO(weights).model.kpt_shape == [9, 3]
