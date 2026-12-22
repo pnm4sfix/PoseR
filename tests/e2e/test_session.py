@@ -17,13 +17,13 @@ from poser._panels.helpers import pose_page
 from poser.core.session import SessionManager, get_session
 
 
-def _write_pose(path: Path) -> Path:
-    """Write a DeepLabCut table of 20 frames and 2 body parts."""
+def _write_pose(path: Path, value: float = 1) -> Path:
+    """Write a DeepLabCut table of 20 frames and 2 body parts, value in every cell."""
     columns = pd.MultiIndex.from_product(
         [["scorer"], ["head", "tail"], ["x", "y", "likelihood"]],
         names=["scorer", "bodyparts", "coords"],
     )
-    pd.DataFrame(np.ones((20, 6)), columns=columns).to_csv(path)
+    pd.DataFrame(np.full((20, 6), value), columns=columns).to_csv(path)
     return path
 
 
@@ -206,6 +206,41 @@ def test_a_finished_file_stays_finished_when_opened_again(
 
     _click(data, "Next Pending ▶")
     assert rows() == [("🟢", False), ("🟡", True), ("⚪", False)]
+
+
+def test_files_with_the_same_name_in_two_folders_each_show_their_points(
+    viewer, open_panel, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        data_panel,
+        "QFileDialog",
+        SimpleNamespace(
+            getExistingDirectory=lambda *args: str(tmp_path),
+            getSaveFileName=lambda *args: (str(tmp_path / "all.json"), ""),
+            getOpenFileName=lambda *args: (str(tmp_path / "all.json"), ""),
+        ),
+    )
+    for folder, value in (("day1", 1), ("day2", 2)):
+        (tmp_path / folder).mkdir()
+        _write_pose(tmp_path / folder / "fish1.csv", value)
+    data = open_panel("data")
+    _click(data, "Add Folder of Pose Files…")
+    session = get_session(viewer)
+
+    def points_in_sight() -> list[float]:
+        """The x of the first point of every visible layer."""
+        return [layer.data[0, 2] for layer in viewer.layers if layer.visible]
+
+    for _ in range(3):
+        _click(data, "Next Pending ▶")
+        day = 1 if "day1" in session.active.pose_path else 2
+        assert points_in_sight() == [day]
+    assert len(viewer.layers) == 2
+
+    _click(data, "Save Session")
+    _click(data, "Load Session")
+    assert points_in_sight() == [day]
+    assert len(viewer.layers) == 2
 
 
 def _write_video(path: Path) -> Path:
