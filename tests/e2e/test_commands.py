@@ -172,3 +172,23 @@ def test_batch_needs_no_config_to_decode_as_the_decoder_was_trained(
     labels = np.load(tmp_path / "b" / "new_predictions.npy").tolist()
     assert labels == np.load(with_config.output_path).tolist()
     assert set(labels) == {LEFT, RIGHT}
+
+
+def test_batch_decodes_both_animals_of_a_recording(decoder, run_poser, tmp_path):
+    fish = {"fish1": _swim(seed=2, bouts=9)[0], "fish2": _swim(seed=3, bouts=9)[0]}
+    save_coords_as(fish, tmp_path / "pair.h5")
+    p = PoseR(tmp_path / "training.yml")
+    alone = []
+    for name, pose in fish.items():
+        save_coords_as({name: pose}, tmp_path / f"{name}.h5")
+        [result] = p.batch([tmp_path / f"{name}.h5"], checkpoint=decoder)
+        alone.append(np.load(result.output_path).tolist())
+
+    done = run_poser("batch", "pair.h5", "-w", decoder, "-c", "training.yml", "-o", "a")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert all(alone)
+    together = np.load(tmp_path / "a" / "pair_predictions.npy").tolist()
+    assert together == alone[0] + alone[1]
+    assert "are the bouts of fish1" in done.stderr
+    assert "are the bouts of fish2" in done.stderr
