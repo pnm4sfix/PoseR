@@ -99,8 +99,10 @@ def egocentric_variance(
             spacing between bouts.
         n_nodes: Number of skeleton nodes. Zero infers it from points, which
             is legacy behaviour and often wrong; pass the real value.
-        amd_threshold: Multiplier on the spread of the smoothed signal, giving
-            the peak prominence. Raise it to detect fewer, stronger bouts.
+        amd_threshold: Multiplier on the median absolute deviation of the
+            smoothed signal, divided by 0.6745 to estimate its standard
+            deviation, giving the peak prominence. Raise it to detect fewer,
+            stronger bouts.
         confidence_threshold: Minimum median confidence to keep a bout.
         ci: Confidence values, shape (V, T). None keeps every bout.
 
@@ -128,7 +130,7 @@ def egocentric_variance(
     var = np.median(euclidean, axis=0)
 
     gauss_filtered = gaussian_filter1d(var, _smoothing_sigma(fps))
-    amd = np.median(gauss_filtered - gauss_filtered[0]) / 0.6745
+    amd = st.median_abs_deviation(gauss_filtered) / 0.6745
 
     peaks = find_peaks(
         gauss_filtered,
