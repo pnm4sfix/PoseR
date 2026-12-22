@@ -37,6 +37,15 @@ def test_data_dir_can_be_set_from_the_environment(tmp_path, monkeypatch):
     assert Settings().data_dir == tmp_path / "elsewhere"
 
 
+def test_batch_size_is_64_unless_the_environment_says_otherwise(monkeypatch):
+    # The Inference panel's own number before it followed this setting.
+    monkeypatch.delenv("POSER_INFERENCE_BATCH_SIZE", raising=False)
+    assert Settings().inference_batch_size == 64
+
+    monkeypatch.setenv("POSER_INFERENCE_BATCH_SIZE", "4")
+    assert Settings().inference_batch_size == 4
+
+
 def test_output_dir_is_a_data_dir_subfolder_made_on_first_use(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
 

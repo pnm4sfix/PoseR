@@ -34,7 +34,8 @@ class _StubInference:
     def input_adapt(self):
         return []
 
-    def iter_predictions(self):
+    def iter_predictions(self, batch_size=64):
+        self.batch_size = batch_size
         yield np.array([1, 1])
 
     def predictions_save(self, predictions, path):
@@ -125,6 +126,19 @@ def test_predictions_are_saved_where_the_user_chose(tmp_path):
     assert result.error is None
     assert result.saved_path == output
     assert page._inference.saved == [output]
+
+
+def test_predict_decodes_as_many_windows_at_once_as_the_settings_say(
+    tmp_path, monkeypatch
+):
+    # Always 64, so a user whose GPU ran out of memory could not lower it.
+    monkeypatch.setattr(settings, "inference_batch_size", 4)
+    session = SessionManager()
+    session.add(tmp_path / "rec_DLC.h5")
+
+    page, _ = _predict(session.entries, [tmp_path / "fish1.npy"])
+
+    assert page._inference.batch_size == 4
 
 
 def test_second_file_with_the_same_predictions_name_is_refused(tmp_path):
