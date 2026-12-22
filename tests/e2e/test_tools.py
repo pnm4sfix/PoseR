@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import base64
 import csv
 import json
 import os
+import re
 from configparser import ConfigParser
 from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
+from matplotlib import pyplot as plt
 from ultralytics import YOLO
+
+from poser import Animation, PoseDataset, animation
 
 
 def test_install_torch_repairs_a_pytorch_that_does_not_start(
@@ -69,3 +75,24 @@ def test_batch_follows_animals_with_the_packages_that_poser_declares(
     assert done.returncode == 0, done.stdout + done.stderr
     with open(tmp_path / "out" / "batch_manifest.csv", newline="") as file:
         assert [(row["status"], row["error"]) for row in csv.DictReader(file)] == [("ok", "")]
+
+
+@pytest.mark.parametrize("behaviours", [1, 2])
+def test_the_density_film_shows_every_behaviour(behaviours, monkeypatch):
+    plt.switch_backend("Agg")  # a notebook opens no window either
+    shown = []  # what a notebook displays under the cell
+    monkeypatch.setattr(animation, "display", shown.append)
+    poses = np.random.default_rng(0).normal(0, 25, (6 * behaviours, 3, 20, 9, 1))
+    labels = np.repeat(np.arange(behaviours), 6)
+    clips = PoseDataset(data=poses, labels=labels)
+
+    Animation(clips, [(node, node + 1) for node in range(8)]).animate_kde()
+    plt.close("all")
+
+    frames = re.findall(r'data:image/png;base64,([^"]+)"', shown[0].data)
+    assert len(frames) == 20
+    picture = base64.b64decode(frames[-1].replace("\\\n", ""))
+    pixels = cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_COLOR)
+    # The axes are black on white, only a density is coloured.
+    coloured = np.ptp(pixels.astype(int), axis=2) > 30
+    assert all(half.any() for half in np.array_split(coloured, behaviours, axis=1))
