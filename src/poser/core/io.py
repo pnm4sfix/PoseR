@@ -195,11 +195,9 @@ def read_coords(
     Anything else is tried as DeepLabCut, then SLEAP, then PoseR-native.
 
     Args:
-        clean, bodypoints: Forwarded to read_dlc and ignored by the other two
-            readers.
-        confidence_threshold: Points with a lower confidence count as missing: x
-            and y become NaN, or are filled in when read_dlc cleans the file. None
-            keeps every point, and cleaning then uses 0.8.
+        clean, bodypoints: For DeepLabCut files only, see read_dlc.
+        confidence_threshold: x and y of points below it become NaN, or are filled
+            in by clean. None keeps every point, and clean then uses 0.8.
 
     Returns:
         Mapping of individual to {"x", "y", "ci"}.
@@ -209,30 +207,26 @@ def read_coords(
             what each reader rejected it for.
     """
     if "poser_coords" in str(h5_file):
-        return _without_uncertain_points(
-            read_poser_coords(h5_file), confidence_threshold
-        )
+        coords_data = read_poser_coords(h5_file)
+        return _without_uncertain_points(coords_data, confidence_threshold)
 
-    attempts = (
-        (
-            "DeepLabCut",
-            partial(
-                read_dlc,
-                h5_file,
-                clean=clean,
-                confidence_threshold=(
-                    0.8 if confidence_threshold is None else confidence_threshold
-                ),
-                bodypoints=bodypoints,
+    attempts = {
+        "DeepLabCut": partial(
+            read_dlc,
+            h5_file,
+            clean=clean,
+            confidence_threshold=(
+                0.8 if confidence_threshold is None else confidence_threshold
             ),
+            bodypoints=bodypoints,
         ),
-        ("SLEAP", partial(read_sleap, h5_file)),
-        ("PoseR-native", partial(read_poser_coords, h5_file)),
-    )
+        "SLEAP": partial(read_sleap, h5_file),
+        "PoseR-native": partial(read_poser_coords, h5_file),
+    }
 
     failures: list[str] = []
     last_exc: Optional[Exception] = None
-    for fmt, reader in attempts:
+    for fmt, reader in attempts.items():
         try:
             coords_data = reader()
         except Exception as exc:
@@ -246,8 +240,7 @@ def read_coords(
             return _without_uncertain_points(coords_data, confidence_threshold)
 
     raise PoseFormatError(
-        f"{h5_file} is not a readable pose file. Tried:\n  "
-        + "\n  ".join(failures)
+        f"{h5_file} is not a readable pose file. Tried:\n  " + "\n  ".join(failures)
     ) from last_exc
 
 
