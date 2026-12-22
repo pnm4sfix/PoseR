@@ -6,6 +6,7 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import torch
 
 from poser._panels import metrics_panel
 from poser._panels.metrics_panel import MetricsPanel
@@ -134,6 +135,24 @@ def test_another_recording_drops_the_inputs_and_scores_of_the_one_before(qtbot):
     panel.load_predictions(np.array([1, 1, 1, 1]))
     assert panel._score is None
     assert panel._classes is not None  # they belong to the decoder
+
+
+def test_a_decoder_without_names_does_not_get_those_of_the_one_before(qtbot, tmp_path):
+    # Its predictions were scored with the names of another decoder.
+    stored = {"data_cfg": {"label_dict": {0: "swim", 1: "turn"}}}
+    torch.save({"hyper_parameters": stored}, tmp_path / "new.ckpt")
+    torch.save({"hyper_parameters": {}}, tmp_path / "old.ckpt")
+    panel = MetricsPanel(None, SessionManager())
+    qtbot.addWidget(panel)
+    panel._bouts = [LabelledBout(0, 2, "swim"), LabelledBout(2, 4, "turn")]
+
+    panel.load_predictions(np.array([0, 0, 1, 1]), tmp_path / "new.ckpt")
+    assert "accuracy 1.000" in panel._summary.text()
+
+    panel.load_predictions(np.array([1, 1, 0, 0]), tmp_path / "old.ckpt")
+    assert panel._summary.text() == "Load predictions, hand labels and class names."
+    assert panel._table.rowCount() == 0
+    assert "None yet" in panel._names_label.text()
 
 
 def test_labels_saved_for_training_are_hand_labels(qtbot, tmp_path, monkeypatch):

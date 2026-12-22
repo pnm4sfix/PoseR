@@ -46,6 +46,10 @@ log = logging.getLogger(__name__)
 
 _COUNTS, _PERCENT = "Counts", "% of true class"
 _NOTHING_SCORED = "Load predictions, hand labels and class names."
+_NO_NAMES = (
+    "None yet. The decoder_config.yml the decoder was trained with, or a "
+    ".ckpt that stores its class names."
+)
 _TABLE_COLUMNS = ("Class", "Precision", "Recall", "F1", "Support")
 
 
@@ -148,10 +152,7 @@ class MetricsPanel(QWidget):
         layout.addLayout(
             _input_row("Hand labels:", self._labels_label, self._labels_button)
         )
-        self._names_label = QLabel(
-            "None yet. The decoder_config.yml the decoder was trained with, or a "
-            ".ckpt that stores its class names."
-        )
+        self._names_label = QLabel(_NO_NAMES)
         self._names_button = QPushButton("Browse…")
         layout.addLayout(
             _input_row("Class names:", self._names_label, self._names_button)
@@ -185,16 +186,20 @@ class MetricsPanel(QWidget):
         self._labels_label.setText(
             "None yet for this file. Pick its *_labels.npy or *_classification.h5 file."
         )
+        self._clear_score()
+        self._status.append(
+            "Another file is active, so the predictions and hand labels of the one "
+            "before were taken out."
+        )
+
+    def _clear_score(self) -> None:
+        """Take the last score off the panel."""
         self._score = None
         self._summary.setText(_NOTHING_SCORED)
         self._table.setRowCount(0)
         self._figure.clear()
         self._canvas.draw()
         self._export_button.setEnabled(False)
-        self._status.append(
-            "Another file is active, so the predictions and hand labels of the one "
-            "before were taken out."
-        )
 
     def load_predictions(
         self, predictions: np.ndarray, checkpoint: Path | None = None
@@ -225,6 +230,11 @@ class MetricsPanel(QWidget):
             log.debug("Class names stored in %s: %s", checkpoint, classes)
             if classes is not None:
                 self._set_classes(classes, f"From {Path(checkpoint).name}")
+            else:
+                # The names of the decoder before would give a wrong score.
+                self._classes = None
+                self._names_label.setText(_NO_NAMES)
+                self._clear_score()
         self._score_if_ready()
 
     def _classes_from_checkpoint(self, checkpoint: Path) -> ClassNames | None:
