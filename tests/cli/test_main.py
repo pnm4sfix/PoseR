@@ -21,6 +21,7 @@ from poser.core.inference import Inference
 from poser.core.settings import settings
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from poser.training import data_prep
+from poser.training.trainer import PoseRTrainer
 
 runner = CliRunner()
 
@@ -50,6 +51,26 @@ def test_train_writes_runs_under_data_runs_by_default(tmp_path, monkeypatch):
     runner.invoke(app, ["train", str(tmp_path / "rec_pose.npy")])
 
     assert seen["output_dir"] == tmp_path / "data" / "runs"
+
+
+def test_train_starts_from_the_same_weights_every_time(tmp_path, monkeypatch):
+    # The seed was set when the model had been built already.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.chdir(tmp_path)  # no decoder_config.yml to pick up
+    np.save(tmp_path / "rec_pose.npy", np.ones((3, 40, 9, 1)))
+    np.save(tmp_path / "rec_labels.npy", np.arange(40) % 2)
+    starts = []
+
+    def remember_weights(trainer, model, *loaders):
+        starts.append(torch.cat([p.detach().flatten() for p in model.parameters()]))
+
+    monkeypatch.setattr(PoseRTrainer, "fit", remember_weights)
+
+    for _ in range(2):
+        result = runner.invoke(app, ["train", "rec_pose.npy"])
+        assert result.exit_code == 0, result.output
+
+    assert torch.equal(*starts)
 
 
 def test_predict_writes_under_data_predictions_by_default(tmp_path, monkeypatch):

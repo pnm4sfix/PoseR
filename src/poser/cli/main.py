@@ -143,6 +143,8 @@ def train(
     """Train a PoseR behaviour decoder from labelled pose files."""
     _setup_logging(verbose)
 
+    import lightning.pytorch as pl  # lazy: takes seconds to import
+
     from poser.core.settings import resolve_output_dir
     from poser.training.config import TrainingConfig
     from poser.training.trainer import PoseRTrainer
@@ -190,6 +192,9 @@ def train(
 
     from poser.models.registry import load_model as _load_model
     arch_cls = _load_model.__func__.__self__ if hasattr(_load_model, "__func__") else None  # type: ignore[attr-defined]
+
+    # The starting weights are random too, so the seed has to be set before them.
+    pl.seed_everything(cfg.trainer.seed, workers=True)
 
     # Try from_training_config first (preferred - wires OptimiserConfig)
     try:
