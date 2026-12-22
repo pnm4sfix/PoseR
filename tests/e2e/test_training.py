@@ -36,7 +36,13 @@ def train(tmp_path, run_poser):
     def run(pose: np.ndarray, labels: np.ndarray, **config):
         np.save(tmp_path / "rec_pose.npy", pose)
         np.save(tmp_path / "rec_labels.npy", labels)
-        config["data"] = {"T": 10, "T2": 10, "center_node": 4, "head_node": 0}
+        config["data"] = {
+            "T": 10,
+            "T2": 10,
+            "center_node": 4,
+            "head_node": 0,
+            **config.get("data", {}),
+        }
         config["trainer"] = {
             "batch_size": 8,
             "max_epochs": 1,
@@ -155,3 +161,18 @@ def test_the_learning_rate_follows_the_chosen_scheduler(
     )
     [group] = checkpoint["optimizer_states"][0]["param_groups"]
     assert group["lr"] == pytest.approx(last_rate)
+
+
+def test_a_clip_length_worked_out_as_zero_is_explained(train):
+    labels = np.arange(40) % 2
+
+    def train_on_windows(denominator: float):
+        data = {"T_method": "window", "fps": 25, "denominator": denominator}
+        return train(_swim(1, labels, bend=0.2), labels, data=data)
+
+    refused = train_on_windows(100)
+    assert refused.returncode != 0
+    assert "Set fps to the frame rate of the video" in " ".join(refused.stderr.split())
+
+    accepted = train_on_windows(5)
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
