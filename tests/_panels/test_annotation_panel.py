@@ -38,9 +38,6 @@ def _panel(tmp_path) -> SimpleNamespace:
     )
     panel._individual_of = lambda bout: AnnotationPanel._individual_of(panel, bout)
     panel._bout_text = lambda row, name: AnnotationPanel._bout_text(panel, row, name)
-    panel._save_training_files = lambda *args: AnnotationPanel._save_training_files(
-        panel, *args
-    )
     return panel
 
 
