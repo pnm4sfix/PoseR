@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 import lightning.pytorch as pl
+import torch
 from lightning.pytorch.callbacks import (
     Callback,
     EarlyStopping,
@@ -29,6 +30,7 @@ from lightning.pytorch.callbacks import (
     ModelCheckpoint,
 )
 
+from poser.core.exceptions import TrainingError
 from poser.training.config import TrainingConfig
 
 log = logging.getLogger(__name__)
@@ -114,6 +116,11 @@ class PoseRTrainer:
         -------
         trainer : pl.Trainer
             The configured trainer after training completes.
+
+        Raises
+        ------
+        TrainingError
+            If the loss ended as NaN or infinite.
         """
         trainer = self._build_trainer(has_val=val_loader is not None)
         self._trainer = trainer
@@ -143,6 +150,15 @@ class PoseRTrainer:
             val_dataloaders=val_loader,
             ckpt_path=str(ckpt_path) if ckpt_path else None,
         )
+        # EarlyStopping ends such a run without an error.
+        monitor = "train_loss" if val_loader is None else "val_loss"
+        loss = trainer.callback_metrics.get(monitor)
+        if loss is not None and not torch.isfinite(loss):
+            raise TrainingError(
+                f"{monitor} is {loss:.0f} after epoch {trainer.current_epoch}, so "
+                "last.ckpt is not usable. Check the training files for impossibly "
+                "large coordinates, or lower learning_rate in the config."
+            )
         return trainer
 
     def test(self, model: pl.LightningModule, test_loader) -> list:

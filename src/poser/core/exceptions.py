@@ -31,3 +31,7 @@ class BehaviourWriteError(PoseRError):
 
 class CheckpointError(PoseRError):
     """A trained model checkpoint is required but missing or unusable."""
+
+
+class TrainingError(PoseRError):
+    """A training run did not produce a usable decoder."""
