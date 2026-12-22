@@ -9,7 +9,8 @@ import pytest
 import tables
 from qtpy.QtWidgets import QPushButton
 
-from poser._panels import annotation_panel
+from poser._panels import analysis_panel, annotation_panel
+from poser.core.frame_export import load_classification_frames
 from poser.core.session import get_session
 
 
@@ -124,3 +125,28 @@ def test_egocentric_detection_ignores_what_happens_in_the_first_frame(
 
     assert [bout for bout in found[20] if bout[0] > 100] == found[60]
     assert len(found[60]) == 2
+
+
+def test_a_deeplabcut_frame_is_saved_before_any_bout_is_detected(
+    viewer, open_panel, recording, tmp_path, monkeypatch, messages
+):
+    data = open_panel("data")
+    entry = _open_file(viewer, data, recording / "test_DLC_file.h5")
+    analysis = open_panel("analysis")  # after the file, and its box still lists it
+    combo = analysis._individual_combo
+    assert [combo.itemText(i) for i in range(combo.count())] == ["individual1"]
+    viewer.dims.set_point(0, 100)
+    analysis._export_type_combo.setCurrentText("Classification (behaviour)")
+    monkeypatch.setattr(
+        analysis_panel.QFileDialog,
+        "getSaveFileName",
+        lambda *args, **kwargs: (str(tmp_path / "frames.h5"), ""),
+    )
+    monkeypatch.setattr(analysis, "_ask_label", lambda: (1, True))
+
+    _click(analysis, "Save Current Frame")
+
+    assert "Saved classification frame" in messages[-1]
+    [pose], _ = load_classification_frames(tmp_path / "frames.h5")  # (C, V)
+    x = entry.coords_data["individual1"]["x"].to_numpy()  # (V, T)
+    assert np.allclose(pose[0], x[:, 100])
