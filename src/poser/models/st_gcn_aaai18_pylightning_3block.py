@@ -366,6 +366,7 @@ class ST_GCN_18(LightningModule):
             "regress": False,
             "T2": dcfg.T2,
             "head": dcfg.head_node,
+            "mirror_y": True,          # prepare_dataset flips y in every format
             "softmax": False,
             "weighted_random_sampler": tcfg.weighted_random_sampler,
             "binary": False,

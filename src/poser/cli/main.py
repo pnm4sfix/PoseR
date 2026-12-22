@@ -369,6 +369,10 @@ def predict_npy(
 
     # ── Build dataset (unlabelled sliding-window) ─────────────────────
     from poser.core.dataset import PoseDataset
+    from poser.core.preprocessing import mirror_y
+
+    if data_cfg.get("mirror_y"):
+        pose = mirror_y(pose)  # as in training
 
     dummy_labels = np.zeros(T_total, dtype=np.int64)
     ds = PoseDataset(

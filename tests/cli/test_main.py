@@ -102,6 +102,43 @@ def test_predict_npy_writes_under_data_predictions_by_default(tmp_path, monkeypa
     assert saved.with_suffix(".csv").is_file()
 
 
+def _windows_predict_npy_decodes(tmp_path, monkeypatch, pose, data_cfg) -> torch.Tensor:
+    """What poser predict-npy shows a decoder that stored data_cfg, (N, C, T, V, M)."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    np.save(tmp_path / "rec_pose.npy", pose)
+    (tmp_path / "decoder.ckpt").touch()
+    stored = {"hyper_parameters": {"data_cfg": data_cfg}}
+    monkeypatch.setattr(torch, "load", lambda *args, **kwargs: stored)
+    seen = []
+
+    class Decoder(_StubDecoder):
+        def __call__(self, windows):
+            seen.append(windows)
+            return super().__call__(windows)
+
+    monkeypatch.setattr(ST_GCN_18, "load_from_checkpoint", lambda *a, **k: Decoder())
+    arguments = [tmp_path / "rec_pose.npy", "-w", tmp_path / "decoder.ckpt", "-d", "cpu"]
+
+    result = runner.invoke(app, ["predict-npy", *map(str, arguments)])
+
+    assert result.exit_code == 0, result.output
+    return torch.cat(seen)
+
+
+def test_predict_npy_flips_y_for_a_decoder_that_learned_it_flipped(
+    tmp_path, monkeypatch
+):
+    windows = _windows_predict_npy_decodes(
+        tmp_path,
+        monkeypatch,
+        pose=np.ones((3, 8, 9, 1)),
+        data_cfg={"T2": 4, "transform": ["pad"], "mirror_y": True},
+    )
+
+    assert (windows[:, 1] == -1).all()  # y
+    assert (windows[:, [0, 2]] == 1).all()  # x and confidence
+
+
 def test_batch_writes_under_data_batch_by_default(tmp_path, monkeypatch):
     # It used to write to batch_output/ in whatever folder it was started from.
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")

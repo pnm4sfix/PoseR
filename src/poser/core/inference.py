@@ -36,7 +36,8 @@ def decoder_settings(checkpoint: dict) -> dict:
         T2           data_cfg["T2"], else 100
         head_node    data_cfg["head"], else 0
         num_class    hyper_parameters["num_class"], else from fcn.weight's shape
-        mirror_y     False if data_cfg["preprocess_frame"] is true, else True
+        mirror_y     data_cfg["mirror_y"], else False if
+                     data_cfg["preprocess_frame"] is true, else True
 
     Args:
         checkpoint: A checkpoint dict, as torch.load returns it.
@@ -64,9 +65,12 @@ def decoder_settings(checkpoint: dict) -> dict:
         # Decoders trained on bouts saw them with y flipped, because bout
         # building flips image y, which points down (classification_data_to_bouts,
         # preprocess_bouts). Decoders trained per frame on *_pose.npy saw raw
-        # image coordinates. Skipping the flip mirrored every fish, so left turns
+        # image coordinates, until training flipped those too and stored
+        # mirror_y. Skipping the flip mirrored every fish, so left turns
         # read as right: accuracy 0.081, against 0.935 with it.
-        "mirror_y": not data_cfg.get("preprocess_frame", False),
+        "mirror_y": data_cfg.get(
+            "mirror_y", not data_cfg.get("preprocess_frame", False)
+        ),
     }
 
 
@@ -87,6 +91,7 @@ class Inference:
 
     def __init__(self) -> None:
         self._model = None
+        self._maybe_mirrored = False  # its training may not have flipped y
         self._settings: dict  # from decoder_settings
         self._architecture: dict  # from describe_checkpoint
         self._checkpoint: Path
@@ -144,6 +149,12 @@ class Inference:
                 path.name,
             )
         settings = decoder_settings(checkpoint)
+        # Earlier versions of from_training_config stored num_nodes_override but
+        # no mirror_y. No released decoder has num_nodes_override.
+        graph_cfg, data_cfg = hp.get("graph_cfg") or {}, hp.get("data_cfg") or {}
+        self._maybe_mirrored = (
+            "num_nodes_override" in graph_cfg and "mirror_y" not in data_cfg
+        )
 
         model = ST_GCN_18.load_from_checkpoint(
             str(path),
@@ -225,18 +236,28 @@ class Inference:
         detected keep 0. Body-point positions that far off cannot be repaired
         here, so they are only reported.
 
+        A decoder trained by an earlier version is reported too: it does not say
+        whether it learned left and right the other way round.
+
         Returns:
-            One message per channel that was off, for the panel to show. Empty
-            when the pose looks like the decoder's training data.
+            One message per problem, for the panel to show. Empty when the pose
+            looks like the decoder's training data.
 
         Raises:
             RuntimeError: If model_load or input_load has not been called.
         """
         if self._model is None or not hasattr(self, "_pose"):
             raise RuntimeError("Call model_load and input_load first.")
+        messages = []
+        if self._maybe_mirrored:
+            messages.append(
+                f"{self._checkpoint.name} was trained by an earlier version of "
+                "PoseR. If it was trained on *_pose.npy files, it confuses left "
+                "and right, so train it again."
+            )
         norm = self._model.data_bn
         if not isinstance(norm, torch.nn.BatchNorm1d):
-            return []  # built without input normalisation: nothing to compare
+            return messages  # built without input normalisation: nothing to compare
 
         n_channels = self._pose.shape[0]
         # The decoder normalises its input laid out as (body point, channel).
@@ -250,7 +271,6 @@ class Inference:
         spreads_away = np.abs(seen_mean - trained_mean) / np.maximum(trained_std, 1e-3)
         distance = np.median(spreads_away, axis=0)  # one value per channel
 
-        messages = []
         # x and y are compared after the fish is rotated head-up, so a problem
         # in either is reported as positions, not by an axis the user never sees.
         positions = distance[:2].max()

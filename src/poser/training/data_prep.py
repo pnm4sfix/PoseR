@@ -30,7 +30,7 @@ import torch
 from torch.utils.data import ConcatDataset, DataLoader, Subset, random_split
 
 from poser.core.io import read_classification_h5
-from poser.core.preprocessing import classification_data_to_bouts
+from poser.core.preprocessing import classification_data_to_bouts, mirror_y
 from poser.core.dataset import PoseDataset
 from poser.training.config import TrainingConfig
 
@@ -108,7 +108,8 @@ def prepare_dataset(
                 log.warning("No labels file for %s — skipping.", fpath)
                 continue
             try:
-                pose   = np.load(fpath)        # (C, T_total, V, M)
+                # (C, T_total, V, M), with y flipped as in HDF5 bouts and decoding
+                pose   = mirror_y(np.load(fpath))
                 lbl    = np.load(labels_path)  # (T_total,) int
             except Exception as exc:
                 log.warning("Skipping %s: %s", fpath, exc)
