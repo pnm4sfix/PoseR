@@ -285,8 +285,8 @@ def predict_npy(
     ),
     output: Optional[Path] = typer.Option(
         None, "--output", "-o",
-        help="Output path. Defaults to data/predictions/<pose_file>_predictions.npy "
-        "and .csv."
+        help="Output path. Defaults to data/predictions, with the names "
+        "rec_predictions.npy and .csv for rec_pose.npy."
     ),
     batch_size: int = typer.Option(64, "--batch", "-b", help="Inference batch size."),
     device: str = typer.Option(
@@ -307,7 +307,7 @@ def predict_npy(
     from rich.progress import track
 
     from poser.core.exceptions import PoseRError
-    from poser.core.inference import Inference
+    from poser.core.inference import Inference, predictions_file_name
     from poser.core.settings import resolve_device, resolve_output_dir
 
     if not pose_file.exists():
@@ -340,8 +340,12 @@ def predict_npy(
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1)
 
-    base = output or resolve_output_dir("predictions") / (pose_file.stem + "_predictions")
-    output_path = base.with_suffix(".npy")
+    if output is None:
+        output_path = resolve_output_dir("predictions") / predictions_file_name(pose_file)
+    elif output.suffix in (".npy", ".csv"):
+        output_path = output.with_suffix(".npy")
+    else:
+        output_path = output.with_name(f"{output.name}.npy")
     for individual, labels in predictions.items():
         npy_path = output_path
         if len(predictions) > 1:  # named as the Inference panel does
