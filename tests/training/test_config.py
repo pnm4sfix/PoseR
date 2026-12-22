@@ -90,3 +90,13 @@ def test_a_class_weight_that_is_not_above_zero_is_refused(weight):
     # A batch of only that class has no loss, and one step with it ruins every weight.
     with pytest.raises(ValueError, match="greater than 0"):
         TrainingConfig(trainer={"class_weights": [weight, 1.0]})
+
+
+@pytest.mark.parametrize("denominator", [100.0, 26.0])
+def test_a_window_too_short_to_train_on_is_refused(denominator):
+    with pytest.raises(ValueError, match="fps is 25 and denominator is"):
+        DataConfig(T_method="window", fps=25, denominator=denominator)
+
+
+def test_the_shortest_window_is_accepted():
+    assert DataConfig(T_method="window", fps=25, denominator=25.0).T == 2
