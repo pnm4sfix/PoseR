@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import torch
 import yaml
 from qtpy.QtWidgets import QPushButton
 
@@ -169,3 +170,22 @@ train_cfg:
     # "unclassified" frames look like "swim" here, so they would spoil the decoder.
     names = np.array(names)[np.load(tmp_path / "new.npy")]
     assert (names == behaviours).mean() > 0.75
+
+
+def test_the_learning_rate_of_an_old_config_reaches_the_training(
+    run_poser, tmp_path, data_dir
+):
+    _save_recording(tmp_path, "rec", ["swim", "turn"], seed=1)
+    old_config = {
+        "data_cfg": {"V": 9, "T": 10, "T2": 10, "center": 5},
+        "train_cfg": {"graph_layout": "zebrafish", "lr": 0.02, "accelerator": "cpu"},
+    }
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(old_config))
+
+    done = run_poser("train", "rec_pose.npy", "--name", "run", "--epochs", "1")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    trained = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    # The rate the schedule starts from. It is lower during the first epochs.
+    assert trained["optimizer_states"][0]["param_groups"][0]["initial_lr"] == 0.02
