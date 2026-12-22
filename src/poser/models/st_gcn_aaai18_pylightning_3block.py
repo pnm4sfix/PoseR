@@ -382,8 +382,8 @@ class ST_GCN_18(LightningModule):
             "ideal_sample_no": dcfg.ideal_sample_no,
             "shift": False,
             "transform": dcfg.steps,
-            "labels_to_ignore": None,
-            "label_dict": None,
+            "labels_to_ignore": dcfg.labels_to_ignore,
+            "label_dict": config.behaviour_schema.labels,  # so that scores have names
             "calc_class_weights": False,
             "regress": False,
             "T": dcfg.T,

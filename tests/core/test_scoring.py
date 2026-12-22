@@ -8,12 +8,14 @@ import numpy as np
 import pytest
 
 from poser.core.schemas.scoring import ClassNames, LabelledBout
+from poser.core.schemas.training import TrainingConfig
 from poser.core.scoring import (
     bout_classes,
     class_names_from_checkpoint,
     class_names_from_config,
     labelled_bouts,
     labels_for_classes,
+    read_labelled_frames,
     save_score_csv,
     score_bouts,
 )
@@ -33,6 +35,26 @@ def test_labelled_bouts_covers_every_individual():
         LabelledBout(0, 5, "right"),
         LabelledBout(7, 9, "left"),
     ]
+
+
+def test_every_stretch_of_one_behaviour_in_a_labels_file_is_a_bout(tmp_path):
+    # The Annotation panel writes 0 outside bouts and -1 in unlabelled ones.
+    np.save(tmp_path / "fish_labels.npy", [2, 2, 0, 1, 1, 2, -1, -1, 1])
+    schema = '{"0": "other", "1": "left", "2": "right"}'
+    (tmp_path / "fish_schema.json").write_text(schema)
+
+    assert read_labelled_frames(tmp_path / "fish_labels.npy") == [
+        LabelledBout(0, 2, "right"),
+        LabelledBout(3, 5, "left"),
+        LabelledBout(5, 6, "right"),
+        LabelledBout(8, 9, "left"),
+    ]
+
+
+def test_a_labels_file_without_its_names_says_what_is_missing(tmp_path):
+    np.save(tmp_path / "fish_labels.npy", [0, 1, 1])
+    with pytest.raises(ValueError, match="fish_schema.json"):
+        read_labelled_frames(tmp_path / "fish_labels.npy")
 
 
 def test_bout_stop_is_exclusive():
@@ -127,6 +149,20 @@ def test_config_accepts_number_and_name_forms(tmp_path):
     classes = class_names_from_config(path)
     assert classes.names == {0: "forward", 1: "left", 2: "right"}
     assert classes.ignored == frozenset({"forward", "left"})
+
+
+def test_class_names_come_from_a_config_of_the_current_format(tmp_path):
+    path = tmp_path / "decoder_config.yml"
+    TrainingConfig(
+        data={"labels_to_ignore": ["rest"]},
+        behaviour_schema={"labels": {0: "other", 1: "left", 2: "rest"}},
+    ).to_yaml(path)
+    classes = class_names_from_config(path)
+    assert classes.names == {0: "other", 1: "left", 2: "rest"}
+    assert classes.ignored == frozenset({"rest"})
+
+    TrainingConfig().to_yaml(path)  # its behaviours came from the recordings
+    assert class_names_from_config(path) is None
 
 
 def test_checkpoint_names_only_when_stored_as_names():

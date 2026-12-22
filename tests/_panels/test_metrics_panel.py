@@ -136,6 +136,31 @@ def test_another_recording_drops_the_inputs_and_scores_of_the_one_before(qtbot):
     assert panel._classes is not None  # they belong to the decoder
 
 
+def test_labels_saved_for_training_are_hand_labels(qtbot, tmp_path, monkeypatch):
+    # Only the *_classification.h5 of the old widget was accepted.
+    np.save(tmp_path / "fish_labels.npy", [0, 1, 1, 0, 2, 2, -1])
+    schema = '{"0": "other", "1": "swim", "2": "turn"}'
+    (tmp_path / "fish_schema.json").write_text(schema)
+    (tmp_path / "fish_pose.npy").write_bytes(b"")
+    panel = MetricsPanel(None, SessionManager())
+    qtbot.addWidget(panel)
+
+    def browse(name: str) -> None:
+        answer = SimpleNamespace(
+            getOpenFileName=lambda *args: (str(tmp_path / name), "")
+        )
+        monkeypatch.setattr(metrics_panel, "QFileDialog", answer)
+        panel._on_labels_clicked()
+
+    browse("fish_pose.npy")
+    assert "<name>_labels.npy" in panel._status.toPlainText()
+    assert panel._bouts is None
+
+    browse("fish_labels.npy")
+    assert panel._bouts == [LabelledBout(1, 3, "swim"), LabelledBout(4, 6, "turn")]
+    assert panel._labels_label.text() == "fish_labels.npy: 2 bouts."
+
+
 def test_scoring_before_every_input_is_loaded_logs_what_is_missing(caplog):
     caplog.set_level(logging.DEBUG, logger="poser")
     status = []

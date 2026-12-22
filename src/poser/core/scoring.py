@@ -11,6 +11,7 @@ import yaml
 
 from .metrics import benchmark_model_performance
 from .schemas.scoring import ClassNames, DecoderScore, LabelledBout
+from .schemas.training import BehaviourSchema, TrainingConfig
 
 
 def labelled_bouts(classification_data: dict) -> list[LabelledBout]:
@@ -31,13 +32,48 @@ def labelled_bouts(classification_data: dict) -> list[LabelledBout]:
     ]
 
 
-def class_names_from_config(path: Path) -> ClassNames:
+def read_labelled_frames(path: Path) -> list[LabelledBout]:
+    """Read the bouts of a *_labels.npy file, with their names from *_schema.json.
+
+    Every stretch of one behaviour is a bout. Frames that are 0 (outside bouts) or
+    -1 (not labelled yet) are in none.
+
+    Raises:
+        ValueError: If the *_schema.json file is missing.
+    """
+    stem = path.name.removesuffix("_labels.npy")
+    schema = BehaviourSchema.from_recording(path.with_name(f"{stem}_pose.npy"))
+    if schema is None:
+        raise ValueError(
+            f"The names of the behaviours are missing. Put {stem}_schema.json, which "
+            f"was saved together with {path.name}, into the same folder."
+        )
+    labels = np.load(path).tolist()
+    changes = (np.flatnonzero(np.diff(labels)) + 1).tolist()
+    return [
+        LabelledBout(start, stop, schema.labels.get(labels[start], str(labels[start])))
+        for start, stop in zip([0, *changes], [*changes, len(labels)])
+        if stop > start and labels[start] > 0
+    ]
+
+
+def class_names_from_config(path: Path) -> ClassNames | None:
     """Read a decoder's class names and ignored classes from decoder_config.yml.
 
-    classification_dict keys may be written as numbers or strings, and
-    labels_to_ignore may name a class or give its number.
+    In the older format, with data_cfg, classification_dict keys may be written as
+    numbers or strings, and labels_to_ignore may name a class or give its number.
+    None if a config of the current format names no behaviours.
     """
-    data_cfg = yaml.safe_load(Path(path).read_text())["data_cfg"]
+    raw = yaml.safe_load(Path(path).read_text())
+    if "data_cfg" not in raw:
+        config = TrainingConfig.from_yaml(path)
+        if not config.behaviour_schema.labels:
+            return None
+        return ClassNames(
+            names=config.behaviour_schema.labels,
+            ignored=frozenset(config.data.labels_to_ignore),
+        )
+    data_cfg = raw["data_cfg"]
     names = {
         int(index): str(name)
         for index, name in data_cfg["classification_dict"].items()
@@ -54,14 +90,16 @@ def class_names_from_config(path: Path) -> ClassNames:
 def class_names_from_checkpoint(checkpoint: dict) -> ClassNames | None:
     """Read class names stored in a decoder checkpoint, if it stores any.
 
-    `poser model repair` writes them to data_cfg["label_dict"]. Older
-    checkpoints store nothing, or a label_dict that maps numbers to numbers,
-    and give None.
+    Training and `poser model repair` write them to data_cfg["label_dict"]. Older
+    checkpoints store nothing, or a label_dict that maps numbers to numbers, as some
+    older configs do, and give None.
     """
     hp = checkpoint.get("hyper_parameters", {}) or {}
     data_cfg = hp.get("data_cfg", {}) or {}
     label_dict = data_cfg.get("label_dict") or {}
-    if not label_dict or not all(isinstance(n, str) for n in label_dict.values()):
+    if not all(isinstance(n, str) for n in label_dict.values()):
+        return None
+    if all(n.isdigit() for n in label_dict.values()):
         return None
     names = {int(index): name for index, name in label_dict.items()}
     ignored = set()
