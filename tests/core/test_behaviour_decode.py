@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pytest
+import torch
 
 from poser.core import behaviour_decode
 from poser.core.behaviour_decode import _points_from_coords, decode_behaviours
 from poser.core.io import save_coords_to_h5
-from poser.core.schemas.training import DataConfig, TrainingConfig
+from poser.core.schemas.training import TrainingConfig
+from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 
 V = 3
 T = 4
@@ -56,10 +60,27 @@ def test_one_node_trajectory_is_contiguous_after_reshape():
         assert [int(v) for v in blocks[node, :, 1]] == [node] * T
 
 
-def _classifier_input(
-    tmp_path, monkeypatch, xy_ci, center_data: bool, **data
-) -> np.ndarray:
-    """Decode one fixed bout and return the (N, C, T2, V, M) array the model gets."""
+def _checkpoint(tmp_path, stores_settings: bool = True, **data) -> str:
+    """Save an untrained decoder for five body points, as poser train stores it."""
+    config = TrainingConfig(data=data, model={"num_nodes": 5})
+    model = ST_GCN_18.from_training_config(config)
+    stored = {key: value for key, value in model.hparams.items() if key != "hparams"}
+    checkpoint = {
+        "state_dict": model.state_dict(),
+        "hyper_parameters": stored if stores_settings else {},
+        "pytorch-lightning_version": "2.6.0",
+    }
+    torch.save(checkpoint, tmp_path / "best.ckpt")
+    return str(tmp_path / "best.ckpt")
+
+
+def _decode(tmp_path, monkeypatch, xy_ci, checkpoint, config=None) -> dict:
+    """Decode one fixed bout and return what bout detection and the decoder got.
+
+    Returns:
+        fps and center_node as bout detection got them, and clips, the
+        (N, C, T2, V, M) tensor the decoder got.
+    """
     x, y, ci = xy_ci
     # Offset so the animal sits well away from the image origin.
     pose_path = save_coords_to_h5(
@@ -67,33 +88,32 @@ def _classifier_input(
     )
     seen = {}
 
-    def fake_predict(padded, architecture, checkpoint, device):
-        seen["padded"] = padded
-        return np.zeros(len(padded), dtype=int)
+    def detect(points, center_node, fps, **kwargs):
+        seen.update(center_node=center_node, fps=fps)
+        return ([(5, 15)],)
 
-    monkeypatch.setattr(
-        behaviour_decode, "orthogonal_variance", lambda *args, **kwargs: ([(5, 15)],)
-    )
-    monkeypatch.setattr(behaviour_decode, "_predict", fake_predict)
-    data_cfg = DataConfig(
-        T=10, T2=10, center_node=CENTER_NODE, center_data=center_data, **data
-    )
-    decode_behaviours(
-        pose_path, "unused.ckpt", TrainingConfig(data=data_cfg), str(tmp_path)
-    )
-    return seen["padded"]
+    def forward(self, clips):
+        seen["clips"] = clips
+        return torch.zeros(len(clips), 2)
+
+    monkeypatch.setattr(behaviour_decode, "orthogonal_variance", detect)
+    monkeypatch.setattr(ST_GCN_18, "forward", forward)
+    decode_behaviours(pose_path, checkpoint, config, str(tmp_path), device="cpu")
+    return seen
 
 
 def test_classifier_input_is_centred_on_the_centre_node(tmp_path, monkeypatch, xy_ci):
     # Absolute image coordinates used to reach the classifier, which is
     # trained on bouts with the centre node at the origin.
-    padded = _classifier_input(tmp_path, monkeypatch, xy_ci, center_data=True)
-    np.testing.assert_allclose(padded[:, :2, :, CENTER_NODE], 0, atol=1e-9)
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10, center_node=CENTER_NODE)
+    clips = _decode(tmp_path, monkeypatch, xy_ci, checkpoint)["clips"]
+    np.testing.assert_allclose(clips[:, :2, :, CENTER_NODE], 0, atol=1e-9)
 
 
 def test_center_data_false_leaves_coordinates_absolute(tmp_path, monkeypatch, xy_ci):
-    padded = _classifier_input(tmp_path, monkeypatch, xy_ci, center_data=False)
-    distance_from_origin = np.linalg.norm(padded[:, :2, :, CENTER_NODE], axis=1)
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10, center_data=False)
+    clips = _decode(tmp_path, monkeypatch, xy_ci, checkpoint)["clips"]
+    distance_from_origin = np.linalg.norm(clips[:, :2, :, CENTER_NODE], axis=1)
     assert distance_from_origin.min() > 50
 
 
@@ -105,8 +125,9 @@ def test_missing_centre_detection_does_not_blank_its_frame(
     x, y, ci = xy_ci
     x = x.copy()
     x[CENTER_NODE, 7] = np.nan
-    padded = _classifier_input(tmp_path, monkeypatch, (x, y, ci), center_data=True)
-    assert not np.isnan(padded).any()
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10, center_node=CENTER_NODE)
+    clips = _decode(tmp_path, monkeypatch, (x, y, ci), checkpoint)["clips"]
+    assert not torch.isnan(clips).any()
 
 
 def test_a_missing_frame_reaches_the_classifier_as_zero(tmp_path, monkeypatch, xy_ci):
@@ -114,8 +135,9 @@ def test_a_missing_frame_reaches_the_classifier_as_zero(tmp_path, monkeypatch, x
     values = [value.copy() for value in xy_ci]
     for value in values:
         value[:, 7] = np.nan
-    padded = _classifier_input(tmp_path, monkeypatch, values, center_data=False)
-    assert not np.isnan(padded).any()
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10, center_data=False)
+    clips = _decode(tmp_path, monkeypatch, values, checkpoint)["clips"]
+    assert not torch.isnan(clips).any()
 
 
 def test_a_point_below_the_confidence_threshold_reaches_the_classifier_as_zero(
@@ -124,20 +146,20 @@ def test_a_point_below_the_confidence_threshold_reaches_the_classifier_as_zero(
     x, y, ci = xy_ci
     ci = ci.copy()
     ci[0, 7] = 0.3
-    arguments = tmp_path, monkeypatch, (x, y, ci)
+    checkpoint = _checkpoint(tmp_path, T=10, T2=10, center_data=False)
+    arguments = tmp_path, monkeypatch, (x, y, ci), checkpoint
+    config = TrainingConfig(data={"confidence_threshold": 0.5})
 
-    kept = _classifier_input(*arguments, center_data=False)
-    masked = _classifier_input(*arguments, center_data=False, confidence_threshold=0.5)
+    kept = _decode(*arguments)["clips"]
+    masked = _decode(*arguments, config)["clips"]
 
     assert (kept[:, :2] == 0).sum() == 0
     assert (masked[:, :2] == 0).sum() == 2  # x and y of that point
 
 
-@pytest.mark.parametrize(
-    ("threshold", "decoded"), [(None, [0, 0]), (0.5, [0]), (0.95, None)]
-)
+@pytest.mark.parametrize(("threshold", "decoded"), [(None, 2), (0.5, 1), (0.95, 0)])
 def test_bouts_with_a_median_confidence_below_the_threshold_are_dropped(
-    tmp_path, monkeypatch, threshold, decoded
+    tmp_path, threshold, decoded
 ):
     # The animal moves twice: once it is tracked well, once badly.
     frames = np.arange(400)
@@ -148,13 +170,61 @@ def test_bouts_with_a_median_confidence_below_the_threshold_are_dropped(
         {"ind1": {"x": 100 + nodes * burst, "y": nodes * burst[::-1], "ci": ci}},
         tmp_path / "recording",
     )
-    monkeypatch.setattr(
-        behaviour_decode, "_predict", lambda padded, *_: np.zeros(len(padded), int)
-    )
     data = {} if threshold is None else {"confidence_threshold": threshold}
 
     path = decode_behaviours(
-        pose_path, "unused.ckpt", TrainingConfig(data=data), str(tmp_path)
+        pose_path,
+        _checkpoint(tmp_path, T=10, T2=10),
+        TrainingConfig(data=data),
+        str(tmp_path),
+        device="cpu",
     )
 
-    assert (np.load(path).tolist() if path else None) == decoded
+    assert (len(np.load(path)) if path else 0) == decoded
+
+
+def test_the_settings_of_the_decoder_win_over_the_config(tmp_path, monkeypatch, xy_ci):
+    # Only the config was read, so without one every label could be wrong.
+    decoder = {"T": 10, "T2": 16, "center_node": CENTER_NODE, "align_data": False}
+    checkpoint = _checkpoint(tmp_path, **decoder)
+    config = TrainingConfig(data={"T": 4, "T2": 8, "center_node": 0})
+
+    seen = _decode(tmp_path, monkeypatch, xy_ci, checkpoint, config)
+
+    x, y, _ = xy_ci
+    assert seen["center_node"] == CENTER_NODE
+    assert seen["clips"].shape == (1, 3, 16, 5, 1)
+    x, y = x - x[CENTER_NODE], y - y[CENTER_NODE]
+    expected = np.stack([x, -y])[:, :, 5:15].swapaxes(1, 2)
+    np.testing.assert_allclose(seen["clips"][0, :2, :10, :, 0], expected, atol=1e-4)
+
+
+def test_a_decoder_that_stores_no_settings_gets_those_of_the_config(
+    tmp_path, monkeypatch, xy_ci, caplog
+):
+    # Several published decoders store none.
+    checkpoint = _checkpoint(tmp_path, stores_settings=False)
+    config = TrainingConfig(data={"T": 4, "T2": 8, "center_node": CENTER_NODE})
+
+    seen = _decode(tmp_path, monkeypatch, xy_ci, checkpoint, config)
+
+    assert seen["center_node"] == CENTER_NODE
+    assert seen["clips"].shape == (1, 3, 8, 5, 1)
+    assert "best.ckpt stores no data_cfg, so the config's settings" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("in_config", "in_decoder", "used"),
+    [({"fps": 60}, {"fps": 330}, 60), ({}, {"fps": 330}, 330), ({}, {}, 25)],
+)
+def test_fps_comes_from_the_config_or_else_the_decoder(
+    tmp_path, monkeypatch, xy_ci, caplog, in_config, in_decoder, used
+):
+    caplog.set_level(logging.WARNING)
+    checkpoint = _checkpoint(tmp_path, **in_decoder)
+    config = TrainingConfig(data=in_config)
+
+    seen = _decode(tmp_path, monkeypatch, xy_ci, checkpoint, config)
+
+    assert seen["fps"] == used
+    assert ("Assuming 25 frames per second" in caplog.text) == (used == 25)

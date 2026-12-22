@@ -152,3 +152,23 @@ def test_decoding_from_python_runs_on_the_chosen_device(decoder, tmp_path, caplo
     messages = [message for message in caplog.messages if "Using device" in message]
     assert messages
     assert all(message.startswith("Using device cpu") for message in messages)
+
+
+def test_batch_needs_no_config_to_decode_as_the_decoder_was_trained(
+    decoder, run_poser, tmp_path
+):
+    save_coords_as({"ind1": _swim(seed=2, bouts=9)[0]}, tmp_path / "new.h5")
+    command = ["batch", "new.h5", "--checkpoint", decoder]
+
+    misspelt = run_poser(*command, "--config", "trainin.yml", "--output", "a")
+    alone = run_poser(*command, "--output", "b")
+    [with_config] = PoseR(tmp_path / "training.yml").batch(
+        [tmp_path / "new.h5"], checkpoint=decoder, output_dir=tmp_path / "c"
+    )
+
+    assert misspelt.returncode == 1
+    assert "Config file not found: trainin.yml" in misspelt.stdout
+    assert "Assuming 25 frames per second" in alone.stderr
+    labels = np.load(tmp_path / "b" / "new_predictions.npy").tolist()
+    assert labels == np.load(with_config.output_path).tolist()
+    assert set(labels) == {LEFT, RIGHT}

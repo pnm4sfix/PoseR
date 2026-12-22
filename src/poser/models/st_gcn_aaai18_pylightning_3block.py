@@ -387,6 +387,8 @@ class ST_GCN_18(LightningModule):
             "T": dcfg.T,
             "T2": dcfg.T2,
             "head": dcfg.head_node,
+            # Only when it was chosen: the default says nothing about the videos.
+            "fps": dcfg.fps if "fps" in dcfg.model_fields_set else None,
             "mirror_y": True,          # prepare_dataset flips y in every format
             "softmax": False,
             "weighted_random_sampler": tcfg.weighted_random_sampler,

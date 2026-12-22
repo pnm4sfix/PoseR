@@ -217,6 +217,17 @@ def test_batch_writes_under_data_batch_by_default(tmp_path, monkeypatch):
     assert seen["output_dir"] == str(tmp_path / "data" / "batch")
 
 
+def test_batch_refuses_a_config_that_does_not_exist(tmp_path, monkeypatch):
+    # A typing error in the name silently gave the default settings.
+    monkeypatch.setattr(BatchRunner, "run", lambda batch_runner: [])
+    arguments = ["batch", "rec.h5", "--config", "confg.yml", "-o", str(tmp_path)]
+
+    result = runner.invoke(app, arguments)
+
+    assert result.exit_code == 1
+    assert "Config file not found: confg.yml" in result.output
+
+
 class _FakeYOLO:
     """Stands in for ultralytics.YOLO and records what train() was given."""
 

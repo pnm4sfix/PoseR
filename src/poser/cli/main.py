@@ -465,7 +465,10 @@ def batch(
     mode: str = typer.Option("behaviour", "--mode", "-m",
                              help="'behaviour' or 'pose_estimation'."),
     checkpoint: Optional[Path] = typer.Option(None, "--checkpoint", "-w"),
-    config: Path = typer.Option("decoder_config.yml", "--config", "-c"),
+    config: Optional[Path] = typer.Option(
+        None, "--config", "-c",
+        help="Defaults to decoder_config.yml in this folder, if there is one.",
+    ),
     output_dir: Optional[Path] = typer.Option(
         None, "--output", "-o", help="Defaults to data/batch."
     ),
@@ -479,9 +482,12 @@ def batch(
     from poser.core.settings import resolve_output_dir
     from poser.training.config import TrainingConfig
 
+    if config is not None and not config.exists():
+        console.print(f"[red]Config file not found:[/red] {config}")
+        raise typer.Exit(1)
+    config = config or Path("decoder_config.yml")
+    cfg = TrainingConfig.from_yaml(config) if config.exists() else None
     output_dir = output_dir or resolve_output_dir("batch")
-
-    cfg = TrainingConfig.from_yaml(config) if config.exists() else TrainingConfig()
 
     def _progress(done: int, total: int, path: str) -> None:
         console.print(f"  [{done}/{total}] {path}")
@@ -702,6 +708,7 @@ def model_repair(
             "calc_class_weights": False,
             "T2": int(cfg["T2"]),
             "head": 0,
+            "fps": cfg.get("fps"),
             "weighted_random_sampler": False,
             "binary": False,
             "binary_class": None,

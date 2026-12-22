@@ -338,10 +338,7 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
 
     # Data
     migrated["data"] = {
-        "fps": raw.get("fps", 25),
-        "T": raw.get("T", 100) if raw.get("T") != "window" else 100,
         "T_method": "window" if raw.get("T") == "window" else "pad",
-        "T2": raw.get("T2", 100),
         "C": raw.get("C", raw.get("num_channels", 3)),
         "M": raw.get("M", 1),
         "denominator": raw.get("denominator", 100.0),
@@ -355,6 +352,10 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
         "transforms": raw.get("transform", ["center", "align", "pad"]),
         "ideal_sample_no": raw.get("ideal_sample_no"),
     }
+    # Only when the file names them: decoding takes the decoder's own otherwise.
+    for key in ("fps", "T", "T2"):
+        if key in raw and raw[key] != "window":
+            migrated["data"][key] = raw[key]
 
     # Trainer
     migrated["trainer"] = {
@@ -397,12 +398,8 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
     migrated: Dict[str, Any] = {}
 
     # Data
-    t_val = dc.get("T", 100)
     migrated["data"] = {
-        "fps": dc.get("fps", 25),
-        "T": t_val if t_val != "window" else 100,
-        "T_method": "window" if t_val == "window" else "pad",
-        "T2": dc.get("T2", 100),
+        "T_method": "window" if dc.get("T") == "window" else "pad",
         "C": dc.get("num_channels", dc.get("C", 3)),
         "M": dc.get("M", 1),
         "denominator": dc.get("denominator", 100.0),
@@ -414,6 +411,10 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
         "transforms": tc.get("transform", dc.get("transform", ["center", "align", "pad"])),
         "ideal_sample_no": dc.get("ideal_sample_no"),
     }
+    # Only when the file names them: decoding takes the decoder's own otherwise.
+    for key in ("fps", "T", "T2"):
+        if key in dc and dc[key] != "window":
+            migrated["data"][key] = dc[key]
 
     # Model
     v_nodes = dc.get("V", 9)

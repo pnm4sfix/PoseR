@@ -10,7 +10,7 @@ import torch
 
 from poser.core.inference import Inference, decoder_settings, predictions_file_name
 from poser.core.io import save_coords_as
-from poser.core.schemas.training import TrainingConfig
+from poser.core.schemas.training import DataConfig, TrainingConfig
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 
 
@@ -146,6 +146,25 @@ def test_a_decoder_that_stored_no_clip_length_gets_its_padded_length():
     del checkpoint["hyper_parameters"]["data_cfg"]["T"]
 
     assert decoder_settings(checkpoint)["T"] == 40
+
+
+@pytest.mark.parametrize(
+    ("config", "clip_length"),
+    [({"T": 10, "T2": 40}, 10), ({"T2": 40}, 100), ({"fps": 330}, 40)],
+)
+def test_a_config_gives_the_clip_length_that_the_decoder_does_not_store(
+    tmp_path, config, clip_length
+):
+    # Earlier versions of poser train stored only the padded length.
+    checkpoint = _checkpoint(T=10, T2=40)
+    del checkpoint["hyper_parameters"]["data_cfg"]["T"]
+    torch.save(checkpoint, tmp_path / "best.ckpt")
+
+    settings = Inference().model_load(
+        tmp_path / "best.ckpt", torch.device("cpu"), DataConfig(**config)
+    )
+
+    assert (settings["T"], settings["T2"]) == (clip_length, 40)
 
 
 @pytest.mark.parametrize(
