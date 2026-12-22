@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +15,7 @@ from ultralytics import YOLO
 
 from poser._panels import annotation_panel, data_panel
 from poser._panels.helpers import pose_page
+from poser.core.io import save_coords_as
 from poser.core.session import SessionManager, get_session
 
 
@@ -301,3 +303,33 @@ def test_the_estimated_pose_stays_in_sight_when_its_video_is_opened_again(
 
     _click(data, "Next Pending ▶")
     assert _visible_layers(viewer) == ["fish1_video", "fish1_pose_points"]
+
+
+def test_a_bout_set_by_hand_gets_its_frames_when_the_animal_appears_late(
+    viewer, open_panel, tmp_path
+):
+    x = np.ones((3, 20))  # (V, T)
+    x[:, :8] = np.nan  # the animal is first seen in frame 8
+    save_coords_as({"ind1": {"x": x, "y": x, "ci": x}}, tmp_path / "fish1.h5")
+    data = open_panel("data")
+    analysis = open_panel("analysis")
+    annotation = open_panel("annotation")
+    ethogram = open_panel("ethogram")
+    session = get_session(viewer)
+    session.add(tmp_path / "fish1.h5")
+    data._refresh_table()
+    _click(data, "Next Pending ▶")
+
+    viewer.dims.set_point(0, 12)
+    _click(analysis, "Set Start")
+    viewer.dims.set_point(0, 17)
+    _click(analysis, "Set End  →  Add Bout")
+    [bout] = session.active.bouts
+    assert (bout["start"], bout["end"]) == (12, 17)
+
+    viewer.dims.set_point(0, 19)
+    annotation._bout_list.setCurrentRow(-1)
+    annotation._bout_list.setCurrentRow(0)  # click the bout, which moves the viewer
+    assert viewer.dims.point[0] == 12
+    status = re.sub(r"<[^>]+>|&nbsp;", " ", ethogram._frame_status.text())
+    assert status.split()[:5] == ["Frame", "12", "|", "Ann:", "unlabelled"]
