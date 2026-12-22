@@ -138,7 +138,7 @@ def test_predict_npy_writes_under_data_predictions_by_default(tmp_path, monkeypa
     )
 
     assert result.exit_code == 0, result.output
-    saved = tmp_path / "data" / "predictions" / "rec_pose_predictions.npy"
+    saved = tmp_path / "data" / "predictions" / "rec_predictions.npy"
     assert np.load(saved).tolist() == [1] * 12
     assert saved.with_suffix(".csv").is_file()
 
@@ -203,6 +203,31 @@ def test_predict_npy_decodes_each_animal_on_its_own(tmp_path, monkeypatch):
     for name in ("pair_ind1_predictions", "pair_ind2_predictions"):
         assert np.load(f"{name}.npy").shape == (12,)
         assert (tmp_path / f"{name}.csv").is_file()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "saved"),
+    [
+        (["fish.day1_pose.npy"], "data/predictions/fish.day1_predictions"),
+        (["fish.day1_pose.npy", "-o", "fish.day1"], "fish.day1"),
+        (["fish.day1_pose.npy", "-o", "fish.day1.npy"], "fish.day1"),
+        (["fish.day1_pose.npy", "-o", "fish.day1.csv"], "fish.day1"),
+    ],
+)
+def test_predict_npy_keeps_dots_in_file_names(tmp_path, monkeypatch, arguments, saved):
+    # What followed the last dot was cut, so day 2 was saved over day 1.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    np.save("fish.day1_pose.npy", np.zeros((3, 12, 9, 1)))
+    _save_decoder("decoder.ckpt", data_cfg={"T2": 4})
+
+    result = runner.invoke(
+        app, ["predict-npy", *arguments, "-w", "decoder.ckpt", "-d", "cpu"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / f"{saved}.npy").is_file()
+    assert (tmp_path / f"{saved}.csv").is_file()
 
 
 def test_predict_npy_says_in_plain_words_what_is_wrong(tmp_path, monkeypatch):
