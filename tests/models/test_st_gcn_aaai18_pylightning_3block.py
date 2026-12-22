@@ -80,3 +80,42 @@ def test_a_batch_without_labelled_frames_is_not_trained_on(monkeypatch):
     clips = torch.randn(2, 3, 10, 9, 1)
 
     assert model.training_step((clips, torch.tensor([-1, -1])), 0) is None
+
+
+def _scheduler(name: str, max_epochs: int = 1):
+    """The optimiser and the learning rate schedule that a config asks for."""
+    model = ST_GCN_18.from_training_config(
+        TrainingConfig(
+            optimiser={"scheduler": name, "learning_rate": 0.1},
+            trainer={"max_epochs": max_epochs},
+        )
+    )
+    chosen = model.configure_optimizers()
+    return chosen["optimizer"], chosen["lr_scheduler"]["scheduler"]
+
+
+@pytest.mark.parametrize(
+    ("max_epochs", "epochs_at_each_rate"), [(9, (3, 3, 3)), (50, (17, 17, 16))]
+)
+def test_step_divides_the_rate_by_ten_after_each_third(max_epochs, epochs_at_each_rate):
+    # It trained at one rate from start to end, like "none".
+    optimizer, scheduler = _scheduler("step", max_epochs)
+
+    rates = []
+    for _ in range(max_epochs):
+        rates.append(optimizer.param_groups[0]["lr"])
+        optimizer.step()
+        scheduler.step()
+
+    first, second, third = epochs_at_each_rate
+    assert rates == pytest.approx([0.1] * first + [0.01] * second + [0.001] * third)
+
+
+def test_reduce_on_plateau_can_be_chosen_and_lowers_the_rate():
+    # The model had it, but the config refused the name.
+    optimizer, scheduler = _scheduler("reduce_on_plateau")
+
+    for _ in range(7):
+        scheduler.step(1.0)  # the same validation loss, epoch after epoch
+
+    assert optimizer.param_groups[0]["lr"] == pytest.approx(0.05)

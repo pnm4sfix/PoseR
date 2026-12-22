@@ -17,6 +17,7 @@ r"""Copyright [@misc{mmskeleton2019,
  * limitations under the License.
  *
  * Modifications made by [Pierce Mullen] on [11-11-24]"""
+import math
 import os
 
 import numpy as np
@@ -299,7 +300,6 @@ class ST_GCN_18(LightningModule):
                 if epoch < warmup_steps:
                     return (epoch + 1) / max(1, warmup_steps)
                 progress = (epoch - warmup_steps) / max(1, total_steps - warmup_steps)
-                import math
                 return 0.5 * (1.0 + math.cos(math.pi * progress))
 
             scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=_lr_lambda)
@@ -308,7 +308,17 @@ class ST_GCN_18(LightningModule):
                 "lr_scheduler": {"scheduler": scheduler, "interval": "epoch"},
             }
 
-        # ── Step / reduce-on-plateau fall-through ───────────────────
+        if ocfg.scheduler == "step":
+            # A tenth of the rate after one third of the epochs, a hundredth after two.
+            thirds = [math.ceil(self._max_epochs * part / 3) for part in (1, 2)]
+            scheduler = torch.optim.lr_scheduler.MultiStepLR(
+                optimizer, milestones=thirds, gamma=0.1
+            )
+            return {
+                "optimizer": optimizer,
+                "lr_scheduler": {"scheduler": scheduler, "interval": "epoch"},
+            }
+
         if ocfg.scheduler == "reduce_on_plateau":
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
                 optimizer, mode="min", patience=5, factor=0.5
