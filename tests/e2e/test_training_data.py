@@ -7,6 +7,9 @@ from pathlib import Path
 
 import numpy as np
 import yaml
+from qtpy.QtWidgets import QPushButton
+
+from poser._panels import train_panel
 
 V = 9
 CONFIG = {
@@ -28,9 +31,11 @@ def _film(behaviours: np.ndarray, seed: int) -> np.ndarray:
     return pose
 
 
-def _save_recording(folder: Path, stem: str, names: list[str], seed: int) -> None:
+def _save_recording(
+    folder: Path, stem: str, names: list[str], seed: int, shown: tuple = ("swim", "turn")
+) -> None:
     """Save what Save Training Data writes, for a session with these names from 0 on."""
-    behaviours = np.repeat(["swim", "turn"] * 10, 15)
+    behaviours = np.repeat(shown * 10, 15)
     np.save(folder / f"{stem}_pose.npy", _film(behaviours, seed))
     labels = np.array([names.index(name) for name in behaviours])
     np.save(folder / f"{stem}_labels.npy", labels)
@@ -72,3 +77,32 @@ def test_the_starter_config_trains_on_the_behaviours_of_a_recording(
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert "{0: 'other', 1: 'swim', 2: 'turn', 3: 'rest'}" in done.stdout + done.stderr
+
+
+def test_a_folder_with_a_behaviour_added_later_trains_from_the_panel(
+    open_panel, qtbot, tmp_path, monkeypatch
+):
+    _save_recording(tmp_path, "fish1", ["other", "swim", "turn"], seed=1)
+    later = ["other", "swim", "turn", "rest", "burst"]
+    _save_recording(tmp_path, "fish2", later, seed=2, shown=("swim", "rest", "burst"))
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(yaml.safe_dump(CONFIG))
+    monkeypatch.setattr(
+        train_panel.QFileDialog, "getOpenFileName", lambda *args: (str(config), "")
+    )
+    monkeypatch.setattr(
+        train_panel.QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path)
+    )
+    panel = open_panel("train")
+    buttons = {button.text(): button for button in panel.findChildren(QPushButton)}
+
+    buttons["Browse config YAML…"].click()
+    buttons["Add numpy training folder…"].click()
+    classes = panel._num_class_spin.value()
+    panel._epochs_spin.setValue(1)
+    panel._btn_train.click()
+    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=60_000)
+
+    assert classes == 5
+    said = panel._log_text.toPlainText()
+    assert "Training completed successfully" in said, said
