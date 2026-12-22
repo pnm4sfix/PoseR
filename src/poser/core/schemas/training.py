@@ -23,7 +23,7 @@ class DataConfig(BaseModel):
     fps: int = Field(25, ge=1, description="Frames per second of the source video.")
     T: int = Field(100, ge=2, description="Raw clip half-window in frames (preprocess_frame mode) OR clip length before padding (5D mode).")
     T2: int = Field(100, ge=2, description="Padded clip length fed to the model.")
-    C: int = Field(3, ge=2, le=3, description="Channels per node (2=xy, 3=xyc).")
+    C: int = Field(3, ge=1, le=3, description="Channels per node (2=xy, 3=xyc). Training needs x and y.")
     M: int = Field(1, ge=1, description="Max individuals per frame.")
     denominator: float = Field(100.0, gt=0.0, description="Normalisation divisor for coordinates. Legacy: window = 2*fps/denominator when T_method='window'.")
     confidence_threshold: float = Field(
@@ -42,6 +42,10 @@ class DataConfig(BaseModel):
     transforms: List[str] = Field(
         default_factory=lambda: ["center", "align", "pad"],
         description='Ordered list of per-clip transforms to apply. Tokens: "center", "align", "pad", "pad_flip", "flipy".',
+    )
+    labels_to_ignore: List[str] = Field(
+        default_factory=list,
+        description="Names of behaviours to leave out of training.",
     )
     ideal_sample_no: Optional[int] = Field(None, description="Oversample to this many samples via dynamic augmentation. None = no oversampling.")
     T_method: Literal["pad", "window"] = Field(
@@ -100,7 +104,7 @@ class ModelConfig(BaseModel):
     """Architecture hyper-parameters."""
 
     architecture: str = Field("st_gcn_3block", description="Registered architecture name.")
-    layout: str = Field("auto", description="Skeleton layout name. 'auto' builds a fully-connected graph from the data shape.")
+    layout: str | List[tuple[int, int]] = Field("auto", description="Skeleton layout name, or a list of edges: pairs of connected nodes, counted from 0. 'auto' builds a fully-connected graph from the data shape.")
     in_channels: int = Field(3, ge=1)
     num_class: int = Field(2, ge=2)
     num_nodes: int = Field(9, ge=2)
@@ -416,15 +420,21 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Convert the original ``data_cfg`` / ``train_cfg`` YAML format."""
-    dc: Dict[str, Any] = raw.get("data_cfg", {})
-    tc: Dict[str, Any] = raw.get("train_cfg", {})
+    # These files write the word None for a value that is not set.
+    dc, tc = (
+        {key: v for key, v in raw.get(section, {}).items() if v not in (None, "None")}
+        for section in ("data_cfg", "train_cfg")
+    )
+    channels = tc.get("num_channels", dc.get("num_channels", dc.get("C", 3)))
 
     migrated: Dict[str, Any] = {}
 
     # Data
+    if "T" in raw.get("data_cfg", {}) and "T" not in dc:  # None: whole bouts, up to T2
+        dc["T"] = dc.get("T2", 100)
     migrated["data"] = {
         "T_method": "window" if dc.get("T") == "window" else "pad",
-        "C": dc.get("num_channels", dc.get("C", 3)),
+        "C": channels,
         "M": dc.get("M", 1),
         "denominator": dc.get("denominator", 100.0),
         "confidence_threshold": dc.get("confidence_threshold", 0.0),
@@ -433,6 +443,7 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
         "align_data": "align" in dc.get("transform", tc.get("transform", ["align"])),
         **_legacy_nodes(dc),
         "transforms": tc.get("transform", dc.get("transform", ["center", "align", "pad"])),
+        "labels_to_ignore": [str(name) for name in dc.get("labels_to_ignore", [])],
         "ideal_sample_no": dc.get("ideal_sample_no"),
     }
     # Only when the file names them: decoding takes the decoder's own otherwise.
@@ -443,9 +454,9 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
     # Model
     v_nodes = dc.get("V", 9)
     migrated["model"] = {
-        "layout": tc.get("graph_layout_name", "custom"),
+        "layout": tc.get("graph_layout", tc.get("graph_layout_name", "custom")),
         "num_nodes": v_nodes,
-        "in_channels": dc.get("num_channels", 3),
+        "in_channels": channels,
         "dropout": tc.get("dropout", 0.5),
     }
     # Only when the file names it: the Train panel keeps its box otherwise.

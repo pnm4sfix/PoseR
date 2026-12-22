@@ -217,6 +217,20 @@ def test_num_classes_counts_the_behaviours_of_every_recording(
     assert panel._num_class_spin.value() == 2
 
 
+def test_num_classes_leaves_out_the_classes_to_ignore(qtbot, tmp_path, monkeypatch):
+    panel = TrainPanel(SimpleNamespace(), session=SessionManager())
+    qtbot.addWidget(panel)
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(
+        "data: {labels_to_ignore: [unclassified]}\n"
+        "behaviour_schema: {labels: {0: other, 1: swim, 2: turn, 3: unclassified}}\n"
+    )
+
+    _browse_config(panel, monkeypatch, config)
+
+    assert panel._num_class_spin.value() == 3
+
+
 def _browse_config(panel: TrainPanel, monkeypatch, path) -> list[str]:
     """Choose the file with Browse config YAML and return what a message box said."""
     said = []

@@ -51,14 +51,15 @@ def _match_behaviours_by_name(
         ValueError: If a frame has a behaviour that the config does not list.
     """
     schemas = [schema for _, schema in recordings if schema is not None]
-    if not schemas:
-        return
-    if not config.behaviour_schema.labels:
+    if schemas and not config.behaviour_schema.labels:
         config.behaviour_schema = BehaviourSchema.merge(schemas)
     labels = config.behaviour_schema.labels
+    if not labels:
+        return
     log.info("Behaviours: %s", labels)
 
     index_of = {name: idx for idx, name in labels.items()}
+    index_of.update(dict.fromkeys(config.data.labels_to_ignore, -1))  # as unlabelled
     for (path, schema), ds in zip(recordings, datasets):
         if schema is None:
             log.warning(
@@ -67,6 +68,9 @@ def _match_behaviours_by_name(
                 path.name,
                 labels,
             )
+            for idx, name in labels.items():
+                if name in config.data.labels_to_ignore:
+                    ds.labels[ds.labels == idx] = -1
             continue
         saved = ds.labels.copy()
         used = {
@@ -137,6 +141,12 @@ def prepare_dataset(
 
     # Both settings count the channels, so 2 in either of them means x and y only.
     dcfg.C = mcfg.in_channels = min(dcfg.C, mcfg.in_channels)
+    if dcfg.C < 2:
+        raise ValueError(
+            "Training needs x and y, but the config asks for one channel. Set C and "
+            "in_channels (num_channels in older configs) to 2, or to 3 to use the "
+            "confidence too."
+        )
 
     centred_and_aligned = {"center", "align"} <= set(dcfg.steps)
     if centred_and_aligned and dcfg.center_node == dcfg.head_node:
@@ -226,6 +236,8 @@ def prepare_dataset(
             # Repeats a bout up to T2. "pad_flip" pads in PoseDataset instead.
             T2=None if "pad_flip" in dcfg.steps else dcfg.T2,
         )
+        kept = ~np.isin(labels, dcfg.labels_to_ignore)
+        bouts, labels = bouts[kept], labels[kept]
         if bouts is not None and len(bouts) > 0:
             hdf5_bouts.append(bouts)
             hdf5_labels.append(labels)

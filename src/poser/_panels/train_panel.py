@@ -232,6 +232,8 @@ class TrainPanel(QWidget):
             if self._config_path:
                 config = TrainingConfig.from_yaml(self._config_path)
                 labels = config.behaviour_schema.labels or labels
+                ignored = config.data.labels_to_ignore
+                labels = {i: name for i, name in labels.items() if name not in ignored}
         except Exception:
             log.debug(
                 "Could not read the class count from %s; num_class unchanged",

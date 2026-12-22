@@ -141,3 +141,93 @@ def test_a_config_that_asks_for_interpolation_is_told_to_use_pad(tmp_path):
 
     with pytest.raises(ValueError, match="Set T_method to \"pad\""):
         TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+# The three kinds of decoder_config.yml that were published with PoseR's datasets.
+NAMED_SKELETON = """
+data_cfg:
+  T: "window"
+  V: 19
+  fps: 330.
+  T2: 300
+  numLabels: 2
+  denominator: 8
+  center: 13
+  classification_dict: {0: "swim", 1: "turn", 2: "unclassified"}
+  labels_to_ignore: ["unclassified"]
+train_cfg:
+  auto_lr: True
+  accelerator: "gpu"
+  graph_layout: "zebrafishlarvae"
+  dropout: 0
+  num_channels: 3
+  transform: None
+"""
+LIST_OF_EDGES = """
+data_cfg:
+  T: "window"
+  V: 4
+  fps: 30.
+  T2: 100
+  numLabels: 2
+  denominator: 8
+  center: 2
+  classification_dict: {0: 0, 1: 1}
+  labels_to_ignore: None
+train_cfg:
+  graph_layout: [[0, 1], [1, 2], [2, 3]]
+  num_channels: 2
+  transform: ["center", "align"]
+"""
+WHOLE_BOUTS = """
+data_cfg:
+  T: None
+  V: 8
+  fps: 25
+  T2: 300
+  numLabels: 2
+  center: 0
+  classification_dict: {0: 1, 1: 2}
+  labels_to_ignore: None
+train_cfg:
+  graph_layout: "zebrafish"
+  num_channels: 1
+  transform: None
+"""
+
+
+@pytest.mark.parametrize(
+    ("published", "data", "layout"),
+    [
+        (NAMED_SKELETON, {"T": 82, "C": 3, "center_node": 13}, "zebrafishlarvae"),
+        (LIST_OF_EDGES, {"T": 6, "C": 2, "center_node": 2}, [(0, 1), (1, 2), (2, 3)]),
+        (WHOLE_BOUTS, {"T": 300, "C": 1, "center_node": 0}, "zebrafish"),
+    ],
+)
+def test_the_published_configs_can_be_read(tmp_path, published, data, layout):
+    (tmp_path / "decoder_config.yml").write_text(published)
+
+    config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+
+    assert data.items() <= config.data.model_dump().items()
+    assert config.data.steps == ["center", "align", "pad"]
+    assert config.model.layout == layout
+    assert config.model.in_channels == config.data.C
+    assert config.model.num_class == 2
+    saved = config.to_yaml(tmp_path / "saved.yml")
+    assert TrainingConfig.from_yaml(saved) == config
+
+
+@pytest.mark.parametrize(("line", "T"), [("T: None", 300), ("fps: 25", 100)])
+def test_an_old_config_uses_whole_bouts_only_when_it_says_so(tmp_path, line, T):
+    # T: None means whole bouts, up to T2. Without the line, T has its usual value.
+    (tmp_path / "decoder_config.yml").write_text(f"data_cfg:\n  T2: 300\n  {line}\n")
+
+    assert TrainingConfig.from_yaml(tmp_path / "decoder_config.yml").data.T == T
+
+
+def test_a_class_to_ignore_keeps_its_name_and_number(tmp_path):
+    (tmp_path / "decoder_config.yml").write_text(NAMED_SKELETON)
+
+    config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+
+    assert config.data.labels_to_ignore == ["unclassified"]
+    assert config.behaviour_schema.labels == {0: "swim", 1: "turn", 2: "unclassified"}
