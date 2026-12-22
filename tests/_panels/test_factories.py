@@ -254,7 +254,7 @@ def test_an_ethogram_opened_after_labelling_shows_the_labels_by_name(
     session.active.bouts = [{"start": 2, "end": 5}]
     viewer = SimpleNamespace(
         dims=SimpleNamespace(
-            current_step=(3,),
+            point=(3.0,),
             set_point=lambda axis, frame: None,
             events=SimpleNamespace(current_step=_Signal()),
         )
@@ -297,7 +297,7 @@ def test_showing_a_recording_without_bouts_clears_the_ethograms_labels(
     session.active.bouts = [{"start": 2, "end": 5, "label": 1}]
     viewer = SimpleNamespace(
         dims=SimpleNamespace(
-            current_step=(3,),
+            point=(3.0,),
             set_point=lambda axis, frame: None,
             events=SimpleNamespace(current_step=_Signal()),
         )

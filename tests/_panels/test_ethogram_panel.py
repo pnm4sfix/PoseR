@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
+from napari.components import ViewerModel
 
 from poser._panels import ethogram_panel
 from poser._panels.ethogram_panel import EthogramPanel
@@ -192,7 +193,7 @@ def test_annotation_names_name_the_annotation_row_only():
 def test_the_status_strip_names_each_value_with_its_own_rows_names():
     shown = []
     panel = SimpleNamespace(
-        _viewer=SimpleNamespace(dims=SimpleNamespace(current_step=(2,))),
+        _viewer=SimpleNamespace(dims=SimpleNamespace(point=(2.0,))),
         _annotations=np.array([0, 1, 1, -1]),
         _predictions=np.array([0, 0, 1, 1]),
         _annotation_names={0: "other", 1: "swim"},
@@ -202,7 +203,7 @@ def test_the_status_strip_names_each_value_with_its_own_rows_names():
     panel._label_name = lambda *args: EthogramPanel._label_name(panel, *args)
 
     EthogramPanel._update_frame_status(panel)
-    panel._viewer.dims.current_step = (3,)
+    panel._viewer.dims.point = (3.0,)
     EthogramPanel._update_frame_status(panel)
 
     texts = [re.sub(r"<[^>]+>|&nbsp;", " ", text).split() for text in shown]
@@ -210,6 +211,26 @@ def test_the_status_strip_names_each_value_with_its_own_rows_names():
         ["Frame", "2", "|", "Ann:", "swim", "|", "Pred:", "left"],
         ["Frame", "3", "|", "Ann:", "unlabelled", "|", "Pred:", "left"],
     ]
+
+
+def test_the_ethogram_follows_the_frame_in_sight_when_the_animal_appears_late(qtbot):
+    # The slider's steps count from the first frame with points, here frame 40, so
+    # it described frame 60 while the viewer was on frame 100.
+    viewer = ViewerModel()
+    viewer.add_points([[40, 0, 0], [399, 0, 0]])
+    viewer.dims.set_point(0, 90)
+    panel = EthogramPanel(viewer, label_names={0: "other", 1: "swim"})
+    qtbot.addWidget(panel)
+    labels = np.zeros(400, int)
+    labels[100] = 1
+    panel.load_predictions(labels)
+    assert [line.get_xdata()[0] for line in panel._cursor_lines] == [90, 90]
+
+    viewer.dims.set_point(0, 100)
+
+    assert [line.get_xdata()[0] for line in panel._cursor_lines] == [100, 100]
+    status = re.sub(r"<[^>]+>|&nbsp;", " ", panel._frame_status.text()).split()
+    assert status == ["Frame", "100", "|", "Ann:", "—", "|", "Pred:", "swim"]
 
 
 def test_a_redraw_gives_each_legend_its_own_rows_names():
@@ -221,7 +242,7 @@ def test_a_redraw_gives_each_legend_its_own_rows_names():
         axvline=lambda *args, **kwargs: object(),
     )
     panel = SimpleNamespace(
-        _viewer=SimpleNamespace(dims=SimpleNamespace(current_step=(0,))),
+        _viewer=SimpleNamespace(dims=SimpleNamespace(point=(0.0,))),
         _canvas=SimpleNamespace(draw=lambda: None),
         _ax_ann=axes,
         _ax_pred=axes,
@@ -248,7 +269,7 @@ def test_an_empty_ethogram_is_redrawn_without_a_warning(caplog):
     caplog.set_level(logging.DEBUG, logger="poser")
     axes = SimpleNamespace(cla=lambda: None, axvline=lambda *args, **kwargs: object())
     panel = SimpleNamespace(
-        _viewer=SimpleNamespace(dims=SimpleNamespace(current_step=(0,))),
+        _viewer=SimpleNamespace(dims=SimpleNamespace(point=(0.0,))),
         _canvas=SimpleNamespace(draw=lambda: None),
         _ax_ann=axes,
         _ax_pred=axes,
