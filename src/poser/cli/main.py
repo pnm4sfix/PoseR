@@ -241,20 +241,32 @@ def predict(
     pose_file: Path = typer.Argument(..., help="Input pose HDF5 or CSV file."),
     checkpoint: Path = typer.Option(..., "--checkpoint", "-w", help="Model .ckpt / .pt file."),
     output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output .json path. Defaults to data/predictions."),
-    individual: str = typer.Option("ind1", "--individual", "-i"),
+    individual: Optional[str] = typer.Option(
+        None, "--individual", "-i",
+        help="Name of the animal to decode. Defaults to the first one in the file.",
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
     """Run frame-by-frame behaviour inference on a single pose file."""
     _setup_logging(verbose)
 
     from poser.api import PoseR
+    from poser.core.exceptions import PoseRError
     from poser.core.settings import resolve_output_dir
 
-    result = PoseR().predict(
-        pose_file=pose_file,
-        checkpoint=checkpoint,
-        individual=individual,
-    )
+    if not pose_file.exists():
+        console.print(f"[red]File not found:[/red] {pose_file}")
+        raise typer.Exit(1)
+
+    try:
+        result = PoseR().predict(
+            pose_file=pose_file,
+            checkpoint=checkpoint,
+            individual=individual,
+        )
+    except (FileNotFoundError, PoseRError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1)
 
     name = pose_file.with_suffix(".predictions.json").name
     out_path = output or resolve_output_dir("predictions") / name
