@@ -9,6 +9,7 @@ import pytest
 import torch
 
 from poser.core.inference import Inference, decoder_settings, predictions_file_name
+from poser.core.io import save_coords_as
 from poser.core.schemas.training import TrainingConfig
 from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 
@@ -140,3 +141,37 @@ def test_a_decoder_that_stored_no_clip_length_gets_its_padded_length():
 def test_decoding_repeats_the_steps_of_training(data, steps):
     # The switches were not stored, so every pose was centred and turned.
     assert decoder_settings(_checkpoint(**data))["transform"] == steps
+
+
+def _clips(coords: dict, name: str, tmp_path) -> np.ndarray:
+    """What the decoder is given for each frame of one animal of a recording."""
+    save_coords_as(coords, tmp_path / "rec.h5")
+    inference = Inference()
+    inference.model_load(tmp_path / "best.ckpt", torch.device("cpu"))
+    inference.input_load(tmp_path / "rec.h5")
+    assert inference.individuals == list(coords)
+    inference.individual_select(name)
+    return np.stack([clip.numpy() for clip, _ in inference._windows()])
+
+
+def test_each_animal_is_decoded_as_if_it_were_alone(tmp_path):
+    # Their scores were averaged into one label per frame that fitted neither.
+    torch.save(_checkpoint(T=10, T2=10), tmp_path / "best.ckpt")
+    rng = np.random.default_rng(0)
+    coords = {
+        name: {key: rng.random((9, 30), dtype=np.float32) for key in ("x", "y", "ci")}
+        for name in ("fish1", "fish2")
+    }
+
+    for name in coords:
+        alone = _clips({name: coords[name]}, name, tmp_path)
+        np.testing.assert_array_equal(_clips(coords, name, tmp_path), alone)
+
+
+def test_animals_of_a_training_pose_file_are_numbered(tmp_path):
+    np.save(tmp_path / "rec_pose.npy", np.zeros((3, 30, 9, 2)))
+    inference = Inference()
+
+    assert inference.input_load(tmp_path / "rec_pose.npy") == "*_pose.npy"
+
+    assert inference.individuals == ["ind1", "ind2"]

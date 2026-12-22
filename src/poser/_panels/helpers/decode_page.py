@@ -35,13 +35,15 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class _FileResult:
-    """What happened to one pose file, sent from the worker thread to the page."""
+    """What happened to one animal, sent from the worker thread to the page."""
 
     entry: SessionEntry
-    prefix: str  # how status lines name this file, e.g. "[2/3] rec.h5"
+    prefix: str  # how status lines name it, e.g. "[2/3] rec.h5" or "rec.h5, fish1"
     predictions: np.ndarray | None = None  # one label per frame
     saved_path: Path | None = None  # the .npy written, None if not saved
     error: Exception | None = None
+    individual: str | None = None  # its name, None if it is alone in the file
+    is_first: bool = True  # whether it is the first animal of the file
 
 
 def _traceback_text(exc: Exception) -> str:
@@ -226,9 +228,10 @@ class DecodePage(QWidget):
     ) -> Iterator[int | str | _FileResult]:
         """Run in the worker thread, so it reads and writes no widgets.
 
-        Writes each file's predictions to the path at its position in outputs.
+        Writes each file's predictions to the path at its position in outputs, or,
+        for a file with several animals, to one path per animal beside it.
         Yields status lines, the progress across all files as a percentage, and
-        one _FileResult per file. A file that fails does not stop the rest.
+        one _FileResult per animal. A file that fails does not stop the rest.
         """
         log.debug("Decode worker started on %d file(s)", len(entries))
         n_failed = 0
@@ -254,42 +257,68 @@ class DecodePage(QWidget):
                 n_frames = self._inference.n_frames
                 log.debug("%s: pose loaded as %s, %d frames", prefix, form, n_frames)
                 yield f"{prefix}: loaded as {form}, {n_frames:,} frames. Predicting …"
-                for message in self._inference.input_adapt():
-                    yield f"{prefix}: Warning: {message}"
-
-                batches, n_done = [], 0
-                for labels in self._inference.iter_predictions():
-                    batches.append(labels)
-                    n_done += len(labels)
-                    files_done = index + n_done / max(n_frames, 1)
-                    yield int(100 * files_done / len(entries))
-                predictions = np.concatenate(batches)
-                log.debug(
-                    "%s: %d batches gave labels of shape %s, dtype %s",
-                    prefix,
-                    len(batches),
-                    predictions.shape,
-                    predictions.dtype,
-                )
-                if len(predictions) != n_frames:
-                    log.warning(
-                        "%s: %d labels for %d frames; expected one label per frame",
-                        prefix,
-                        len(predictions),
-                        n_frames,
+                individuals = self._inference.individuals
+                several = len(individuals) > 1
+                if several:
+                    yield (
+                        f"{prefix}: {len(individuals)} animals, each decoded on its "
+                        f"own: {', '.join(individuals)}."
                     )
+                for number, individual in enumerate(individuals):
+                    animal_prefix, path = prefix, output
+                    if several:
+                        animal_prefix = f"{prefix}, {individual}"
+                        stem = output.name.removesuffix(".npy")
+                        stem = stem.removesuffix("_predictions")
+                        path = output.with_name(f"{stem}_{individual}_predictions.npy")
+                        if path in outputs:
+                            raise ValueError(
+                                f"{path.name} is also the predictions file of another "
+                                "file in this run. Predict this file on its own."
+                            )
+                    self._inference.individual_select(individual)
+                    for message in self._inference.input_adapt():
+                        yield f"{animal_prefix}: Warning: {message}"
 
-                saved = self._inference.predictions_save(predictions, output)
-                log.info(
-                    "Saved predictions for %s to %s and its .csv (%d frames)",
-                    prefix,
-                    saved,
-                    len(predictions),
-                )
-                yield f"{prefix}: saved {saved.name} and its .csv."
-                yield _FileResult(
-                    entry, prefix, predictions=predictions, saved_path=saved
-                )
+                    batches, n_done = [], 0
+                    for labels in self._inference.iter_predictions():
+                        batches.append(labels)
+                        n_done += len(labels)
+                        animals_done = number + n_done / max(n_frames, 1)
+                        files_done = index + animals_done / len(individuals)
+                        yield int(100 * files_done / len(entries))
+                    predictions = np.concatenate(batches)
+                    log.debug(
+                        "%s: %d batches gave labels of shape %s, dtype %s",
+                        animal_prefix,
+                        len(batches),
+                        predictions.shape,
+                        predictions.dtype,
+                    )
+                    if len(predictions) != n_frames:
+                        log.warning(
+                            "%s: %d labels for %d frames; expected one label per frame",
+                            animal_prefix,
+                            len(predictions),
+                            n_frames,
+                        )
+
+                    saved = self._inference.predictions_save(predictions, path)
+                    log.info(
+                        "Saved predictions for %s to %s and its .csv (%d frames)",
+                        animal_prefix,
+                        saved,
+                        len(predictions),
+                    )
+                    yield f"{animal_prefix}: saved {saved.name} and its .csv."
+                    yield _FileResult(
+                        entry,
+                        animal_prefix,
+                        predictions=predictions,
+                        saved_path=saved,
+                        individual=individual if several else None,
+                        is_first=number == 0,
+                    )
             except Exception as exc:
                 n_failed += 1
                 yield _FileResult(entry, prefix, error=exc)
@@ -336,13 +365,18 @@ class DecodePage(QWidget):
         )
         # The Ethogram, Metrics and Annotation panels follow the file on screen, so a
         # batch run does not leave them showing whichever file happened to finish last.
-        if result.entry is self._session.active:
+        if result.entry is self._session.active and result.is_first:
             log.info(
                 "Sending predictions for %s to the Ethogram, Metrics and Annotation "
                 "panels",
                 result.prefix,
             )
             self._shown = result
+            if result.individual:
+                self._status.append(
+                    f"The Ethogram, Metrics and Annotation panels show "
+                    f"{result.individual}, the first animal of the file."
+                )
             self.predictions_ready.emit(result.predictions, self._checkpoint)
 
     def _on_export_clicked(self) -> None:
