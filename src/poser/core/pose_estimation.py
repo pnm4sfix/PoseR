@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from itertools import islice
 from pathlib import Path
 
@@ -18,8 +19,9 @@ import numpy as np
 import pandas as pd
 import torch
 import zarr
+from scipy.optimize import linear_sum_assignment
 
-from .schemas.pose_estimation import FrameKeypoints, InferenceMode
+from .schemas.pose_estimation import NO_ID, FrameKeypoints, InferenceMode
 from .video import TIFF_SUFFIXES, read_video
 
 log = logging.getLogger(__name__)
@@ -231,7 +233,10 @@ class PoseEstimator:
                 # persist=False on a video's first frame starts a fresh tracker,
                 # so IDs carry from frame to frame but never between videos.
                 results = self._model.track(frame, persist=index > 0, **options)
-                yield self._keypoints_from_result(results[0], index)
+                # One animal needs no ID, and stays one when the tracker loses it.
+                yield self._keypoints_from_result(
+                    results[0], index, has_track_ids=max_individuals > 1
+                )
         
         if mode == InferenceMode.PREDICT:
             start = 0
@@ -248,7 +253,8 @@ class PoseEstimator:
 
         Individuals are named ind1, ind2, … in the order they first appear,
         since raw IDs count from 0 in predict mode and from 1 in track mode.
-        Frames where an animal was not found stay NaN.
+        Frames where an animal was not found stay NaN. The tracker gives an
+        animal its ID only after a few frames; those frames are added to it.
 
         Args:
             records: One per video frame, in frame order, as iter_keypoints
@@ -263,8 +269,10 @@ class PoseEstimator:
         n_nodes = max((record.xy.shape[1] for record in records), default=0)
         coords: dict[str, dict[str, np.ndarray]] = {}
         names: dict[int, str] = {}  # raw ID -> ind1, ind2, …
-        for record in records:
+        for record in _fill_missing_ids(records):
             for p, raw_id in enumerate(record.ids.tolist()):
+                if raw_id == NO_ID:
+                    continue
                 if raw_id not in names:
                     names[raw_id] = f"ind{len(names) + 1}"
                     coords[names[raw_id]] = {
@@ -326,13 +334,17 @@ class PoseEstimator:
         }
 
     @staticmethod
-    def _keypoints_from_result(result, frame: int) -> FrameKeypoints:
+    def _keypoints_from_result(
+        result, frame: int, has_track_ids: bool = False
+    ) -> FrameKeypoints:
         """Convert one frame's YOLO result into numpy keypoints.
 
         Args:
             result: One ultralytics Results object, covering a single frame.
             frame: Index of that frame in the video. YOLO cannot know it,
                 because it is handed bare arrays.
+            has_track_ids: Use the tracker's IDs, instead of numbering the
+                animals from 0.
         """
         # Using .cpu() for avoiding crashing program on gpu
         result = result.cpu().numpy()
@@ -350,12 +362,36 @@ class PoseEstimator:
             conf = kp.conf.astype(np.float32)
         else:
             conf = np.ones(xy.shape[:2], dtype=np.float32)
-        # Only track mode assigns IDs, and not on every frame.
-        if result.boxes is not None and result.boxes.id is not None:
+        if not has_track_ids:
+            ids = np.arange(xy.shape[0], dtype=np.int64)
+        elif result.boxes is not None and result.boxes.id is not None:
             ids = result.boxes.id.astype(np.int64)
         else:
-            ids = np.arange(xy.shape[0], dtype=np.int64)
+            ids = np.full(xy.shape[0], NO_ID, dtype=np.int64)
         return FrameKeypoints(frame=frame, xy=xy, conf=conf, ids=ids)
+
+
+def _fill_missing_ids(records: list[FrameKeypoints]) -> list[FrameKeypoints]:
+    """Give animals without an ID the ID of the nearest animal in the frame after.
+
+    Going from the last frame to the first carries an ID back through several
+    frames. An animal with no match in the frame after keeps NO_ID.
+    """
+    filled = []
+    for record in reversed(records):
+        if filled and NO_ID in record.ids:
+            after = filled[-1]
+            known = after.ids != NO_ID
+            if known.any():
+                offsets = record.xy[:, None] - after.xy[known]  # (P, animals, K, 2)
+                distances = np.linalg.norm(offsets, axis=-1).mean(axis=-1)
+                # Two animals never get the same ID.
+                found, nearest = linear_sum_assignment(distances)
+                ids = record.ids.copy()
+                ids[found] = after.ids[known][nearest]
+                record = replace(record, ids=ids)
+        filled.append(record)
+    return filled[::-1]
 
 
 def _scale_to_8_bit(frames: np.ndarray, factor: float) -> np.ndarray:
