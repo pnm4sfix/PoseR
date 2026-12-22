@@ -215,3 +215,12 @@ def test_batch_leaves_out_bouts_that_were_tracked_badly(train, data_dir, tmp_pat
         seen, unseen = csv.DictReader(file)
     assert (seen["status"], unseen["status"]) == ("ok", "ok")
     assert seen["output"] and not unseen["output"]  # without bouts there is no file
+
+
+def test_a_config_that_asks_for_interpolation_is_told_what_to_use(train):
+    labels = np.arange(40) % 2
+
+    done = train(_swim(1, labels, bend=0.2), labels, data={"T_method": "interpolate"})
+
+    assert done.returncode != 0
+    assert "which gives the same clips" in " ".join(done.stderr.split())
