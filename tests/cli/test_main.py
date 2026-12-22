@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ import yaml
 from typer.testing import CliRunner
 
 from poser import api
+from poser.cli import main
 from poser.cli.main import app
 from poser.core.batch import BatchRunner
 from poser.core.settings import settings
@@ -161,3 +163,31 @@ def test_model_repair_writes_under_data_models_by_default(tmp_path, monkeypatch)
 
     assert result.exit_code == 0, result.output
     assert (tmp_path / "data" / "models" / "decoder.repaired.ckpt").is_file()
+
+
+def test_install_torch_replaces_the_installed_build(monkeypatch):
+    # pip kept the installed build, because any PyTorch from 2.5 on met the request.
+    commands = []
+    monkeypatch.setattr(main.subprocess, "check_call", commands.append)
+
+    result = runner.invoke(app, ["install-torch", "--cpu"])
+
+    assert result.exit_code == 0, result.output
+    install = [sys.executable, "-m", "pip", "install", "torch>=2.5", "torchvision>=0.20"]
+    install += ["--index-url", "https://download.pytorch.org/whl/cpu"]
+    assert commands == [install + ["--force-reinstall", "--no-deps"], install]
+
+
+def test_install_torch_starts_without_pytorch():
+    # None in sys.modules is Python's way to say that a package is not installed.
+    code = (
+        "import sys; sys.modules['torch'] = None; from poser.cli.main import app; "
+        "app(['install-torch', '--cpu', '--dry-run'])"
+    )
+
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+
+    assert done.returncode == 0, done.stderr
+    assert "Dry run" in done.stdout
+    # With --extra-index-url pip may choose the ordinary build instead of the CUDA one.
+    assert "pip install torch torchvision --index-url" in done.stderr

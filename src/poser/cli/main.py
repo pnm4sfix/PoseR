@@ -27,14 +27,13 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-import torch
 import typer
 import yaml
 from rich.console import Console
 from rich.table import Table
 
-from poser.core.settings import resolve_output_dir
-from poser.models.registry import describe_checkpoint
+# PyTorch, and every PoseR module that needs it, is imported inside the commands:
+# install-torch has to start without it.
 
 app = typer.Typer(
     name="poser",
@@ -101,21 +100,27 @@ def install_torch(
     else:
         cuda_tag, index_url = _detect_cuda()
 
-    cmd = [
+    install = [
         sys.executable, "-m", "pip", "install",
         "torch>=2.5", "torchvision>=0.20",
-        "--extra-index-url", index_url,
+        "--index-url", index_url,
     ]
+    # The first command replaces the installed build. The second adds what the new build
+    # still needs, and leaves numpy and other packages that are already there alone.
+    commands = [install + ["--force-reinstall", "--no-deps"], install]
 
     console.print(f"[bold]Detected:[/bold] {cuda_tag}")
-    console.print(f"[bold]Command :[/bold] {' '.join(cmd)}\n")
+    for cmd in commands:
+        console.print(f"[bold]Command :[/bold] {' '.join(cmd)}")
+    console.print()
 
     if dry_run:
         console.print("[yellow]Dry run - not installing.[/yellow]")
         return
 
     try:
-        subprocess.check_call(cmd)
+        for cmd in commands:
+            subprocess.check_call(cmd)
     except subprocess.CalledProcessError as exc:
         console.print(f"[red]Install failed (exit code {exc.returncode}).[/red]")
         raise typer.Exit(exc.returncode)
@@ -138,6 +143,7 @@ def train(
     """Train a PoseR behaviour decoder from labelled pose files."""
     _setup_logging(verbose)
 
+    from poser.core.settings import resolve_output_dir
     from poser.training.config import TrainingConfig
     from poser.training.trainer import PoseRTrainer
     from poser.training.data_prep import prepare_dataset
@@ -238,6 +244,7 @@ def predict(
     _setup_logging(verbose)
 
     from poser.api import PoseR
+    from poser.core.settings import resolve_output_dir
 
     cfg_path = config if config.exists() else None
     poser = PoseR(config=cfg_path)
@@ -282,7 +289,10 @@ def predict_npy(
     _setup_logging(verbose)
 
     import numpy as np
+    import torch
     from torch.utils.data import DataLoader
+
+    from poser.core.settings import resolve_output_dir
 
     # ── Resolve device ──────────────────────────────────────────────────
     if device == "auto":
@@ -445,10 +455,12 @@ def batch(
 ) -> None:
     """Batch process multiple pose files."""
     _setup_logging(verbose)
-    output_dir = output_dir or resolve_output_dir("batch")
 
     from poser.core.batch import BatchJob
+    from poser.core.settings import resolve_output_dir
     from poser.training.config import TrainingConfig
+
+    output_dir = output_dir or resolve_output_dir("batch")
 
     cfg = TrainingConfig.from_yaml(config) if config.exists() else TrainingConfig()
 
@@ -593,6 +605,10 @@ def model_inspect(
     checkpoint: Path = typer.Argument(..., help="Path to a .ckpt decoder."),
 ) -> None:
     """Show a decoder's architecture and whether it describes itself."""
+    import torch
+
+    from poser.models.registry import describe_checkpoint
+
     raw = torch.load(str(checkpoint), map_location="cpu", weights_only=False)
     arch = describe_checkpoint(raw)
     stored = raw.get("hyper_parameters", {}) or {}
@@ -634,6 +650,11 @@ def model_repair(
     taken from decoder_config.yml, so it loads correctly with no outside
     context.
     """
+    import torch
+
+    from poser.core.settings import resolve_output_dir
+    from poser.models.registry import describe_checkpoint
+
     raw = torch.load(str(checkpoint), map_location="cpu", weights_only=False)
     arch = describe_checkpoint(raw)
     if arch["layout"] is None:
