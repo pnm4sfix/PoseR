@@ -57,6 +57,20 @@ def test_named_pieces_stay_in_the_list_with_a_tick(pieces, project):
     ]
 
 
+def test_a_new_list_is_shown_from_its_top(pieces, project):
+    # After a training the most doubtful pieces are at the top, but the list stayed
+    # where the person had scrolled to.
+    pieces.setMinimumHeight(0)
+    pieces.resize(200, 30)  # room for one line
+    pieces.show()
+    pieces.scrollToBottom()
+    assert pieces.verticalScrollBar().value() > 0
+
+    pieces.list_pieces(project)
+
+    assert pieces.verticalScrollBar().value() == 0
+
+
 def test_going_on_chooses_the_next_piece_until_the_end(pieces):
     chosen = []
     pieces.piece_chosen.connect(chosen.append)

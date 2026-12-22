@@ -52,6 +52,7 @@ class PieceList(QListWidget):
                 item.setData(Qt.UserRole, piece)
                 self.addItem(item)
             self.refresh(project)
+        self.scrollToTop()
         self.blockSignals(False)
 
     def refresh(self, project: IdentityProject) -> None:
