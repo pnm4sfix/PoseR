@@ -59,33 +59,29 @@ def read_dlc(
         of nodes by frames.
 
     Raises:
-        ValueError: If the file extension is neither .h5 nor .csv.
+        ValueError: If the file extension is not .h5, .hdf5 or .csv.
     """
     h5_file = str(h5_file)
-    if h5_file.endswith(".h5"):
+    if h5_file.endswith((".h5", ".hdf5")):
         dlc_data = pd.read_hdf(h5_file)
-        data_t = dlc_data.transpose()
-        try:
-            data_t["individuals"]
-            data_t = data_t.reset_index()
-        except KeyError:
-            data_t["individuals"] = ["individual1"] * data_t.shape[0]
-            data_t = (
-                data_t.reset_index()
-                .set_index(["scorer", "individuals", "bodyparts", "coords"])
-                .reset_index()
-            )
     elif h5_file.endswith(".csv"):
-        dlc_data = pd.read_csv(h5_file, header=[0, 1, 2], index_col=0)
-        data_t = dlc_data.transpose()
-        data_t["individuals"] = ["individual1"] * data_t.shape[0]
-        data_t = (
-            data_t.reset_index()
-            .set_index(["scorer", "individuals", "bodyparts", "coords"])
-            .reset_index()
-        )
+        # Multi-animal files have a fourth header row, "individuals".
+        row_names = pd.read_csv(h5_file, header=None, nrows=4, usecols=[0])[0]
+        header = [0, 1, 2, 3] if "individuals" in row_names.values else [0, 1, 2]
+        dlc_data = pd.read_csv(h5_file, header=header, index_col=0)
+        if dlc_data.index.name == "0":
+            # pandas takes an empty frame 0 for a row that names the index.
+            dlc_data = dlc_data.reindex([0, *dlc_data.index])
     else:
         raise ValueError(f"Unsupported DLC file format: {h5_file}")
+
+    data_t = dlc_data.transpose().reset_index()
+    if "individuals" not in data_t:
+        log.debug(
+            "DLC levels %s have no 'individuals'; reading it as one animal",
+            list(dlc_data.columns.names),
+        )
+        data_t.insert(0, "individuals", "individual1")
 
     coords_data: Dict = {}
     for individual in data_t.individuals.unique():
@@ -343,39 +339,14 @@ def convert_dlc_to_ctvm(dlc_file: PathLike) -> np.ndarray:
 
     C is 3 (x, y, ci), T frames, V bodyparts, M individuals.
 
-    Note:
-        M is always 1. Multi-animal files are flattened into one individual.
-
     Raises:
-        UnsupportedFormatError: If the extension is neither .h5 nor .csv.
+        UnsupportedFormatError: If the extension is not .h5, .hdf5 or .csv.
     """
     dlc_file = str(dlc_file)
-    if dlc_file.endswith(".h5"):
-        dlc_data = pd.read_hdf(dlc_file)
-    elif dlc_file.endswith(".csv"):
-        dlc_data = pd.read_csv(dlc_file, header=[0, 1, 2], index_col=0)
-    else:
+    if not dlc_file.endswith((".h5", ".hdf5", ".csv")):
         raise UnsupportedFormatError(f"Unsupported file format: {dlc_file}")
 
-    data_t = dlc_data.transpose()
-    data_t["individuals"] = ["individual1"] * data_t.shape[0]
-    data_t = (
-        data_t.reset_index()
-        .set_index(["scorer", "individuals", "bodyparts", "coords"])
-        .reset_index()
-    )
-
-    bodyparts = data_t.bodyparts.unique()
-
-    x = data_t[data_t.coords == "x"].loc[:, 0:].to_numpy()
-    x = x.reshape(1, len(bodyparts), -1, 1)
-
-    y = data_t[data_t.coords == "y"].loc[:, 0:].to_numpy()
-    y = y.reshape(1, len(bodyparts), -1, 1)
-
-    ci = data_t[data_t.coords == "likelihood"].loc[:, 0:].to_numpy()
-    ci = ci.reshape(1, len(bodyparts), -1, 1)
-
-    CVTM = np.concatenate([x, y, ci], axis=0)
+    individuals = read_dlc(dlc_file).values()
+    CVTM = np.stack([[ind["x"], ind["y"], ind["ci"]] for ind in individuals], axis=-1)
     CTVM = np.swapaxes(CVTM, 1, 2)
     return CTVM

@@ -59,6 +59,28 @@ def test_read_dlc_rejects_other_extensions(tmp_path):
         read_dlc(path)
 
 
+def test_read_dlc_keeps_the_animals_of_a_multi_animal_file(two_mice_dlc, xy_ci):
+    # The "individuals" header was looked for among the frames, so it was missed.
+    x, y, ci = xy_ci
+    coords = read_dlc(two_mice_dlc)
+    assert list(coords) == ["mouse1", "mouse2"]
+    for key, values in {"x": x, "y": y, "ci": ci}.items():
+        np.testing.assert_allclose(coords["mouse1"][key], values)
+        np.testing.assert_allclose(coords["mouse2"][key], values + 100)
+
+
+def test_a_csv_whose_first_frame_is_empty_is_read_whole(tmp_path, dlc_frame):
+    # pandas took the empty row for the name of the index, and frame 0 was gone.
+    dlc_frame.iloc[0] = np.nan
+    path = tmp_path / "late.csv"
+    dlc_frame.to_csv(path)
+
+    x = read_dlc(path)["individual1"]["x"]
+
+    assert list(x.columns) == list(range(T))
+    np.testing.assert_allclose(x, dlc_frame.iloc[:, ::3].T)
+
+
 def test_read_sleap_returns_arrays(sleap_h5, xy_ci):
     x, _, _ = xy_ci
     coords = read_sleap(sleap_h5)
@@ -206,8 +228,15 @@ def test_save_coords_as_writes_exactly_the_given_path(tmp_path, xy_ci):
 @pytest.mark.parametrize("fixture_name", ["dlc_h5", "dlc_csv"])
 def test_convert_dlc_to_ctvm_shape(request, fixture_name):
     array = convert_dlc_to_ctvm(request.getfixturevalue(fixture_name))
-    # (C, T, V, M) — M is always 1, multi-animal files are flattened.
     assert array.shape == (3, T, V, 1)
+
+
+def test_convert_dlc_to_ctvm_gives_each_animal_its_own_slot(two_mice_dlc, xy_ci):
+    array = convert_dlc_to_ctvm(two_mice_dlc)
+    mouse1 = np.stack(xy_ci).swapaxes(1, 2)  # (C, T, V)
+    assert array.shape == (3, T, V, 2)
+    np.testing.assert_allclose(array[..., 0], mouse1)
+    np.testing.assert_allclose(array[..., 1], mouse1 + 100)
 
 
 def test_convert_dlc_to_ctvm_rejects_other_extensions(tmp_path):
