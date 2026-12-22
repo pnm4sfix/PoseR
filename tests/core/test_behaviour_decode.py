@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from poser.core import behaviour_decode
 from poser.core.behaviour_decode import _points_from_coords, decode_behaviours
@@ -55,7 +56,9 @@ def test_one_node_trajectory_is_contiguous_after_reshape():
         assert [int(v) for v in blocks[node, :, 1]] == [node] * T
 
 
-def _classifier_input(tmp_path, monkeypatch, xy_ci, center_data: bool) -> np.ndarray:
+def _classifier_input(
+    tmp_path, monkeypatch, xy_ci, center_data: bool, **data
+) -> np.ndarray:
     """Decode one fixed bout and return the (N, C, T2, V, M) array the model gets."""
     x, y, ci = xy_ci
     # Offset so the animal sits well away from the image origin.
@@ -72,7 +75,9 @@ def _classifier_input(tmp_path, monkeypatch, xy_ci, center_data: bool) -> np.nda
         behaviour_decode, "orthogonal_variance", lambda *args, **kwargs: ([(5, 15)],)
     )
     monkeypatch.setattr(behaviour_decode, "_predict", fake_predict)
-    data_cfg = DataConfig(T=10, T2=10, center_node=CENTER_NODE, center_data=center_data)
+    data_cfg = DataConfig(
+        T=10, T2=10, center_node=CENTER_NODE, center_data=center_data, **data
+    )
     decode_behaviours(
         pose_path, "unused.ckpt", TrainingConfig(data=data_cfg), str(tmp_path)
     )
@@ -111,3 +116,45 @@ def test_a_missing_frame_reaches_the_classifier_as_zero(tmp_path, monkeypatch, x
         value[:, 7] = np.nan
     padded = _classifier_input(tmp_path, monkeypatch, values, center_data=False)
     assert not np.isnan(padded).any()
+
+
+def test_a_point_below_the_confidence_threshold_reaches_the_classifier_as_zero(
+    tmp_path, monkeypatch, xy_ci
+):
+    x, y, ci = xy_ci
+    ci = ci.copy()
+    ci[0, 7] = 0.3
+    arguments = tmp_path, monkeypatch, (x, y, ci)
+
+    kept = _classifier_input(*arguments, center_data=False)
+    masked = _classifier_input(*arguments, center_data=False, confidence_threshold=0.5)
+
+    assert (kept[:, :2] == 0).sum() == 0
+    assert (masked[:, :2] == 0).sum() == 2  # x and y of that point
+
+
+@pytest.mark.parametrize(
+    ("threshold", "decoded"), [(None, [0, 0]), (0.5, [0]), (0.95, None)]
+)
+def test_bouts_with_a_median_confidence_below_the_threshold_are_dropped(
+    tmp_path, monkeypatch, threshold, decoded
+):
+    # The animal moves twice: once it is tracked well, once badly.
+    frames = np.arange(400)
+    burst = np.isin(frames // 50, [2, 6]) * np.sin(frames)
+    nodes = np.arange(1, 6)[:, None]
+    ci = np.where(frames < 200, 0.9, 0.2) * np.ones((5, 1))
+    pose_path = save_coords_to_h5(
+        {"ind1": {"x": 100 + nodes * burst, "y": nodes * burst[::-1], "ci": ci}},
+        tmp_path / "recording",
+    )
+    monkeypatch.setattr(
+        behaviour_decode, "_predict", lambda padded, *_: np.zeros(len(padded), int)
+    )
+    data = {} if threshold is None else {"confidence_threshold": threshold}
+
+    path = decode_behaviours(
+        pose_path, "unused.ckpt", TrainingConfig(data=data), str(tmp_path)
+    )
+
+    assert (np.load(path).tolist() if path else None) == decoded

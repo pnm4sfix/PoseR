@@ -100,3 +100,13 @@ def test_a_window_too_short_to_train_on_is_refused(denominator):
 
 def test_the_shortest_window_is_accepted():
     assert DataConfig(T_method="window", fps=25, denominator=25.0).T == 2
+
+
+@pytest.mark.parametrize("config", ["{}", "layout: zebrafish", "data_cfg: {fps: 30}"])
+def test_no_body_point_is_left_out_unless_the_config_says_so(tmp_path, config):
+    # Files without a threshold have always been trained on and decoded in full.
+    (tmp_path / "decoder_config.yml").write_text(config)
+
+    data = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml").data
+
+    assert data.confidence_threshold == 0

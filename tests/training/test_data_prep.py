@@ -220,11 +220,18 @@ def test_hdf5_training_bouts_are_augmented(classification_h5):
     assert torch.equal(val_ds[0][0], val_ds[0][0])
 
 
-def _clips_from_both_formats(tmp_path, **data) -> tuple[torch.Tensor, torch.Tensor]:
-    """One clip as prepared from a recording, and the same clip from a bout file."""
+def _clips_from_both_formats(
+    tmp_path, uncertain: float = 0.9, **data
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """One clip as prepared from a recording, and the same clip from a bout file.
+
+    Args:
+        uncertain: The confidence of one point in one frame. The others have 0.9.
+    """
     rng = np.random.default_rng(20261222)
     x, y = rng.normal(300, 20, (2, V, T))
     ci = np.full((V, T), 0.9)
+    ci[1, 4] = uncertain
     np.save(tmp_path / "rec_pose.npy", np.stack([x, y, ci]).swapaxes(1, 2)[..., None])
     np.save(tmp_path / "rec_labels.npy", np.ones(T, dtype=int))
     frames = np.tile(np.arange(T), (V, 1))
@@ -270,6 +277,34 @@ def test_both_file_formats_follow_the_same_settings(tmp_path, data):
     from_recording, from_bout = _clips_from_both_formats(tmp_path, **data)
 
     np.testing.assert_allclose(from_recording, from_bout, atol=1e-3)
+
+
+@pytest.mark.parametrize("channels", [2, 3])
+def test_points_below_the_confidence_threshold_are_trained_as_missing(
+    tmp_path, channels
+):
+    data = {"center_data": False, "align_data": False, "C": channels}
+    # The confidence is 0.9 everywhere except for one point.
+    kept = _clips_from_both_formats(tmp_path, uncertain=0.3, **data)
+    masked = _clips_from_both_formats(
+        tmp_path, uncertain=0.3, confidence_threshold=0.5, **data
+    )
+
+    for before, after in zip(kept, masked):
+        assert (before[:2] == 0).sum() == 0
+        assert (after[:2] == 0).sum() == 2  # x and y of that point
+
+
+def test_a_recording_of_whole_numbers_can_have_a_confidence_threshold(pose_npy):
+    # Whole numbers cannot be marked as missing, which stopped the training.
+    np.save(pose_npy, np.ones((3, 200, V, 1), dtype=np.int16))
+    config = TrainingConfig(
+        data={"T": WINDOW, "T2": WINDOW, "confidence_threshold": 0.5}
+    )
+
+    _, val_loader = prepare_dataset([pose_npy], config)
+
+    assert len(val_loader.dataset.dataset) == 200
 
 
 def test_recordings_are_not_aligned_when_alignment_is_off(tmp_path):

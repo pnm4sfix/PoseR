@@ -114,6 +114,10 @@ def prepare_dataset(
                 log.warning("Skipping %s: %s", fpath, exc)
                 continue
 
+            if dcfg.confidence_threshold and len(pose) > 2:  # x, y and confidence
+                pose = pose.astype(np.float32)  # whole numbers cannot hold NaN
+                pose[:2, pose[2] < dcfg.confidence_threshold] = np.nan
+
             ds = PoseDataset(
                 data=pose,
                 labels=lbl.astype(np.int64),
@@ -137,6 +141,11 @@ def prepare_dataset(
         except Exception as exc:
             log.warning("Skipping %s: %s", fpath, exc)
             continue
+
+        for individual in classification_data.values():
+            for bout in individual.values():
+                uncertain = bout["ci"] < dcfg.confidence_threshold
+                bout["coords"][uncertain, 1:] = np.nan  # columns frame, y, x
 
         # coords are stored flat as (V * T, 3), so only the node count the file
         # was written with un-flattens them; config.model.num_nodes is a default.

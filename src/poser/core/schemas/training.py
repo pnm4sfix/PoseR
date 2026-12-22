@@ -25,7 +25,15 @@ class DataConfig(BaseModel):
     C: int = Field(3, ge=2, le=3, description="Channels per node (2=xy, 3=xyc).")
     M: int = Field(1, ge=1, description="Max individuals per frame.")
     denominator: float = Field(100.0, gt=0.0, description="Normalisation divisor for coordinates. Legacy: window = 2*fps/denominator when T_method='window'.")
-    confidence_threshold: float = Field(0.5, ge=0.0, le=1.0)
+    confidence_threshold: float = Field(
+        0.0,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Body points with a lower confidence count as missing, and detected bouts "
+            "with a lower median confidence are left out. 0 keeps everything."
+        ),
+    )
     center_data: bool = True
     align_data: bool = True
     center_node: int = Field(0, ge=0, description="Node index used for centring (x/y offset subtracted).")
@@ -324,7 +332,7 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
         "C": raw.get("C", raw.get("num_channels", 3)),
         "M": raw.get("M", 1),
         "denominator": raw.get("denominator", 100.0),
-        "confidence_threshold": raw.get("confidence_threshold", 0.5),
+        "confidence_threshold": raw.get("confidence_threshold", 0.0),
         "center_data": raw.get(
             "center_data",
             raw.get("center") is not None or "center" in raw.get("transform", ["center"]),
@@ -385,7 +393,7 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
         "C": dc.get("num_channels", dc.get("C", 3)),
         "M": dc.get("M", 1),
         "denominator": dc.get("denominator", 100.0),
-        "confidence_threshold": dc.get("confidence_threshold", 0.5),
+        "confidence_threshold": dc.get("confidence_threshold", 0.0),
         "center_data": dc.get("center") is not None
         or "center" in dc.get("transform", tc.get("transform", ["center"])),
         "align_data": "align" in dc.get("transform", tc.get("transform", ["align"])),
