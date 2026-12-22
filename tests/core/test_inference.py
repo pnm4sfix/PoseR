@@ -9,6 +9,8 @@ import pytest
 
 from poser.core.inference import Inference, predictions_file_name
 
+from .conftest import T, V
+
 
 @pytest.mark.parametrize(
     ("pose_path", "name"),
@@ -43,3 +45,15 @@ def test_predictions_save_keeps_a_name_without_npy(tmp_path):
     saved = Inference().predictions_save(np.array([1]), tmp_path / "fish1")
 
     assert saved.is_file()
+
+
+def test_input_load_reads_a_sleap_export_no_panel_has_opened(sleap_h5, xy_ci):
+    # The session batch failed on every SLEAP file that was not activated first.
+    inference = Inference()
+
+    assert inference.input_load(sleap_h5) == "SLEAP"
+
+    assert inference._pose.shape == (3, T, V, 2)
+    np.testing.assert_allclose(
+        inference._pose[..., 0], np.stack(xy_ci).swapaxes(1, 2), rtol=1e-6
+    )

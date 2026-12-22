@@ -71,9 +71,22 @@ def two_mice_dlc(request, tmp_path, dlc_frame) -> str:
 
 @pytest.fixture
 def sleap_h5(tmp_path, xy_ci) -> str:
-    """SLEAP layout: one group per individual holding x, y and ci."""
+    """SLEAP analysis export with two tracks: the second is the first moved by 100."""
     x, y, ci = xy_ci
-    path = tmp_path / "recording_sleap.h5"
+    xy = np.stack([x, y])
+    path = tmp_path / "recording.analysis.h5"
+    with tb.open_file(str(path), mode="w") as f:
+        f.create_array("/", "tracks", np.stack([xy, xy + 100]))
+        f.create_array("/", "point_scores", np.stack([ci, ci / 2]))
+        f.create_array("/", "track_names", np.array([b"track_0", b"track_1"]))
+    return str(path)
+
+
+@pytest.fixture
+def grouped_h5(tmp_path, xy_ci) -> str:
+    """The older layout read_sleap reads: a group per individual with x, y and ci."""
+    x, y, ci = xy_ci
+    path = tmp_path / "recording_groups.h5"
     with tb.open_file(str(path), mode="w") as f:
         group = f.create_group("/", "track0")
         f.create_array(group, "x", x)

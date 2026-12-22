@@ -112,19 +112,37 @@ def read_dlc(
 
 
 def read_sleap(h5_file: PathLike) -> Dict:
-    """Read a SLEAP .h5 file: one group per individual, each with x, y and ci.
+    """Read a SLEAP analysis .h5 file.
+
+    It holds tracks, (individuals, 2, V, T), and point_scores,
+    (individuals, V, T). The animals are named ind1, ind2, ... in that order.
+    A file with one group per individual, each with x, y and ci, is read too.
 
     Returns:
         Mapping of individual to {"x", "y", "ci"}, each a (V, T) array.
+
+    Raises:
+        PoseFormatError: If the file holds no animals.
     """
     coords_data: Dict = {}
     with tb.open_file(str(h5_file), mode="r") as f:
-        for ind in f.list_nodes("/", classname="Group"):
-            coords_data[ind._v_name] = {
-                "x": ind.x[:],
-                "y": ind.y[:],
-                "ci": ind.ci[:],
-            }
+        if "/tracks" in f:
+            tracks = f.root.tracks[:].astype(float)
+            if "/point_scores" in f:
+                scores = f.root.point_scores[:].astype(float)
+            else:
+                scores = np.ones_like(tracks[:, 0])
+            for i, ((x, y), ci) in enumerate(zip(tracks, scores), start=1):
+                coords_data[f"ind{i}"] = {"x": x, "y": y, "ci": ci}
+        else:
+            for ind in f.list_nodes("/", classname="Group"):
+                coords_data[ind._v_name] = {
+                    "x": ind.x[:],
+                    "y": ind.y[:],
+                    "ci": ind.ci[:],
+                }
+    if not coords_data:
+        raise PoseFormatError(f"{h5_file} holds no animals.")
     return coords_data
 
 
@@ -135,6 +153,9 @@ def read_poser_coords(h5_file: PathLike) -> Dict:
 
     Returns:
         Mapping of individual to {"x", "y", "ci"}, each a (V, T) array.
+
+    Raises:
+        PoseFormatError: If the file holds no animals.
     """
     coords_data: Dict = {}
     with tb.open_file(str(h5_file), mode="r") as f:
@@ -145,6 +166,8 @@ def read_poser_coords(h5_file: PathLike) -> Dict:
                 "y": arr[1],
                 "ci": arr[2],
             }
+    if not coords_data:
+        raise PoseFormatError(f"{h5_file} holds no animals.")
     return coords_data
 
 
