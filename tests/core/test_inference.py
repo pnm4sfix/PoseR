@@ -141,3 +141,16 @@ def test_a_decoder_that_stored_no_clip_length_gets_its_padded_length():
     del checkpoint["hyper_parameters"]["data_cfg"]["T"]
 
     assert decoder_settings(checkpoint)["T"] == 40
+
+
+@pytest.mark.parametrize(
+    ("data", "steps"),
+    [
+        ({}, ["center", "align", "pad"]),
+        ({"align_data": False}, ["center", "pad"]),
+        ({"center_data": False}, ["align", "pad"]),
+    ],
+)
+def test_decoding_repeats_the_steps_of_training(data, steps):
+    # The switches were not stored, so every pose was centred and turned.
+    assert decoder_settings(_checkpoint(**data))["transform"] == steps

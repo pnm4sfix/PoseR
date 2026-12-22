@@ -48,6 +48,23 @@ class DataConfig(BaseModel):
             self.T = 2 * int(self.fps / self.denominator)
         return self
 
+    @property
+    def steps(self) -> List[str]:
+        """What is done to every clip, in training and in decoding alike.
+
+        These are the transforms, without "center" when center_data is off and
+        without "align" when align_data is off. Clips are padded to T2 in any case.
+        """
+        steps = [
+            step
+            for step in self.transforms
+            if (step != "center" or self.center_data)
+            and (step != "align" or self.align_data)
+        ]
+        if "pad" not in steps and "pad_flip" not in steps:
+            steps.append("pad")
+        return steps
+
 
 class ModelConfig(BaseModel):
     """Architecture hyper-parameters."""
@@ -233,8 +250,11 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
         "M": raw.get("M", 1),
         "denominator": raw.get("denominator", 100.0),
         "confidence_threshold": raw.get("confidence_threshold", 0.5),
-        "center_data": raw.get("center_data", raw.get("center") is not None),
-        "align_data": raw.get("align_data", "align" in raw.get("transform", [])),
+        "center_data": raw.get(
+            "center_data",
+            raw.get("center") is not None or "center" in raw.get("transform", ["center"]),
+        ),
+        "align_data": raw.get("align_data", "align" in raw.get("transform", ["align"])),
         "center_node": int(raw["center"]) if isinstance(raw.get("center"), (int, float)) else 0,
         "head_node": int(raw.get("head", 0)),
         "transforms": raw.get("transform", ["center", "align", "pad"]),
@@ -292,8 +312,9 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
         "M": dc.get("M", 1),
         "denominator": dc.get("denominator", 100.0),
         "confidence_threshold": dc.get("confidence_threshold", 0.5),
-        "center_data": dc.get("center") is not None,
-        "align_data": "align" in dc.get("transform", tc.get("transform", [])),
+        "center_data": dc.get("center") is not None
+        or "center" in dc.get("transform", tc.get("transform", ["center"])),
+        "align_data": "align" in dc.get("transform", tc.get("transform", ["align"])),
         "center_node": int(dc["center"]) if isinstance(dc.get("center"), (int, float)) else 0,
         "head_node": int(dc.get("head", 0)),
         "transforms": tc.get("transform", dc.get("transform", ["center", "align", "pad"])),

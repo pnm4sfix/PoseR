@@ -55,8 +55,9 @@ def _hdf5_bouts(path: str, **data) -> np.ndarray:
         model={"num_nodes": V},
         behaviour_schema={"labels": NAMES},
     )
-    train_loader, _ = prepare_dataset([path], config)
-    return train_loader.dataset.dataset.data
+    _, val_loader = prepare_dataset([path], config)
+    bouts = val_loader.dataset.dataset
+    return np.stack([bouts[i][0].numpy() for i in range(len(bouts))])
 
 
 @pytest.fixture
@@ -198,9 +199,8 @@ def test_hdf5_training_bouts_are_augmented(classification_h5):
     assert torch.equal(val_ds[0][0], val_ds[0][0])
 
 
-def test_the_same_clip_looks_the_same_from_both_file_formats(tmp_path):
-    # Recordings were trained as filmed and bouts with y flipped, so a left turn
-    # in one format was a right turn in the other.
+def _clips_from_both_formats(tmp_path, **data) -> tuple[torch.Tensor, torch.Tensor]:
+    """One clip as prepared from a recording, and the same clip from a bout file."""
     rng = np.random.default_rng(20261222)
     x, y = rng.normal(300, 20, (2, V, T))
     ci = np.full((V, T), 0.9)
@@ -216,12 +216,46 @@ def test_the_same_clip_looks_the_same_from_both_file_formats(tmp_path):
     }
     bouts = save_to_h5({1: {1: bout}}, tmp_path / "rec.avi", V, Behaviour)
     config = TrainingConfig(
-        data={"T": T, "T2": T, "center_node": CENTER_NODE},
+        data={"T": T, "T2": T, "center_node": CENTER_NODE, **data},
         behaviour_schema={"labels": NAMES},
     )
 
     _, val_loader = prepare_dataset([tmp_path / "rec_pose.npy", bouts], config)
     clips = val_loader.dataset.dataset  # T frame-by-frame clips, then the bout
+    return clips[T // 2][0], clips[T][0]
 
-    from_recording, from_bout = clips[T // 2][0], clips[T][0]
+
+def test_the_same_clip_looks_the_same_from_both_file_formats(tmp_path):
+    # Recordings were trained as filmed and bouts with y flipped, so a left turn
+    # in one format was a right turn in the other.
+    from_recording, from_bout = _clips_from_both_formats(tmp_path)
+
     np.testing.assert_allclose(from_recording, from_bout, atol=1e-3)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"align_data": False},
+        {"center_data": False},
+        {"transforms": ["center", "pad"]},
+        {"transforms": ["flipy", "center", "align"]},
+        {"transforms": ["center", "align", "pad_flip"], "T2": 4 * T},
+    ],
+)
+def test_both_file_formats_follow_the_same_settings(tmp_path, data):
+    # align_data and center_data did nothing for recordings, transforms did
+    # nothing for bouts.
+    from_recording, from_bout = _clips_from_both_formats(tmp_path, **data)
+
+    np.testing.assert_allclose(from_recording, from_bout, atol=1e-3)
+
+
+def test_recordings_are_not_aligned_when_alignment_is_off(tmp_path):
+    aligned, _ = _clips_from_both_formats(tmp_path)
+    (tmp_path / "rec.avi_classification.h5").unlink()
+    as_filmed, _ = _clips_from_both_formats(tmp_path, align_data=False)
+
+    # Alignment turns the head node to point straight up in the first frame.
+    assert abs(aligned[0, 0, 0, 0]) < 1e-3
+    assert abs(as_filmed[0, 0, 0, 0]) > 1

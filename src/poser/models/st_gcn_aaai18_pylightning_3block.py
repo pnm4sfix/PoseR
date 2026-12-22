@@ -359,7 +359,7 @@ class ST_GCN_18(LightningModule):
             "augment": False,          # augmentation is handled by PoseDataset
             "ideal_sample_no": dcfg.ideal_sample_no,
             "shift": False,
-            "transform": dcfg.transforms,
+            "transform": dcfg.steps,
             "labels_to_ignore": None,
             "label_dict": None,
             "calc_class_weights": False,

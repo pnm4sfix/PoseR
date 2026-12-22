@@ -120,7 +120,7 @@ def prepare_dataset(
                 labels=lbl.astype(np.int64),
                 preprocess_frame=True,
                 window_size=dcfg.T,
-                transform=dcfg.transforms,
+                transform=dcfg.steps,
                 T=dcfg.T2,
                 augmentation=aug_flags,
                 center_node=dcfg.center_node,
@@ -158,10 +158,8 @@ def prepare_dataset(
             M=dcfg.M,
             fps=dcfg.fps,
             denominator=dcfg.denominator,
-            center=dcfg.center_node if dcfg.center_data else None,
-            T2=dcfg.T2,
-            align_data=dcfg.align_data,
-            head_node=dcfg.head_node,
+            # Repeats a bout up to T2. "pad_flip" pads in PoseDataset instead.
+            T2=None if "pad_flip" in dcfg.steps else dcfg.T2,
         )
         if bouts is not None and len(bouts) > 0:
             hdf5_bouts.append(bouts)
@@ -186,10 +184,10 @@ def prepare_dataset(
         hdf5_ds = PoseDataset(
             data=X,
             labels=y,
-            # The bouts are already centred, aligned and padded. An empty list
-            # repeats none of that but lets PoseDataset reach its augmentation.
-            transform=[],
+            transform=dcfg.steps,
             augmentation=aug_flags,
+            center_node=dcfg.center_node,
+            head_node=dcfg.head_node,
             num_class=mcfg.num_class,
             T=dcfg.T2,
             C=dcfg.C,

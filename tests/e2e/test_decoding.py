@@ -17,22 +17,27 @@ V = 9
 LEFT, RIGHT = 0, 1
 
 
+def _film(angles: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """The pose in image pixels, (C, T, V, M), of a fish with these angles, (T, V)."""
+    pose = np.ones((3, *angles.shape, 1), dtype=np.float32)
+    pose[0, ..., 0] = 300 + np.cumsum(10 * np.cos(angles), axis=1)
+    pose[1, ..., 0] = 300 + np.cumsum(10 * np.sin(angles), axis=1)
+    pose[:2] += rng.normal(0, 0.3, pose[:2].shape)
+    return pose
+
+
 def _swim(seed: int, bouts: int = 20, bout_length: int = 15):
     """A fish filmed while it bends left, then right, and so on, once per bout.
 
     Returns:
-        Its pose in image pixels, (C, T, V, M), and one label per frame.
+        Its pose and one label per frame.
     """
     rng = np.random.default_rng(seed)
     labels = np.repeat(np.arange(bouts) % 2, bout_length)
     heading = np.repeat(rng.uniform(0, 2 * np.pi, bouts), bout_length)
     bend = np.where(labels == LEFT, -0.2, 0.2)
     angles = heading[:, None] + bend[:, None] * np.arange(V)
-    pose = np.ones((3, len(labels), V, 1), dtype=np.float32)
-    pose[0, ..., 0] = 300 + np.cumsum(10 * np.cos(angles), axis=1)
-    pose[1, ..., 0] = 300 + np.cumsum(10 * np.sin(angles), axis=1)
-    pose[:2] += rng.normal(0, 0.3, pose[:2].shape)
-    return pose, labels
+    return _film(angles, rng), labels
 
 
 @pytest.fixture
@@ -113,3 +118,19 @@ def test_a_clip_length_below_the_padded_length_is_used_for_decoding(train, decod
     predictions, _ = decode(checkpoint, pose)
 
     assert (predictions == labels).mean() > 0.7
+
+
+def test_a_decoder_can_learn_directions_with_alignment_switched_off(train, decode):
+    # Alignment turns every fish to face the same way, so it has to be off to tell
+    # a fish that swims to the right (0) from one that swims down (1).
+    def swim(labels: np.ndarray) -> np.ndarray:
+        angles = np.repeat(labels[:, None] * np.pi / 2, V, axis=1)
+        return _film(angles, np.random.default_rng(3))
+
+    labels = np.repeat(np.arange(20) % 2, 15)
+    checkpoint = train(swim(labels), labels, align_data=False)
+    new_labels = np.repeat([0, 1], 60)
+
+    predictions, _ = decode(checkpoint, swim(new_labels))
+
+    assert (predictions == new_labels).mean() > 0.8
