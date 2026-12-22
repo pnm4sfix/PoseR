@@ -89,11 +89,16 @@ class SessionEntry:
     def layer_name(self, kind: str) -> str:
         """Return the napari layer name for this entry and layer kind.
 
+        A video layer is named after the video, so that its name stays the same when
+        a pose file is linked to the entry.
+
         Parameters
         ----------
         kind:
             One of ``"video"``, ``"points"``, ``"tracks"``.
         """
+        if kind == "video" and self.video_path:
+            return f"{Path(self.video_path).stem}_{kind}"
         return f"{self.stem}_{kind}"
 
     def to_dict(self) -> dict:

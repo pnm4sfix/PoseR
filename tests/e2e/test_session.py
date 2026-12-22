@@ -5,11 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pandas as pd
+import torch
 from qtpy.QtWidgets import QPushButton
+from ultralytics import YOLO
 
 from poser._panels import annotation_panel, data_panel
+from poser._panels.helpers import pose_page
 from poser.core.session import SessionManager, get_session
 
 
@@ -202,3 +206,63 @@ def test_a_finished_file_stays_finished_when_opened_again(
 
     _click(data, "Next Pending ▶")
     assert rows() == [("🟢", False), ("🟡", True), ("⚪", False)]
+
+
+def _write_video(path: Path) -> Path:
+    """Write a grey video of 10 frames."""
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 25, (80, 60))
+    for _ in range(10):
+        writer.write(np.full((60, 80, 3), 90, np.uint8))
+    writer.release()
+    return path
+
+
+def _write_pose_model(path: Path) -> Path:
+    """Write an untrained YOLO pose model that finds an animal in every frame."""
+    model = YOLO("yolo11n-pose.yaml")
+    head = model.model.model[-1]
+    model.model.kpt_shape = head.kpt_shape
+    with torch.no_grad():
+        for branch in head.cv3:
+            branch[-1].bias.fill_(5)
+    model.save(str(path))
+    return path
+
+
+def _estimate_pose(inference, model: Path, output: Path, monkeypatch, qtbot) -> None:
+    """Choose a pose model, run it on the active video and wait for the end."""
+    monkeypatch.setattr(
+        pose_page,
+        "QFileDialog",
+        SimpleNamespace(
+            getOpenFileName=lambda *args: (str(model), ""),
+            getSaveFileName=lambda *args: (str(output), ""),
+        ),
+    )
+    _click(inference, "Browse for custom .pt…")
+    run = "▶  Run pose estimation (active video)"
+    _click(inference, run)
+    [button] = [b for b in inference.findChildren(QPushButton) if b.text() == run]
+    qtbot.waitUntil(button.isEnabled, timeout=60_000)
+
+
+def test_the_estimated_pose_stays_in_sight_when_its_video_is_opened_again(
+    viewer, open_panel, tmp_path, monkeypatch, qtbot
+):
+    data = open_panel("data")
+    inference = open_panel("inference")
+    session = get_session(viewer)
+    session.add("", _write_video(tmp_path / "fish1.avi"))
+    session.add("", _write_video(tmp_path / "fish2.avi"))
+    data._refresh_table()
+    _click(data, "Next Pending ▶")
+    model = _write_pose_model(tmp_path / "model.pt")
+
+    _estimate_pose(inference, model, tmp_path / "fish1_pose.h5", monkeypatch, qtbot)
+    assert _visible_layers(viewer) == ["fish1_video", "fish1_pose_points"]
+
+    _click(data, "Next Pending ▶")
+    assert _visible_layers(viewer) == ["fish2_video"]
+
+    _click(data, "Next Pending ▶")
+    assert _visible_layers(viewer) == ["fish1_video", "fish1_pose_points"]
