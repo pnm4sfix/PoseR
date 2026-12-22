@@ -10,6 +10,7 @@ import numpy as np
 from poser._panels import metrics_panel
 from poser._panels.metrics_panel import MetricsPanel
 from poser.core.schemas.scoring import ClassNames, DecoderScore, LabelledBout
+from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import settings
 
 from .conftest import Dialogs
@@ -107,6 +108,32 @@ def test_a_score_is_logged_and_bouts_of_unknown_classes_are_flagged(
         "Scored 2 bouts: accuracy 1.000, balanced accuracy 1.000 "
         "(0 ignored, 1 skipped)"
     ]
+
+
+def test_another_recording_drops_the_inputs_and_scores_of_the_one_before(qtbot):
+    # The next recording's predictions were scored against these hand labels.
+    fish1, fish2 = SessionEntry("fish1.h5"), SessionEntry("fish2.h5")
+    panel = MetricsPanel(None, SessionManager())
+    qtbot.addWidget(panel)
+    panel._bouts = [LabelledBout(0, 2, "swim"), LabelledBout(2, 4, "turn")]
+    panel._classes = ClassNames({0: "swim", 1: "turn"}, frozenset())
+
+    panel.show_entry(fish1)  # the labels were loaded before any recording was open
+    panel.load_predictions(np.array([0, 0, 1, 1]))
+    panel.show_entry(fish1)
+    assert "accuracy 1.000" in panel._summary.text()
+
+    panel.show_entry(fish2)
+    assert panel._summary.text() == "Load predictions, hand labels and class names."
+    assert panel._table.rowCount() == 0
+    assert not panel._export_button.isEnabled()
+    assert "None yet for this file" in panel._predictions_label.text()
+    assert "None yet for this file" in panel._labels_label.text()
+    assert "Another file is active" in panel._status.toPlainText()
+
+    panel.load_predictions(np.array([1, 1, 1, 1]))
+    assert panel._score is None
+    assert panel._classes is not None  # they belong to the decoder
 
 
 def test_scoring_before_every_input_is_loaded_logs_what_is_missing(caplog):

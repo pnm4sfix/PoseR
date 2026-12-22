@@ -33,6 +33,7 @@ from qtpy.QtWidgets import (
 )
 
 from poser.core.scoring import class_names_from_checkpoint
+from poser.core.session import SessionEntry
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ class EthogramPanel(QWidget):
     ):
         super().__init__()
         self._viewer = viewer
+        self._entry: SessionEntry | None = None  # the recording the rows are for
         # One name map per row: annotation labels and decoder classes are numbered
         # independently. label_names names both, as it did when they shared one.
         self._annotation_names: dict[int, str] = dict(label_names or {})
@@ -262,6 +264,25 @@ class EthogramPanel(QWidget):
             checkpoint,
             dict(zip(labels_present.tolist(), frame_counts.tolist())),
         )
+        self._refresh()
+
+    def show_entry(self, entry: SessionEntry | None) -> None:
+        """Drop the predictions and the browsed labels of the recording shown before.
+
+        Labels sent by the Annotation panel stay, as that panel replaces them itself.
+        """
+        previous, self._entry = self._entry, entry
+        # Files browsed before any recording was open may be for this one.
+        if previous is None or entry is previous:
+            return
+        if self._predictions is not None:
+            log.info("Dropped the predictions of %s", previous.stem)
+            self._predictions = None
+            self._pred_label.setText("None yet; the last ones were for another file.")
+        if self._annotations is not None and not self._annotations_from_panel:
+            log.info("Dropped the labels browsed for %s", previous.stem)
+            self._annotations = None
+            self._ann_label.setText("None yet; the last ones were for another file.")
         self._refresh()
 
     def load_annotations(self, annotations: np.ndarray | None) -> None:
