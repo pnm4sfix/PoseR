@@ -119,7 +119,7 @@ def test_detection_logs_its_parameters_and_the_labelled_bouts_it_keeps(
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: (found, None, None, None),
+        lambda *args, **kwargs: (found, None, None, None),
     )
     session = _recording(tmp_path, frames=500)
     # 2-20 was labelled in the Annotation panel before detection was run again.
@@ -149,7 +149,7 @@ def test_detecting_again_keeps_the_labelled_bouts_and_adds_the_others(
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: (found, None, None, None),
+        lambda *args, **kwargs: (found, None, None, None),
     )
     session = _recording(tmp_path, frames=200)
     session.active.bouts = [
@@ -181,7 +181,7 @@ def test_detecting_on_one_animal_leaves_the_other_animals_bouts(tmp_path, monkey
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: ([(5, 20)], None, None, None),
+        lambda *args, **kwargs: ([(5, 20)], None, None, None),
     )
     session = _recording(tmp_path, frames=200)
     session.active.coords_data["ind2"] = session.active.coords_data["ind1"]
@@ -228,12 +228,43 @@ def test_detecting_drops_unlabelled_bouts_of_an_animal_no_longer_in_the_poses(
     ]
 
 
+def test_the_threshold_box_reaches_the_detectors(qtbot, tmp_path, monkeypatch):
+    # Detect ignored the box. It starts at what each detector used until then.
+    used = []
+    for method in ("orthogonal", "egocentric"):
+        monkeypatch.setattr(
+            bout_detection,
+            f"{method}_variance",
+            lambda *args, method=method, **kwargs: (
+                used.append((method, kwargs.get("amd_threshold"))) or ([], None, None)
+            ),
+        )
+    viewer = SimpleNamespace(dims=SimpleNamespace())
+    panel = AnalysisPanel(viewer, session=_recording(tmp_path, frames=50))
+    qtbot.addWidget(panel)
+
+    panel._on_detect()
+    panel._thresh_spin.setValue(3.5)
+    panel._on_detect()
+    panel._method_combo.setCurrentText("egocentric")
+    panel._on_detect()
+    panel._method_combo.setCurrentText("orthogonal")
+    panel._on_detect()
+
+    assert used == [
+        ("orthogonal", 2.0),
+        ("orthogonal", 3.5),
+        ("egocentric", 7.0),
+        ("orthogonal", 2.0),
+    ]
+
+
 def test_detected_and_added_bouts_are_sent_with_their_entry(tmp_path, monkeypatch):
     # They reached the Annotation panel only through its Load Bouts button.
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: ([(2, 20)], None, None, None),
+        lambda *args, **kwargs: ([(2, 20)], None, None, None),
     )
     session = _recording(tmp_path, frames=50)
     panel = _bout_panel(session)
@@ -262,7 +293,7 @@ def test_a_manual_bout_goes_into_the_active_entrys_own_bouts_in_start_order(
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: ([(30, 45)], None, None, None),
+        lambda *args, **kwargs: ([(30, 45)], None, None, None),
     )
     session = _recording(tmp_path, frames=50)
     panel = _bout_panel(session)

@@ -217,7 +217,7 @@ def test_detected_bouts_are_listed_in_an_open_annotation_panel(
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: (found, None, None, None),
+        lambda *args, **kwargs: (found, None, None, None),
     )
     session = SessionManager()
     session.add(tmp_path / "rec_DLC.h5")

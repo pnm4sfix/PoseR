@@ -24,9 +24,6 @@ import scipy.stats as st
 BoutList = List[Tuple[int, int]]
 
 
-EGOCENTRIC_PROMINENCE_FACTOR = 7.0
-
-
 def _smoothing_sigma(fps: float) -> int:
     """Gaussian width in frames, never below 1.
 
@@ -85,6 +82,7 @@ def egocentric_variance(
     fps: float,
     n_nodes: int = 0,
     *,
+    amd_threshold: float = 7.0,
     confidence_threshold: float = 0.8,
     ci: Optional[np.ndarray] = None,
 ) -> Tuple[BoutList, np.ndarray, np.ndarray]:
@@ -101,6 +99,8 @@ def egocentric_variance(
             spacing between bouts.
         n_nodes: Number of skeleton nodes. Zero infers it from points, which
             is legacy behaviour and often wrong; pass the real value.
+        amd_threshold: Multiplier on the spread of the smoothed signal, giving
+            the peak prominence. Raise it to detect fewer, stronger bouts.
         confidence_threshold: Minimum median confidence to keep a bout.
         ci: Confidence values, shape (V, T). None keeps every bout.
 
@@ -111,7 +111,6 @@ def egocentric_variance(
     Note:
         Bouts are padded 20 frames either side of the detected peak, so start
         can be negative and end can exceed the recording. Consumers clamp.
-        Unlike orthogonal_variance the prominence is not configurable.
     """
     if n_nodes <= 0:
         # Legacy fallback — unreliable if frame count > 1
@@ -133,7 +132,7 @@ def egocentric_variance(
 
     peaks = find_peaks(
         gauss_filtered,
-        prominence=amd * EGOCENTRIC_PROMINENCE_FACTOR,
+        prominence=amd * amd_threshold,
         distance=_peak_distance(fps),
         width=5,
         rel_height=0.6,
