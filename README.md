@@ -121,6 +121,9 @@ The [User Guide](https://github.com/pnm4sfix/PoseR/blob/main/docs/UserGuide.md) 
 - [x] Export frame slices as images
 - [x] Ethogram visualisation (1-D time series viewer, in the Ethogram panel)
 
+### Identity Panel
+- [x] Name every animal in a group video from a few examples ([guide](docs/guides/identity.md))
+
 ### Training Panel
 - [x] Specify training data files manually
 - [x] Use labelled session entries as training data
