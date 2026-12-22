@@ -196,3 +196,32 @@ def test_hdf5_training_bouts_are_augmented(classification_h5):
 
     assert not torch.equal(train_ds[0][0], train_ds[0][0])
     assert torch.equal(val_ds[0][0], val_ds[0][0])
+
+
+def test_the_same_clip_looks_the_same_from_both_file_formats(tmp_path):
+    # Recordings were trained as filmed and bouts with y flipped, so a left turn
+    # in one format was a right turn in the other.
+    rng = np.random.default_rng(20261222)
+    x, y = rng.normal(300, 20, (2, V, T))
+    ci = np.full((V, T), 0.9)
+    np.save(tmp_path / "rec_pose.npy", np.stack([x, y, ci]).swapaxes(1, 2)[..., None])
+    np.save(tmp_path / "rec_labels.npy", np.ones(T, dtype=int))
+    frames = np.tile(np.arange(T), (V, 1))
+    bout = {
+        "classification": "turn",
+        "coords": np.stack([frames, y, x], axis=-1).reshape(-1, 3),
+        "ci": ci.ravel(),
+        "start": 0,
+        "stop": T,
+    }
+    bouts = save_to_h5({1: {1: bout}}, tmp_path / "rec.avi", V, Behaviour)
+    config = TrainingConfig(
+        data={"T": T, "T2": T, "center_node": CENTER_NODE},
+        behaviour_schema={"labels": NAMES},
+    )
+
+    _, val_loader = prepare_dataset([tmp_path / "rec_pose.npy", bouts], config)
+    clips = val_loader.dataset.dataset  # T frame-by-frame clips, then the bout
+
+    from_recording, from_bout = clips[T // 2][0], clips[T][0]
+    np.testing.assert_allclose(from_recording, from_bout, atol=1e-3)

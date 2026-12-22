@@ -1,0 +1,105 @@
+"""A person trains a decoder on labelled recordings, then decodes a new one with it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+
+from poser._panels.helpers import decode_page
+from poser.core.io import save_coords_as
+from poser.core.session import get_session
+from poser.core.settings import settings
+
+V = 9
+LEFT, RIGHT = 0, 1
+
+
+def _swim(seed: int, bouts: int = 20, bout_length: int = 15):
+    """A fish filmed while it bends left, then right, and so on, once per bout.
+
+    Returns:
+        Its pose in image pixels, (C, T, V, M), and one label per frame.
+    """
+    rng = np.random.default_rng(seed)
+    labels = np.repeat(np.arange(bouts) % 2, bout_length)
+    heading = np.repeat(rng.uniform(0, 2 * np.pi, bouts), bout_length)
+    bend = np.where(labels == LEFT, -0.2, 0.2)
+    angles = heading[:, None] + bend[:, None] * np.arange(V)
+    pose = np.ones((3, len(labels), V, 1), dtype=np.float32)
+    pose[0, ..., 0] = 300 + np.cumsum(10 * np.cos(angles), axis=1)
+    pose[1, ..., 0] = 300 + np.cumsum(10 * np.sin(angles), axis=1)
+    pose[:2] += rng.normal(0, 0.3, pose[:2].shape)
+    return pose, labels
+
+
+@pytest.fixture
+def train(tmp_path, data_dir, run_poser):
+    """Train a decoder on a recording with poser train; returns its checkpoint."""
+
+    def run(pose: np.ndarray, labels: np.ndarray, **data) -> Path:
+        # What Save Training Data in the Annotation panel writes.
+        np.save(tmp_path / "rec_pose.npy", pose)
+        np.save(tmp_path / "rec_labels.npy", labels)
+        config = {
+            "data": {"T": 10, "T2": 10, "center_node": 4, **data},
+            "model": {"layout": "zebrafish"},
+            "optimiser": {"scheduler": "none"},
+            "trainer": {"batch_size": 8, "max_epochs": 2, "accelerator": "cpu"},
+        }
+        (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
+        done = run_poser("train", "rec_pose.npy")
+        assert done.returncode == 0, done.stdout + done.stderr
+        return data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+
+    return run
+
+
+@pytest.fixture
+def decode(tmp_path, viewer, open_panel, qtbot, monkeypatch):
+    """Decode a pose in the Inference panel; returns the labels and the status box."""
+
+    def run(checkpoint: Path, pose: np.ndarray) -> tuple[np.ndarray, str]:
+        monkeypatch.setattr(settings, "device", "cpu")
+        x, y, ci = pose[..., 0].swapaxes(1, 2)
+        pose_file = tmp_path / "new.h5"
+        save_coords_as({"ind1": {"x": x, "y": y, "ci": ci}}, pose_file)
+        data = open_panel("data")
+        get_session(viewer).add(pose_file)
+        data._refresh_table()
+        data._session_list.setCurrentRow(0)
+        data._on_activate()
+
+        page = open_panel("inference")._decode_page
+        output = tmp_path / "new_predictions.npy"
+        monkeypatch.setattr(
+            decode_page.QFileDialog,
+            "getOpenFileName",
+            lambda *args, **kwargs: (str(checkpoint), ""),
+        )
+        monkeypatch.setattr(
+            decode_page.QFileDialog,
+            "getSaveFileName",
+            lambda *args, **kwargs: (str(output), ""),
+        )
+        page._browse_button.click()
+        qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
+        page._predict_button.click()
+        qtbot.waitUntil(page._predict_button.isEnabled, timeout=60_000)
+        status = page._status.toPlainText()
+        assert output.is_file(), status
+        return np.load(output), status
+
+    return run
+
+
+def test_left_and_right_turns_keep_their_side(train, decode):
+    checkpoint = train(*_swim(seed=1))
+    pose, labels = _swim(seed=2, bouts=8)
+
+    predictions, status = decode(checkpoint, pose)
+
+    assert (predictions == labels).mean() > 0.6
+    assert "Warning" not in status

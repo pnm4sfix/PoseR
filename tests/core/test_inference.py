@@ -6,8 +6,32 @@ import csv
 
 import numpy as np
 import pytest
+import torch
 
-from poser.core.inference import Inference, predictions_file_name
+from poser.core.inference import Inference, decoder_settings, predictions_file_name
+from poser.core.schemas.training import TrainingConfig
+from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
+
+
+def _checkpoint(**data) -> dict:
+    """An untrained decoder's checkpoint, as poser train stores it."""
+    model = ST_GCN_18.from_training_config(TrainingConfig(data=data))
+    stored = {key: value for key, value in model.hparams.items() if key != "hparams"}
+    return {
+        "state_dict": model.state_dict(),
+        "hyper_parameters": stored,
+        "pytorch-lightning_version": "2.6.0",
+    }
+
+
+def _messages(checkpoint: dict, tmp_path) -> list[str]:
+    """What the user is told when checkpoint decodes a recording."""
+    torch.save(checkpoint, tmp_path / "best.ckpt")
+    np.save(tmp_path / "rec_pose.npy", np.random.default_rng(0).random((3, 30, 9, 1)))
+    inference = Inference()
+    inference.model_load(tmp_path / "best.ckpt", torch.device("cpu"))
+    inference.input_load(tmp_path / "rec_pose.npy")
+    return inference.input_adapt()
 
 from .conftest import T, V
 
@@ -57,3 +81,40 @@ def test_input_load_reads_a_sleap_export_no_panel_has_opened(sleap_h5, xy_ci):
     np.testing.assert_allclose(
         inference._pose[..., 0], np.stack(xy_ci).swapaxes(1, 2), rtol=1e-6
     )
+
+
+def test_a_new_decoder_says_that_it_learned_flipped_poses():
+    checkpoint = _checkpoint()
+
+    assert checkpoint["hyper_parameters"]["data_cfg"]["mirror_y"] is True
+    assert decoder_settings(checkpoint)["mirror_y"] is True
+
+
+def test_a_stored_mirror_y_is_used():
+    checkpoint = _checkpoint()
+    checkpoint["hyper_parameters"]["data_cfg"]["mirror_y"] = False
+
+    assert decoder_settings(checkpoint)["mirror_y"] is False
+
+
+def test_a_decoder_of_an_earlier_version_is_reported(tmp_path):
+    # It stored nothing about the flip, and one trained on *_pose.npy files
+    # learned left and right the other way round.
+    checkpoint = _checkpoint()
+    del checkpoint["hyper_parameters"]["data_cfg"]["mirror_y"]
+
+    [message] = _messages(checkpoint, tmp_path)
+
+    assert "best.ckpt was trained by an earlier version" in message
+    assert "train it again" in message
+
+
+def test_new_and_released_decoders_are_not_reported(tmp_path):
+    new, released = _checkpoint(), _checkpoint()
+    # Released decoders come from the original training code, which stored the
+    # same data settings but no graph size.
+    del released["hyper_parameters"]["data_cfg"]["mirror_y"]
+    released["hyper_parameters"]["graph_cfg"] = {"layout": "zebrafish", "center": 5}
+
+    assert _messages(new, tmp_path) == []
+    assert _messages(released, tmp_path) == []
