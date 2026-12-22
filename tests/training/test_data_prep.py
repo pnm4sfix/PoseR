@@ -259,3 +259,23 @@ def test_recordings_are_not_aligned_when_alignment_is_off(tmp_path):
     # Alignment turns the head node to point straight up in the first frame.
     assert abs(aligned[0, 0, 0, 0]) < 1e-3
     assert abs(as_filmed[0, 0, 0, 0]) > 1
+
+
+@pytest.mark.parametrize(
+    ("data", "warned"),
+    [
+        ({}, True),
+        ({"center_node": 3}, False),
+        ({"align_data": False}, False),
+        # Not centred, an animal is turned by where it is in the image.
+        ({"center_data": False}, False),
+    ],
+)
+def test_alignment_without_a_direction_is_reported(pose_npy, caplog, data, warned):
+    # Without two different nodes there is no direction to turn an animal by, and
+    # nothing said that alignment was skipped.
+    config = TrainingConfig(data={"T": WINDOW, "T2": WINDOW, **data})
+
+    prepare_dataset([pose_npy], config)
+
+    assert ("center_node" in caplog.text) == warned

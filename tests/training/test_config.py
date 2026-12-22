@@ -40,3 +40,38 @@ def test_an_old_config_gets_the_usual_steps(tmp_path, old_config):
     config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
 
     assert config.data.steps == ["center", "align", "pad"]
+
+
+@pytest.mark.parametrize(
+    ("layout", "data", "nodes"),
+    [
+        ("zebrafish", {}, (5, 0)),
+        ("ntu_rgbd", {}, (20, 3)),
+        ("zebrafish", {"center_node": 4}, (4, 0)),
+        ("zebrafish", {"head_node": 1}, (0, 1)),
+        ("auto", {}, (0, 0)),
+    ],
+)
+def test_a_named_layout_supplies_the_nodes_nobody_set(layout, data, nodes):
+    config = TrainingConfig(model={"layout": layout}, data=data)
+
+    assert (config.data.center_node, config.data.head_node) == nodes
+
+
+@pytest.mark.parametrize(
+    ("old_config", "nodes"),
+    [
+        ("layout: zebrafish", (5, 0)),
+        ("data_cfg: {T: 10}\ntrain_cfg: {graph_layout_name: zebrafish}", (5, 0)),
+        ("layout: zebrafish\ncenter: 4\nhead: 1", (4, 1)),
+        # The names that the warning about alignment tells the user to set.
+        ("layout: auto\ncenter_node: 4\nhead_node: 1", (4, 1)),
+        ("data_cfg: {center_node: 4, head_node: 1}", (4, 1)),
+    ],
+)
+def test_an_old_config_gets_its_nodes_in_the_same_way(tmp_path, old_config, nodes):
+    (tmp_path / "decoder_config.yml").write_text(old_config)
+
+    config = TrainingConfig.from_yaml(tmp_path / "decoder_config.yml")
+
+    assert (config.data.center_node, config.data.head_node) == nodes

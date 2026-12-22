@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from poser.skeletons import get_skeleton, list_skeletons
+
 
 class DataConfig(BaseModel):
     """Parameters governing how raw pose data is pre-processed."""
@@ -184,6 +186,20 @@ class TrainingConfig(BaseModel):
     run_name: str = Field("run", description="Sub-directory name for this run.")
     species: str = Field("zebrafish", description="Species tag (informational).")
 
+    @model_validator(mode="after")
+    def _take_nodes_from_the_skeleton(self) -> "TrainingConfig":
+        """Take center_node and head_node from a named layout when neither is set."""
+        neither_set = self.data.model_fields_set.isdisjoint({"center_node", "head_node"})
+        if neither_set and self.model.layout in list_skeletons():
+            skeleton = get_skeleton(self.model.layout)
+            self.data = self.data.model_copy(
+                update={
+                    "center_node": skeleton.center_node,
+                    "head_node": skeleton.head_node,
+                }
+            )
+        return self
+
     @classmethod
     def from_yaml(cls, path: str | Path) -> "TrainingConfig":
         """Load a ``TrainingConfig`` from a YAML file.
@@ -225,6 +241,19 @@ class TrainingConfig(BaseModel):
         return self.behaviour_schema.labels
 
 
+def _legacy_nodes(section: Dict[str, Any]) -> Dict[str, int]:
+    """The nodes an old config sets, under the old names or the new ones.
+
+    A node it does not set is left out, so that the skeleton can supply it.
+    """
+    nodes: Dict[str, int] = {}
+    for name, old_name in (("center_node", "center"), ("head_node", "head")):
+        node = section.get(name, section.get(old_name))
+        if isinstance(node, (int, float)):
+            nodes[name] = int(node)
+    return nodes
+
+
 def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Convert the old flat ``decoder_config.yml`` to the nested structure."""
     migrated: Dict[str, Any] = {}
@@ -255,8 +284,7 @@ def _migrate_legacy(raw: Dict[str, Any]) -> Dict[str, Any]:
             raw.get("center") is not None or "center" in raw.get("transform", ["center"]),
         ),
         "align_data": raw.get("align_data", "align" in raw.get("transform", ["align"])),
-        "center_node": int(raw["center"]) if isinstance(raw.get("center"), (int, float)) else 0,
-        "head_node": int(raw.get("head", 0)),
+        **_legacy_nodes(raw),
         "transforms": raw.get("transform", ["center", "align", "pad"]),
         "ideal_sample_no": raw.get("ideal_sample_no"),
     }
@@ -315,8 +343,7 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
         "center_data": dc.get("center") is not None
         or "center" in dc.get("transform", tc.get("transform", ["center"])),
         "align_data": "align" in dc.get("transform", tc.get("transform", ["align"])),
-        "center_node": int(dc["center"]) if isinstance(dc.get("center"), (int, float)) else 0,
-        "head_node": int(dc.get("head", 0)),
+        **_legacy_nodes(dc),
         "transforms": tc.get("transform", dc.get("transform", ["center", "align", "pad"])),
         "ideal_sample_no": dc.get("ideal_sample_no"),
     }

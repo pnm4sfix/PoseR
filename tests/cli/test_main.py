@@ -8,6 +8,7 @@ import sys
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 import yaml
 from typer.testing import CliRunner
@@ -243,3 +244,26 @@ def test_install_torch_starts_without_pytorch():
     assert "Dry run" in done.stdout
     # With --extra-index-url pip may choose the ordinary build instead of the CUDA one.
     assert "pip install torch torchvision --index-url" in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("species", "nodes"), [("zebrafish", (9, 5, 0)), ("ntu_rgbd", (25, 20, 3))]
+)
+def test_init_writes_the_nodes_of_the_species(tmp_path, species, nodes):
+    # Every species got 9 nodes with centre and head at node 0, which switches
+    # alignment off without a word.
+    result = runner.invoke(app, ["init", str(tmp_path), "--species", species])
+
+    assert result.exit_code == 0, result.output
+    config = yaml.safe_load((tmp_path / "decoder_config.yml").read_text())
+    data, model = config["data"], config["model"]
+    assert (model["num_nodes"], data["center_node"], data["head_node"]) == nodes
+
+
+def test_init_refuses_an_unknown_species_and_names_the_known_ones(tmp_path):
+    result = runner.invoke(app, ["init", str(tmp_path / "new"), "--species", "cat"])
+
+    assert result.exit_code == 1
+    assert "cat" in result.output
+    assert "zebrafish" in result.output
+    assert not (tmp_path / "new").exists()

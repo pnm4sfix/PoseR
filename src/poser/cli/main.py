@@ -725,12 +725,31 @@ def init(
     num_classes: int = typer.Option(2, "--classes", "-c"),
 ) -> None:
     """Scaffold a new PoseR project directory with a starter config."""
-    from poser.training.config import TrainingConfig, ModelConfig, BehaviourSchema
+    from poser.skeletons import get_skeleton, list_skeletons
+    from poser.training.config import (
+        BehaviourSchema,
+        DataConfig,
+        ModelConfig,
+        TrainingConfig,
+    )
+
+    if species not in list_skeletons():
+        console.print(
+            f"[red]Unknown species: {species}.[/red] "
+            f"Choose one of: {', '.join(list_skeletons())}."
+        )
+        raise typer.Exit(1)
+    skeleton = get_skeleton(species)
 
     project_dir.mkdir(parents=True, exist_ok=True)
 
     cfg = TrainingConfig(
-        model=ModelConfig(layout=species, num_class=num_classes),
+        data=DataConfig(
+            center_node=skeleton.center_node, head_node=skeleton.head_node
+        ),
+        model=ModelConfig(
+            layout=species, num_class=num_classes, num_nodes=skeleton.num_nodes
+        ),
         behaviour_schema=BehaviourSchema(
             labels={i: f"behaviour_{i}" for i in range(num_classes)}
         ),

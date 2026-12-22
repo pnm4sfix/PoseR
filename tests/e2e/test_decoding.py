@@ -26,15 +26,18 @@ def _film(angles: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return pose
 
 
-def _swim(seed: int, bouts: int = 20, bout_length: int = 15):
+def _swim(seed: int, bouts: int = 20, bout_length: int = 15, turned: float = np.pi):
     """A fish filmed while it bends left, then right, and so on, once per bout.
+
+    Args:
+        turned: How far from swimming to the right a bout may head, in radians.
 
     Returns:
         Its pose and one label per frame.
     """
     rng = np.random.default_rng(seed)
     labels = np.repeat(np.arange(bouts) % 2, bout_length)
-    heading = np.repeat(rng.uniform(0, 2 * np.pi, bouts), bout_length)
+    heading = np.repeat(rng.uniform(-turned, turned, bouts), bout_length)
     bend = np.where(labels == LEFT, -0.2, 0.2)
     angles = heading[:, None] + bend[:, None] * np.arange(V)
     return _film(angles, rng), labels
@@ -44,18 +47,19 @@ def _swim(seed: int, bouts: int = 20, bout_length: int = 15):
 def train(tmp_path, data_dir, run_poser):
     """Train a decoder on a recording with poser train; returns its checkpoint."""
 
-    def run(pose: np.ndarray, labels: np.ndarray, **data) -> Path:
+    def run(pose: np.ndarray, labels: np.ndarray, config=None, **data) -> Path:
         # What Save Training Data in the Annotation panel writes.
         np.save(tmp_path / "rec_pose.npy", pose)
         np.save(tmp_path / "rec_labels.npy", labels)
-        config = {
-            "data": {"T": 10, "T2": 10, "center_node": 4, **data},
+        config = config or {
+            "data": {"center_node": 4},
             "model": {"layout": "zebrafish"},
-            "optimiser": {"scheduler": "none"},
-            "trainer": {"batch_size": 8, "max_epochs": 2, "accelerator": "cpu"},
         }
+        config["data"].update({"T": 10, "T2": 10, **data})
+        config["optimiser"] = {"scheduler": "none"}
+        config["trainer"] = {"batch_size": 8, "max_epochs": 2, "accelerator": "cpu"}
         (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
-        done = run_poser("train", "rec_pose.npy")
+        done = run_poser("train", "rec_pose.npy", "--name", "run")
         assert done.returncode == 0, done.stdout + done.stderr
         return data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
 
@@ -134,3 +138,18 @@ def test_a_decoder_can_learn_directions_with_alignment_switched_off(train, decod
     predictions, _ = decode(checkpoint, swim(new_labels))
 
     assert (predictions == new_labels).mean() > 0.8
+
+
+def test_the_starter_config_decodes_animals_that_face_any_way(
+    train, decode, run_poser, tmp_path
+):
+    done = run_poser("init", "--species", "zebrafish", "--classes", "2")
+    assert done.returncode == 0, done.stdout + done.stderr
+    config = yaml.safe_load((tmp_path / "decoder_config.yml").read_text())
+    # Trained on a fish that heads to the right, then shown one that heads anywhere.
+    checkpoint = train(*_swim(seed=1, turned=0.2), config)
+    pose, labels = _swim(seed=2, bouts=8)
+
+    predictions, _ = decode(checkpoint, pose)
+
+    assert (predictions == labels).mean() > 0.6
