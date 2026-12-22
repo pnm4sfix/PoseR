@@ -26,7 +26,13 @@ def _film(angles: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return pose
 
 
-def _swim(seed: int, bouts: int = 20, bout_length: int = 15, turned: float = np.pi):
+def _swim(
+    seed: int,
+    bouts: int = 20,
+    bout_length: int = 15,
+    turned: float = np.pi,
+    points: int = V,
+):
     """A fish filmed while it bends left, then right, and so on, once per bout.
 
     Args:
@@ -39,7 +45,7 @@ def _swim(seed: int, bouts: int = 20, bout_length: int = 15, turned: float = np.
     labels = np.repeat(np.arange(bouts) % 2, bout_length)
     heading = np.repeat(rng.uniform(-turned, turned, bouts), bout_length)
     bend = np.where(labels == LEFT, -0.2, 0.2)
-    angles = heading[:, None] + bend[:, None] * np.arange(V)
+    angles = heading[:, None] + bend[:, None] * np.arange(points)
     return _film(angles, rng), labels
 
 
@@ -178,3 +184,14 @@ def test_two_animals_in_one_recording_get_their_own_labels(
     assert (of_second == 1 - labels).mean() > 0.6
     np.testing.assert_array_equal(ethogram._predictions, of_first)
     assert "panels show ind1, the first animal of the file" in status
+
+
+def test_a_decoder_of_a_skeleton_with_seven_points_opens_and_decodes(train, decode):
+    # No named layout has 7 points, so training uses the default one, "auto".
+    config = {"data": {"center_node": 3}, "model": {}}
+    checkpoint = train(*_swim(seed=1, points=7), config)
+    pose, labels = _swim(seed=2, bouts=8, points=7)
+
+    predictions, _ = decode(checkpoint, pose)
+
+    assert (predictions == labels).mean() > 0.6
