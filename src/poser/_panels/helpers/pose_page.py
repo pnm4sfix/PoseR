@@ -65,6 +65,16 @@ def _traceback_text(exc: Exception) -> str:
     return "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
 
 
+def _load_model(estimator: PoseEstimator, model: Path) -> None:
+    """Load the pose model, reporting any failure as a PoseRError."""
+    try:
+        estimator.model_load(model, resolve_device())
+    except Exception as exc:
+        # A RuntimeError, which torch raises for a damaged file or a full GPU, would
+        # end a napari generator worker without errored or finished being sent.
+        raise PoseRError(f"Could not load the pose model {model.name}: {exc}") from exc
+
+
 class PosePage(QWidget):
     """Pose Estimation: run a YOLO pose model over the session's videos."""
 
@@ -295,14 +305,7 @@ class PosePage(QWidget):
         log.debug(
             "Pose worker started: %d video(s), loading model %s", len(entries), model
         )
-        try:
-            self._estimator.model_load(Path(model), resolve_device())
-        except Exception as exc:
-            # A RuntimeError, which torch raises for a damaged file or a full GPU, would
-            # end a napari generator worker without errored or finished being sent.
-            raise PoseRError(
-                f"Could not load the pose model {Path(model).name}: {exc}"
-            ) from exc
+        _load_model(self._estimator, Path(model))
         log.info("Loaded pose model %s", model)
         yield f"Loaded {Path(model).name}."
         for index, (entry, output) in enumerate(zip(entries, outputs)):
