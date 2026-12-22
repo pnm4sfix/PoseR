@@ -1,0 +1,90 @@
+"""A person finds bouts, labels them and saves them for training."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import tables
+from qtpy.QtWidgets import QPushButton
+
+from poser._panels import annotation_panel
+from poser.core.session import get_session
+
+
+def _animal(*moves_at: int) -> np.ndarray:
+    """Pose (3, V, T) of an animal that beats its tail for 40 frames from each start."""
+    rng = np.random.default_rng(0)
+    pose = 100 + rng.normal(0, 0.01, (3, 5, 400))
+    pose[2] = 1.0  # confidence
+    t, v = np.arange(40), np.arange(5)[:, None]
+    for start in moves_at:
+        pose[0, :, start : start + 40] += v * 3 * np.cos(t / 3)
+        pose[1, :, start : start + 40] += v * 6 * np.sin(t / 2)
+    return pose
+
+
+def _write_pose_file(path: Path, **animals: np.ndarray) -> Path:
+    """Write the poses in the layout of PoseR's own pose files."""
+    with tables.open_file(path, "w") as file:
+        for name, pose in animals.items():
+            file.create_array(file.create_group("/", name), "coords", pose)
+    return path
+
+
+def _open_file(viewer, data, path: Path):
+    """Add a pose file and activate it in the Data panel; return its session entry."""
+    session = get_session(viewer)
+    session.add(path)
+    data._refresh_table()
+    data._session_list.setCurrentRow(len(session.entries) - 1)
+    _click(data, "Activate")
+    return session.active
+
+
+def _click(panel, text: str) -> None:
+    [button] = [b for b in panel.findChildren(QPushButton) if text in b.text()]
+    button.click()
+
+
+@pytest.fixture
+def messages(monkeypatch) -> list[str]:
+    """What the message boxes said; every question is answered with Yes."""
+    said = []
+
+    def answer(parent, title, text, *buttons):
+        said.append(text)
+        return annotation_panel.QMessageBox.Yes
+
+    for kind in ("information", "warning", "critical", "question"):
+        monkeypatch.setattr(annotation_panel.QMessageBox, kind, answer)
+    return said
+
+
+def test_labels_of_the_second_animal_are_saved_with_its_own_pose(
+    viewer, open_panel, tmp_path, monkeypatch, messages
+):
+    resting, moving = _animal(), _animal(200)
+    path = _write_pose_file(tmp_path / "two.h5", ind1=resting, ind2=moving)
+    data, analysis, annotation = map(open_panel, ("data", "analysis", "annotation"))
+    entry = _open_file(viewer, data, path)
+    _click(analysis, "Detect")
+    analysis._individual_combo.setCurrentText("ind2")
+    _click(analysis, "Detect")
+    for row in range(len(entry.bouts)):
+        if "ind2" in annotation._bout_list.item(row).text():
+            annotation._bout_list.setCurrentRow(row)
+            _click(annotation, "[1]")
+    monkeypatch.setattr(
+        annotation_panel.QFileDialog,
+        "getSaveFileName",
+        lambda *args: (str(tmp_path / "two_pose.npy"), ""),
+    )
+
+    _click(annotation, "Save Training Data")
+
+    pose = np.load(tmp_path / "two_pose.npy")  # (C, T, V, M)
+    assert np.allclose(pose[..., 0].transpose(0, 2, 1), moving)
+    assert 1 in np.load(tmp_path / "two_labels.npy")[200:240]
+    assert "ind2" in messages[-1]
