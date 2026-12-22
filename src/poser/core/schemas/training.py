@@ -477,7 +477,7 @@ def _migrate_legacy_nested(raw: Dict[str, Any]) -> Dict[str, Any]:
     # Optimiser
     migrated["optimiser"] = {
         "auto_lr": bool(tc.get("auto_lr", False)),
-        "lr": tc.get("lr", 1e-3),
+        "learning_rate": tc.get("learning_rate", tc.get("lr", 1e-3)),
         "weight_decay": tc.get("weight_decay", 1e-4),
     }
 
