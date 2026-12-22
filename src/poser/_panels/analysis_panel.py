@@ -503,18 +503,12 @@ class AnalysisPanel(QWidget):
                 QMessageBox.warning(self, "No image", "No image layer found in viewer.")
                 return
 
-            # The visible Points layer comes first: it holds points corrected by hand.
             try:
-                keypoints = self._get_keypoints_from_layer(frame_idx, individual, entry)
+                keypoints = self._find_keypoints(frame_idx, individual, entry)
             except ValueError as exc:
                 log.warning("YOLO frame export skipped: %s", exc)
                 QMessageBox.warning(self, "Two points for one body point", str(exc))
                 return
-            if keypoints is None:
-                log.debug(
-                    "No keypoints on a visible Points layer; trying the pose data"
-                )
-                keypoints = self._get_keypoints(frame_idx, individual, entry)
             if keypoints is None:
                 log.warning(
                     "YOLO frame export skipped: no keypoints for %s at frame %d",
@@ -527,6 +521,29 @@ class AnalysisPanel(QWidget):
                     f"at frame {frame_idx}.\n\n"
                     "Make sure a pose file is loaded and the correct "
                     "individual is selected."
+                )
+                return
+
+            empty = np.isnan(keypoints[:, :2]).all()
+            found = []
+            for name in entry.coords_data if empty else ():
+                other = self._find_keypoints(frame_idx, name, entry)
+                # None: the pose data of that animal ends before this frame.
+                if other is not None and not np.isnan(other[:, :2]).all():
+                    found.append(name)
+            if found:
+                # Saved without a label, the other animal would count as background.
+                log.warning(
+                    "YOLO frame export skipped: %s is not in frame %d, but %s",
+                    individual,
+                    frame_idx,
+                    found,
+                )
+                QMessageBox.warning(
+                    self, "Animal not found",
+                    f"{individual} was not found in frame {frame_idx}, but "
+                    f"{', '.join(found)} was.\n\nChoose another animal in the "
+                    "Individual box, or go to another frame."
                 )
                 return
 
@@ -545,7 +562,10 @@ class AnalysisPanel(QWidget):
                 img_path,
                 label_path,
             )
-            QMessageBox.information(self, "Saved", f"Image: {img_path}\nLabel: {label_path}")
+            message = f"Image: {img_path}\nLabel: {label_path}"
+            if empty:
+                message = f"Saved as an example without an animal.\n{message}"
+            QMessageBox.information(self, "Saved", message)
 
         else:  # Classification
             # Frames are appended, so an existing file is no reason to warn.
@@ -634,6 +654,17 @@ class AnalysisPanel(QWidget):
             )
             return None
 
+    def _find_keypoints(
+        self, frame_idx: int, individual: str, entry: SessionEntry | None
+    ) -> Optional[np.ndarray]:
+        """Read keypoints from the Points layer, or from the pose data without one."""
+        # The layer comes first: it holds points corrected by hand.
+        keypoints = self._get_keypoints_from_layer(frame_idx, individual, entry)
+        if keypoints is None:
+            log.debug("No keypoints on a visible Points layer; trying the pose data")
+            keypoints = self._get_keypoints(frame_idx, individual, entry)
+        return keypoints
+
     def _get_keypoints_from_layer(
         self, frame_idx: int, individual: str, entry: SessionEntry | None
     ) -> Optional[np.ndarray]:
@@ -642,7 +673,7 @@ class AnalysisPanel(QWidget):
         Returns:
             Columns x, y, confidence, with NaN for a body point that has no point in
             the layer. Without pose data, the points in the order they were added.
-            None if the entry has no such layer or no point at this frame.
+            None if the entry has no such layer or no such frame.
 
         Raises:
             ValueError: If a body point has two points in the frame.
@@ -668,10 +699,11 @@ class AnalysisPanel(QWidget):
         pts = layer.data          # (N, 3): frame, y, x
         props = layer.properties
 
+        n_nodes, n_frames = poses[individual]["x"].shape if poses else (0, 0)
         frame_mask = pts[:, 0].astype(int) == frame_idx
-        if not frame_mask.any():
+        if not frame_mask.any() and frame_idx >= n_frames:
             log.debug(
-                "Points layer %s has no points at frame %d", layer.name, frame_idx
+                "Points layer %s ends before frame %d", layer.name, frame_idx
             )
             return None
 
@@ -682,7 +714,6 @@ class AnalysisPanel(QWidget):
         if not poses:
             return np.stack([xs, ys, confs], axis=-1)[inds == inds.min()]
 
-        n_nodes = len(poses[individual]["x"])
         # The layer leaves out missing points, so node says which ones are there.
         nodes = props["node"][frame_mask]
         for place, name in enumerate(poses):
