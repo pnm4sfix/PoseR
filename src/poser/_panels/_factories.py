@@ -169,6 +169,20 @@ def _wire_panels(viewer) -> None:
             _wired.add(pair)
             log.info("Connected the Data panel's active entry to the Annotation panel")
 
+    if data is not None and ethogram is not None:
+        pair = (id(data), id(ethogram), "ethogram_entry")
+        if pair not in _wired:
+            data.active_entry_changed.connect(ethogram.show_entry)
+            _wired.add(pair)
+            log.info("Connected the Data panel's active entry to the Ethogram")
+
+    if data is not None and metrics is not None:
+        pair = (id(data), id(metrics), "metrics_entry")
+        if pair not in _wired:
+            data.active_entry_changed.connect(metrics.show_entry)
+            _wired.add(pair)
+            log.info("Connected the Data panel's active entry to the Metrics panel")
+
     if analysis is not None and annotation is not None:
         pair = (id(analysis), id(annotation), "bouts")
         if pair not in _wired:
@@ -247,6 +261,8 @@ def make_ethogram_panel() -> EthogramPanel:
     v = napari.current_viewer()
     log.debug("Opening the ethogram panel for viewer %s", id(v))
     panel = EthogramPanel(v)
+    # A file activated before the panel was opened.
+    panel.show_entry(get_session(v).active)
     _ethogram_cache[id(v)] = panel
     _wire_panels(v)
     return panel
@@ -257,7 +273,10 @@ def make_metrics_panel() -> MetricsPanel:
     _enlarge_titlebar_buttons()
     v = napari.current_viewer()
     log.debug("Opening the metrics panel for viewer %s", id(v))
-    panel = MetricsPanel(v, session=get_session(v))
+    session = get_session(v)
+    panel = MetricsPanel(v, session=session)
+    # A file activated before the panel was opened.
+    panel.show_entry(session.active)
     _metrics_cache[id(v)] = panel
     _wire_panels(v)
     return panel

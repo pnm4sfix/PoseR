@@ -38,12 +38,13 @@ from poser.core.scoring import (
     save_score_csv,
     score_bouts,
 )
-from poser.core.session import SessionManager
+from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import resolve_output_dir
 
 log = logging.getLogger(__name__)
 
 _COUNTS, _PERCENT = "Counts", "% of true class"
+_NOTHING_SCORED = "Load predictions, hand labels and class names."
 _TABLE_COLUMNS = ("Class", "Precision", "Recall", "F1", "Support")
 
 
@@ -66,6 +67,7 @@ class MetricsPanel(QWidget):
         super().__init__()
         self._viewer = viewer
         self._session = session
+        self._entry: SessionEntry | None = None  # the recording the inputs are for
         self._predictions: np.ndarray | None = None
         self._predictions_path: Path | None = None  # None when sent by Inference
         self._bouts: list[LabelledBout] | None = None
@@ -81,7 +83,7 @@ class MetricsPanel(QWidget):
 
         self._score_button = QPushButton("Score")
         layout.addWidget(self._score_button)
-        self._summary = QLabel("Load predictions, hand labels and class names.")
+        self._summary = QLabel(_NOTHING_SCORED)
         self._summary.setWordWrap(True)
         self._summary.setStyleSheet("font-weight: bold;")
         layout.addWidget(self._summary)
@@ -162,6 +164,36 @@ class MetricsPanel(QWidget):
         self._score_button.clicked.connect(self._on_score_clicked)
         self._view_combo.currentIndexChanged.connect(self._on_view_changed)
         self._export_button.clicked.connect(self._on_export_clicked)
+
+    def show_entry(self, entry: SessionEntry | None) -> None:
+        """Drop the predictions, hand labels and scores of the recording before."""
+        previous, self._entry = self._entry, entry
+        # Files browsed before any recording was open may be for this one.
+        if previous is None or entry is previous:
+            return
+        if self._predictions is None and self._bouts is None:
+            return
+        log.info("Dropped the inputs and scores of %s", previous.stem)
+        self._predictions = None
+        self._predictions_path = None
+        self._predictions_label.setText(
+            "None yet for this file. Run Predict in the Inference panel, or pick its "
+            "*_predictions.npy file."
+        )
+        self._bouts = None
+        self._labels_label.setText(
+            "None yet for this file. Pick its *_classification.h5 file."
+        )
+        self._score = None
+        self._summary.setText(_NOTHING_SCORED)
+        self._table.setRowCount(0)
+        self._figure.clear()
+        self._canvas.draw()
+        self._export_button.setEnabled(False)
+        self._status.append(
+            "Another file is active, so the predictions and hand labels of the one "
+            "before were taken out."
+        )
 
     def load_predictions(
         self, predictions: np.ndarray, checkpoint: Path | None = None

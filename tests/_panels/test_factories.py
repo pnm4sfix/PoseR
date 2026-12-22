@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from napari.components import ViewerModel
 
 from poser._panels import _factories
 from poser._panels.analysis_panel import AnalysisPanel
@@ -113,10 +114,12 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
             load_annotations=lambda labels: None,
             set_annotation_names=lambda names: None,
             load_predictions=lambda predictions, checkpoint: None,
+            show_entry=lambda entry: None,
         ),
         "_inference_cache": SimpleNamespace(predictions_ready=_Signal()),
         "_metrics_cache": SimpleNamespace(
-            load_predictions=lambda predictions, checkpoint: None
+            load_predictions=lambda predictions, checkpoint: None,
+            show_entry=lambda entry: None,
         ),
     }
     for cache, panel in panels.items():
@@ -137,6 +140,8 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         "Connected the Inference panel's predictions to the Ethogram",
         "Connected the Inference panel's predictions to the Metrics panel",
         "Connected the Data panel's active entry to the Annotation panel",
+        "Connected the Data panel's active entry to the Ethogram",
+        "Connected the Data panel's active entry to the Metrics panel",
         "Connected the Analysis panel's bouts to the Annotation panel",
         "Connected the Inference panel's predictions to the Annotation panel",
     ]
@@ -144,7 +149,9 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         panels["_annotation_cache"].set_predictions
     )
     assert panels["_data_cache"].active_entry_changed.slots == [
-        panels["_annotation_cache"].show_entry
+        panels["_annotation_cache"].show_entry,
+        panels["_ethogram_cache"].show_entry,
+        panels["_metrics_cache"].show_entry,
     ]
     assert panels["_analysis_cache"].bouts_changed.slots == [
         panels["_annotation_cache"].show_entry
@@ -284,6 +291,27 @@ def test_an_ethogram_opened_after_labelling_shows_the_labels_by_name(
         "1: swim",
         "2: turn",
     ]
+
+
+@pytest.mark.parametrize("name", ["ethogram", "metrics"])
+def test_a_panel_opened_after_a_file_knows_which_file_it_shows(
+    name, monkeypatch, qtbot
+):
+    # Not knowing it, the panel would keep this file's results for the next file.
+    session = SessionManager()
+    session.add("fish1_DLC.h5")
+    session.activate(0)
+    monkeypatch.setattr(_factories.napari, "current_viewer", ViewerModel)
+    monkeypatch.setattr(_factories, "get_session", lambda viewer: session)
+    monkeypatch.setattr(_factories, "_configure_logging", lambda: None)
+    monkeypatch.setattr(_factories, "_enlarge_titlebar_buttons", lambda: None)
+    monkeypatch.setattr(_factories, f"_{name}_cache", {})
+    monkeypatch.setattr(_factories, "_wired", set())
+
+    panel = getattr(_factories, f"make_{name}_panel")()
+    qtbot.addWidget(panel)
+
+    assert panel._entry is session.active
 
 
 def test_showing_a_recording_without_bouts_clears_the_ethograms_labels(

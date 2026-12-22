@@ -13,6 +13,7 @@ from napari.components import ViewerModel
 
 from poser._panels import ethogram_panel
 from poser._panels.ethogram_panel import EthogramPanel
+from poser.core.session import SessionEntry
 
 
 def _messages(caplog, level: int) -> list[str]:
@@ -68,6 +69,30 @@ def test_none_clears_only_the_labels_the_annotation_panel_sent(caplog):
     assert _messages(caplog, logging.INFO) == [
         "Ethogram annotation row cleared: the Annotation panel lists no bouts"
     ]
+
+
+def test_another_recording_drops_the_rows_of_the_one_before(tmp_path, qtbot):
+    # Its predictions stayed under the labels of the recording opened next.
+    fish1, fish2 = SessionEntry("fish1.h5"), SessionEntry("fish2.h5")
+    panel = EthogramPanel(ViewerModel())
+    qtbot.addWidget(panel)
+    panel.load_predictions(np.array([0, 1, 1]))
+
+    panel.show_entry(fish1)  # loaded before any recording was open
+    panel.show_entry(fish1)
+    assert panel._predictions.tolist() == [0, 1, 1]
+
+    panel._annotations = np.array([1, 1, 0])  # browsed, not from the Annotation panel
+    panel.show_entry(fish2)
+    assert panel._predictions is None
+    assert panel._annotations is None
+    assert "for another file" in panel._pred_label.text()
+    assert "for another file" in panel._ann_label.text()
+
+    # The Annotation panel, told first, has sent the next recording's labels already.
+    panel.load_annotations(np.array([0, 2, 2]))
+    panel.show_entry(fish1)
+    assert panel._annotations.tolist() == [0, 2, 2]
 
 
 def test_browsed_annotations_and_their_class_names_are_logged(
