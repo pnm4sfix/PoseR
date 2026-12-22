@@ -48,6 +48,14 @@ class DataConfig(BaseModel):
         """If T_method=='window', override T from fps/denominator."""
         if self.T_method == "window":
             self.T = 2 * int(self.fps / self.denominator)
+            if self.T < 2:
+                raise ValueError(
+                    "The clips have no frames: with T_method \"window\" their length "
+                    f"is 2 * int(fps / denominator), and fps is {self.fps} and "
+                    f"denominator is {self.denominator:g}. Set fps to the frame rate "
+                    "of the video and denominator to no more than that, or set "
+                    "T_method to \"pad\" and write the length as T."
+                )
         return self
 
     @property
