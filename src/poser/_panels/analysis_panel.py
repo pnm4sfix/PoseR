@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 import napari
 import numpy as np
+from napari.layers import Points
 from qtpy.QtCore import Qt, Signal
 from qtpy.QtWidgets import (
     QCheckBox,
@@ -665,6 +666,20 @@ class AnalysisPanel(QWidget):
             keypoints = self._get_keypoints(frame_idx, individual, entry)
         return keypoints
 
+    def _find_points_layer(self, entry: SessionEntry | None) -> Points | None:
+        """Return the visible Points layer of entry (any, if entry is None), or None."""
+        layers = [lyr for lyr in self._viewer.layers if isinstance(lyr, Points)]
+        if entry is not None:
+            taken = {name for e in self._session.entries for name in e.layer_names}
+            layers = [lyr for lyr in layers if lyr.name in entry.layer_names] or [
+                # Renamed in napari, or drawn by hand on a video without pose data.
+                lyr
+                for lyr in layers
+                if lyr.name not in taken
+                and ("node" in lyr.properties or not entry.coords_data)
+            ]
+        return next((lyr for lyr in layers if lyr.visible), None)
+
     def _get_keypoints_from_layer(
         self, frame_idx: int, individual: str, entry: SessionEntry | None
     ) -> Optional[np.ndarray]:
@@ -678,24 +693,11 @@ class AnalysisPanel(QWidget):
         Raises:
             ValueError: If a body point has two points in the frame.
         """
-        import napari.layers
         poses = entry.coords_data if entry is not None else {}
-        layers = [
-            lyr for lyr in self._viewer.layers if isinstance(lyr, napari.layers.Points)
-        ]
-        if entry is not None:
-            taken = {name for e in self._session.entries for name in e.layer_names}
-            layers = [lyr for lyr in layers if lyr.name in entry.layer_names] or [
-                # Renamed in napari, or drawn by hand on a video without pose data.
-                lyr
-                for lyr in layers
-                if lyr.name not in taken and ("node" in lyr.properties or not poses)
-            ]
-        visible_pts = [lyr for lyr in layers if lyr.visible]
-        if not visible_pts:
+        layer = self._find_points_layer(entry)
+        if layer is None:
             log.debug("No visible Points layer to read keypoints from")
             return None
-        layer = visible_pts[0]
         pts = layer.data          # (N, 3): frame, y, x
         props = layer.properties
 

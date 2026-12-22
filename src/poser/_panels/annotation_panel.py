@@ -50,6 +50,15 @@ from poser.core.training_files import save_training_files
 log = logging.getLogger(__name__)
 
 
+def _read_checkpoint(path: Path | None) -> dict:
+    """Read a decoder checkpoint; without one, return an empty dict."""
+    if path is None:
+        return {}
+    import torch  # lazy: torch is slow to import
+
+    return torch.load(str(path), map_location="cpu", weights_only=False)
+
+
 class AnnotationPanel(QWidget):
     """Widget for manually labelling behaviour bouts.
 
@@ -581,30 +590,19 @@ class AnnotationPanel(QWidget):
                 else "Activate this file in the Data panel first"
             )
             return
-        classes = None
-        if self._checkpoint is not None:
-            try:
-                import torch  # lazy: torch is slow to import
-
-                raw = torch.load(
-                    str(self._checkpoint), map_location="cpu", weights_only=False
-                )
-            except Exception as exc:
-                log.exception(
-                    "No bouts labelled from predictions: cannot read %s",
-                    self._checkpoint,
-                )
-                QMessageBox.warning(
-                    self,
-                    "Cannot read the decoder",
-                    f"No bouts labelled: cannot read {self._checkpoint}.\n{exc}",
-                )
-                return
-            classes = class_names_from_checkpoint(raw)
+        try:
+            checkpoint = _read_checkpoint(self._checkpoint)
+        except Exception as exc:
+            log.exception(
+                "No bouts labelled from predictions: cannot read %s", self._checkpoint
+            )
+            text = f"No bouts labelled: cannot read {self._checkpoint}.\n{exc}"
+            QMessageBox.warning(self, "Cannot read the decoder", text)
+            return
+        classes = class_names_from_checkpoint(checkpoint)
+        names = classes.names if classes is not None else None
         votes = bout_classes(self._predictions, bouts)
-        to_label = self._map_classes_to_labels(
-            classes.names if classes is not None else None, votes
-        )
+        to_label = self._map_classes_to_labels(names, votes)
         labelled = hand = 0
         for bout, cls in zip(bouts, votes, strict=True):
             # A label of no known source may be the user's, so it is kept too.

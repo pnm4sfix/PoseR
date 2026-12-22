@@ -46,8 +46,7 @@ def decoder_settings(checkpoint: dict) -> dict:
         checkpoint: A checkpoint dict, as torch.load returns it.
 
     Returns:
-        Keys transform, center_node, T, T2, head_node, num_class, mirror_y and
-        fps.
+        The settings above, by their names.
     """
     hp = checkpoint.get("hyper_parameters", {}) or {}
     data_cfg = hp.get("data_cfg", {}) or {}
@@ -93,6 +92,57 @@ def predictions_file_name(pose_path: str | Path) -> str:
     return f"{Path(pose_path).stem}_predictions.npy"
 
 
+def _read_checkpoint(path: Path) -> tuple[dict, dict]:
+    """Return a decoder checkpoint and its describe_checkpoint, or a CheckpointError."""
+    try:
+        checkpoint = torch.load(str(path), map_location="cpu", weights_only=False)
+        return checkpoint, describe_checkpoint(checkpoint)
+    except NotImplementedError as exc:
+        raise CheckpointError(
+            f"{path.name} was saved on Windows and stores a Windows file path, "
+            "which cannot be loaded on this system."
+        ) from exc
+    except Exception as exc:
+        # A damaged or foreign file can fail in any way, here or in its weights.
+        raise CheckpointError(
+            f"{path.name} is damaged or is not a decoder that PoseR trained. "
+            f"Pick another file. ({type(exc).__name__}: {exc})"
+        ) from exc
+
+
+def _choose_settings(
+    checkpoint: dict, config: DataConfig | None, file_name: str
+) -> dict:
+    """Return decoder_settings; config fills in a missing data_cfg or a missing T."""
+    hp = checkpoint.get("hyper_parameters", {}) or {}
+    settings = decoder_settings(checkpoint)
+    is_set = config.model_fields_set if config is not None else set()
+    if "data_cfg" not in hp and is_set:
+        settings.update(
+            transform=config.steps,
+            center_node=config.center_node,
+            T=config.T,
+            T2=config.T2,
+            head_node=config.head_node,
+        )
+        log.warning(
+            "%s stores no data_cfg, so the config's settings are used. Its "
+            "labels may be wrong if it was trained with other ones.",
+            file_name,
+        )
+    elif "data_cfg" not in hp:
+        log.warning(
+            "%s stores no data_cfg, so its preprocessing falls back to defaults "
+            "and its labels may be wrong. Run 'poser model repair' to embed "
+            "the settings it was trained with.",
+            file_name,
+        )
+    elif "T" not in (hp["data_cfg"] or {}) and is_set & {"T", "T2"}:
+        # Whoever set only T2 in the config trained with the default T.
+        settings["T"] = config.T
+    return settings
+
+
 class Inference:
     """Decode behaviour from a pose file: load the poses and decoder, label frames."""
 
@@ -125,59 +175,20 @@ class Inference:
                 earlier versions of PoseR left out.
 
         Returns:
-            The decoder's preprocessing settings, from decoder_settings, for the
-            panel to show.
+            The decoder's preprocessing settings, for the panel to show.
 
         Raises:
             FileNotFoundError: If path does not exist.
-            CheckpointError: If the checkpoint cannot be rebuilt, for example
-                because it is damaged or pickles a WindowsPath (FR-B9).
+            CheckpointError: If the checkpoint cannot be read.
         """
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"Decoder checkpoint not found: {path}")
 
-        try:
-            checkpoint = torch.load(str(path), map_location="cpu", weights_only=False)
-            architecture = describe_checkpoint(checkpoint)
-        except NotImplementedError as exc:
-            raise CheckpointError(
-                f"{path.name} was saved on Windows and stores a Windows file path, "
-                "which cannot be loaded on this system."
-            ) from exc
-        except Exception as exc:
-            # A damaged or foreign file can fail in any way, here or in its weights.
-            raise CheckpointError(
-                f"{path.name} is damaged or is not a decoder that PoseR trained. "
-                f"Pick another file. ({type(exc).__name__}: {exc})"
-            ) from exc
-
+        checkpoint, architecture = _read_checkpoint(path)
+        settings = _choose_settings(checkpoint, config, path.name)
         hp = checkpoint.get("hyper_parameters", {}) or {}
-        settings = decoder_settings(checkpoint)
-        if "data_cfg" not in hp and config is not None and config.model_fields_set:
-            settings.update(
-                transform=config.steps,
-                center_node=config.center_node,
-                T=config.T,
-                T2=config.T2,
-                head_node=config.head_node,
-            )
-            log.warning(
-                "%s stores no data_cfg, so the config's settings are used. Its "
-                "labels may be wrong if it was trained with other ones.",
-                path.name,
-            )
-        elif "data_cfg" not in hp:
-            log.warning(
-                "%s stores no data_cfg, so its preprocessing falls back to defaults "
-                "and its labels may be wrong. Run 'poser model repair' to embed "
-                "the settings it was trained with.",
-                path.name,
-            )
         graph_cfg, data_cfg = hp.get("graph_cfg") or {}, hp.get("data_cfg") or {}
-        if "T" not in data_cfg and config and config.model_fields_set & {"T", "T2"}:
-            # Whoever set only T2 in the config trained with the default T.
-            settings["T"] = config.T
         # Earlier versions of from_training_config stored num_nodes_override but
         # no mirror_y. No released decoder has num_nodes_override.
         self._maybe_mirrored = (
@@ -225,12 +236,12 @@ class Inference:
 
         if pose_path is not None and pose_path.exists():
             try:
-                poses, form = self._read_pose_file(pose_path)
+                poses, form = _read_pose_file(pose_path)
             except PoseFormatError as exc:
                 file_error = exc
 
         if not poses and coords_data:
-            poses = self._coords_to_poses(coords_data)
+            poses = _coords_to_poses(coords_data)
             form = "coords loaded by the Data panel"
 
         if not poses:
@@ -275,20 +286,15 @@ class Inference:
 
         Confidence that far off is replaced by the decoder's training value,
         which tells it "detected" in the terms it learned; points never
-        detected keep 0. Body-point positions that far off cannot be repaired
-        here, so they are only reported.
-
-        A decoder trained by an earlier version is reported too: it does not say
-        whether it learned left and right the other way round.
+        detected keep 0. Positions that far off, and decoders that may have
+        learned left as right, are only reported.
 
         Returns:
-            One message per problem, for the panel to show. Empty when the pose
-            looks like the decoder's training data.
+            One message per problem, for the panel to show.
 
         Raises:
             RuntimeError: If model_load or input_load has not been called.
-            ValueError: If the pose has a different number of body points or
-                channels from the decoder's training data.
+            ValueError: If the pose does not have the decoder's points or channels.
         """
         if self._model is None or not hasattr(self, "_pose"):
             raise RuntimeError("Call model_load and input_load first.")
@@ -431,56 +437,56 @@ class Inference:
                 f"{self._checkpoint.name} expects {expected_channels}."
             )
 
-    @staticmethod
-    def _read_pose_file(path: Path) -> tuple[dict[str, np.ndarray], str]:
-        """Read each animal's pose, (C, T, V, M=1), and the form the file was in.
 
-        Raises:
-            PoseFormatError: If no reader recognises the file. The message
-                names what each reader rejected it for.
-        """
-        if path.suffix == ".npy":
-            pose = np.load(path).astype(np.float32)
-            if pose.ndim == 3:  # (C, T, V) with no individual axis
-                pose = pose[..., np.newaxis]
-            if pose.ndim != 4:
-                raise PoseFormatError(
-                    f"{path.name} holds an array of shape {pose.shape}, but a pose has "
-                    "the shape (C, T, V, M): channels, frames, body points, animals."
-                )
-            poses = {f"ind{m + 1}": pose[..., [m]] for m in range(pose.shape[-1])}
-            return poses, "*_pose.npy"
+def _read_pose_file(path: Path) -> tuple[dict[str, np.ndarray], str]:
+    """Read each animal's pose, (C, T, V, M=1), and the form the file was in.
 
-        readers = (
-            ("DeepLabCut", read_dlc),
-            ("SLEAP", read_sleap),
-            ("PoseR-native", read_poser_coords),
-        )
-        failures = []
-        for form, read in readers:
-            try:
-                return Inference._coords_to_poses(read(path)), form
-            except Exception as exc:
-                # Format probe: any parse failure just means "not this format".
-                failures.append(f"{form}: {type(exc).__name__}: {exc}")
-        raise PoseFormatError(
-            f"{path.name} is not a readable pose file. Tried:\n  "
-            + "\n  ".join(failures)
-        )
+    Raises:
+        PoseFormatError: If no reader recognises the file. The message
+            names what each reader rejected it for.
+    """
+    if path.suffix == ".npy":
+        pose = np.load(path).astype(np.float32)
+        if pose.ndim == 3:  # (C, T, V) with no individual axis
+            pose = pose[..., np.newaxis]
+        if pose.ndim != 4:
+            raise PoseFormatError(
+                f"{path.name} holds an array of shape {pose.shape}, but a pose has "
+                "the shape (C, T, V, M): channels, frames, body points, animals."
+            )
+        poses = {f"ind{m + 1}": pose[..., [m]] for m in range(pose.shape[-1])}
+        return poses, "*_pose.npy"
 
-    @staticmethod
-    def _coords_to_poses(coords_data: dict) -> dict[str, np.ndarray]:
-        """Convert {individual: {"x", "y", "ci"}} to a (C=3, T, V, M=1) array each.
+    readers = (
+        ("DeepLabCut", read_dlc),
+        ("SLEAP", read_sleap),
+        ("PoseR-native", read_poser_coords),
+    )
+    failures = []
+    for form, read in readers:
+        try:
+            return _coords_to_poses(read(path)), form
+        except Exception as exc:
+            # Format probe: any parse failure just means "not this format".
+            failures.append(f"{form}: {type(exc).__name__}: {exc}")
+    raise PoseFormatError(
+        f"{path.name} is not a readable pose file. Tried:\n  "
+        + "\n  ".join(failures)
+    )
 
-        Values may be DataFrames or arrays, each (V, T); a 1-D array is a single
-        node. NaN becomes 0.
-        """
-        poses = {}
-        for individual, coords in coords_data.items():
-            channels = [
-                np.atleast_2d(np.array(coords[key], dtype=np.float32))
-                for key in ("x", "y", "ci")
-            ]
-            pose = fill_missing(np.stack(channels))  # (C, V, T)
-            poses[individual] = pose.swapaxes(1, 2)[..., np.newaxis]
-        return poses
+
+def _coords_to_poses(coords_data: dict) -> dict[str, np.ndarray]:
+    """Convert {individual: {"x", "y", "ci"}} to a (C=3, T, V, M=1) array each.
+
+    Values may be DataFrames or arrays, each (V, T); a 1-D array is a single
+    node. NaN becomes 0.
+    """
+    poses = {}
+    for individual, coords in coords_data.items():
+        channels = [
+            np.atleast_2d(np.array(coords[key], dtype=np.float32))
+            for key in ("x", "y", "ci")
+        ]
+        pose = fill_missing(np.stack(channels))  # (C, V, T)
+        poses[individual] = pose.swapaxes(1, 2)[..., np.newaxis]
+    return poses
