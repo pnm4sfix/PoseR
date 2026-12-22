@@ -162,3 +162,43 @@ def test_an_opened_file_can_be_marked_done_and_removed_at_once(
     _click(data, "Remove")  # nothing is selected any more
     assert shown == ["Click a file in the list, then press Remove."]
     assert [entry.stem for entry in session.entries] == ["fish1"]
+
+
+def test_a_finished_file_stays_finished_when_opened_again(
+    viewer, open_panel, tmp_path, monkeypatch
+):
+    saved = str(tmp_path / "day1.json")
+    monkeypatch.setattr(
+        data_panel,
+        "QFileDialog",
+        SimpleNamespace(
+            getSaveFileName=lambda *args: (saved, ""),
+            getOpenFileName=lambda *args: (saved, ""),
+        ),
+    )
+    data = open_panel("data")
+    session = get_session(viewer)
+    for name in ("fish1", "fish2", "fish3"):
+        session.add(_write_pose(tmp_path / f"{name}.csv"))
+    data._refresh_table()
+
+    def open_row(row: int) -> None:
+        data._session_list.setCurrentRow(row)
+        _click(data, "Activate")
+
+    def rows() -> list[tuple[str, bool]]:
+        items = [data._session_list.item(row) for row in range(3)]
+        return [(item.text().split()[0], item.font().bold()) for item in items]
+
+    open_row(0)
+    _click(data, "Mark Done")
+    open_row(1)
+    open_row(0)
+    assert rows() == [("🟢", True), ("⚪", False), ("⚪", False)]
+
+    _click(data, "Save Session")
+    _click(data, "Load Session")
+    assert rows() == [("🟢", True), ("⚪", False), ("⚪", False)]
+
+    _click(data, "Next Pending ▶")
+    assert rows() == [("🟢", False), ("🟡", True), ("⚪", False)]
