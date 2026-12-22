@@ -135,6 +135,9 @@ def prepare_dataset(
     tcfg = config.trainer
     mcfg = config.model
 
+    # Both settings count the channels, so 2 in either of them means x and y only.
+    dcfg.C = mcfg.in_channels = min(dcfg.C, mcfg.in_channels)
+
     centred_and_aligned = {"center", "align"} <= set(dcfg.steps)
     if centred_and_aligned and dcfg.center_node == dcfg.head_node:
         log.warning(
@@ -172,7 +175,7 @@ def prepare_dataset(
                 pose[:2, pose[2] < dcfg.confidence_threshold] = np.nan
 
             ds = PoseDataset(
-                data=pose,
+                data=pose[: dcfg.C],
                 labels=lbl.astype(np.int64),
                 preprocess_frame=True,
                 window_size=dcfg.T,

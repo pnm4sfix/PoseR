@@ -106,3 +106,28 @@ def test_a_folder_with_a_behaviour_added_later_trains_from_the_panel(
     assert classes == 5
     said = panel._log_text.toPlainText()
     assert "Training completed successfully" in said, said
+
+
+def test_a_decoder_trained_without_the_confidence_decodes_x_and_y(
+    run_poser, tmp_path, data_dir
+):
+    _save_recording(tmp_path, "rec", ["other", "swim", "turn"], seed=1)
+    config = {
+        **CONFIG,
+        "data": {**CONFIG["data"], "C": 2},  # as the guide says: 2=xy only
+        "model": {"layout": "zebrafish", "num_class": 3},
+    }
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
+    behaviours = np.repeat(["swim", "turn"] * 4, 15)
+    np.save(tmp_path / "new_pose.npy", _film(behaviours, seed=3)[:2])
+
+    done = run_poser("train", "rec_pose.npy", "--name", "run")
+    assert done.returncode == 0, done.stdout + done.stderr
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    done = run_poser(
+        "predict-npy", "new_pose.npy", "-w", checkpoint, "-o", "new.npy", "-d", "cpu"
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    names = np.array(["other", "swim", "turn"])[np.load(tmp_path / "new.npy")]
+    assert (names == behaviours).mean() > 0.8
