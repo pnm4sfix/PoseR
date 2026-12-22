@@ -245,3 +245,20 @@ def test_a_decoder_that_does_not_store_its_shape_labels_a_pose_array(
     predictions = pd.read_csv(saved)
     assert list(predictions["frame"]) == list(range(len(labels)))
     assert (predictions["predicted_label"] == labels).mean() > 0.6
+
+
+def test_recordings_named_with_a_dot_keep_their_own_predictions(
+    decoder, run_poser, tmp_path, data_dir
+):
+    for name, bouts in (("fish.day1", 5), ("fish.day2", 9)):
+        fish = _swim(seed=2, bouts=bouts)[0]
+        pose = np.stack([fish[key].T for key in ("x", "y", "ci")])[..., np.newaxis]
+        np.save(tmp_path / f"{name}_pose.npy", pose)
+
+    for name in ("fish.day1", "fish.day2"):
+        done = run_poser("predict-npy", f"{name}_pose.npy", "--checkpoint", decoder)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+    saved = data_dir / "predictions"
+    assert len(pd.read_csv(saved / "fish.day1_predictions.csv")) == 5 * 15
+    assert len(pd.read_csv(saved / "fish.day2_predictions.csv")) == 9 * 15
