@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional
 
 import numpy as np
 
@@ -25,7 +25,7 @@ def decode_behaviours(
     output_dir: str = "",
     device: str = "auto",
 ) -> str:
-    """Classify the bouts in one pose file and save the predictions.
+    """Classify the bouts of every animal in one pose file and save the predictions.
 
     Args:
         pose_path: Pose file to read, in any format core.io recognises.
@@ -36,11 +36,13 @@ def decode_behaviours(
         device: Where to run, as core.settings.resolve_device takes it.
 
     Returns:
-        Path to the written predictions, or an empty string when no bouts
+        Path to the written predictions, one label per bout, animal after
+        animal in the order of the file, or an empty string when no bouts
         were detected.
 
     Raises:
         CheckpointError: If checkpoint is empty.
+        ValueError: If no animal has the body points the decoder was trained on.
     """
     # circular: inference imports poser.models, which imports _loader, which
     # imports core.augmentation, so it cannot be reached at import time
@@ -59,7 +61,6 @@ def decode_behaviours(
     inference = Inference()
     decoder = inference.model_load(Path(checkpoint), resolve_device(device), data_cfg)
     inference.input_load(coords_data=coords_data)
-    inference.input_adapt()
 
     fps = data_cfg.fps if "fps" in data_cfg.model_fields_set else decoder["fps"]
     if fps is None:
@@ -73,50 +74,61 @@ def decode_behaviours(
             Path(checkpoint).name,
         )
 
-    x, y, ci_arr = _first_individual(coords_data)
+    predictions, misfits = [], []
+    for individual, coords in coords_data.items():
+        # np.array handles both shapes core.io returns: DataFrames from read_dlc,
+        # ndarrays from read_sleap and read_poser_coords.
+        x, y, ci_arr = (np.array(coords[key]) for key in ("x", "y", "ci"))
 
-    n_nodes = x.shape[0] if x.ndim >= 1 else 9
-    n_frames = x.shape[1] if x.ndim == 2 else x.shape[0]
+        n_nodes = x.shape[0] if x.ndim >= 1 else 9
+        n_frames = x.shape[1] if x.ndim == 2 else x.shape[0]
 
-    points = _points_from_coords(x, y, n_nodes, n_frames)
-    bouts, *_ = orthogonal_variance(
-        points,
-        center_node=decoder["center_node"],
-        fps=fps,
-        n_nodes=n_nodes,
-        # TrainingConfig has no amd_threshold field, so this stays the
-        # orthogonal_variance default rather than becoming configurable.
-        amd_threshold=2.0,
-        confidence_threshold=data_cfg.confidence_threshold,
-        ci=ci_arr if data_cfg.confidence_threshold else None,
-    )
-    if not bouts:
+        inference.individual_select(individual)
+        try:
+            inference.input_adapt()
+        except ValueError as exc:
+            # DeepLabCut writes body points of no animal as one more individual.
+            misfits.append(exc)
+            log.warning("%s: %s is left out. %s", Path(pose_path).name, individual, exc)
+            continue
+        points = _points_from_coords(x, y, n_nodes, n_frames)
+        bouts, *_ = orthogonal_variance(
+            points,
+            center_node=decoder["center_node"],
+            fps=fps,
+            n_nodes=n_nodes,
+            # TrainingConfig has no amd_threshold field, so this stays the
+            # orthogonal_variance default rather than becoming configurable.
+            amd_threshold=2.0,
+            confidence_threshold=data_cfg.confidence_threshold,
+            ci=fill_missing(ci_arr) if data_cfg.confidence_threshold else None,
+        )
+        if not bouts:
+            log.info("%s: no bouts of %s", Path(pose_path).name, individual)
+            continue
+
+        # Decoders are trained on clips cut around the middle of a bout.
+        middles = [(start + end) // 2 for start, end in bouts]
+        n_before = len(predictions)
+        for labels in inference.iter_predictions(settings.inference_batch_size, middles):
+            predictions.extend(labels)
+        log.info(
+            "%s: labels %d to %d are the bouts of %s",
+            Path(pose_path).name,
+            n_before,
+            len(predictions) - 1,
+            individual,
+        )
+    if len(misfits) == len(coords_data):
+        raise misfits[0]
+    if not predictions:
         return ""
-
-    # Decoders are trained on clips cut around the middle of a bout.
-    middles = [(start + end) // 2 for start, end in bouts]
-    batches = inference.iter_predictions(settings.inference_batch_size, middles)
-    predictions = np.concatenate(list(batches))
 
     pose_file = Path(pose_path)
     out_dir = Path(output_dir) if output_dir else pose_file.parent
     out_path = out_dir / f"{pose_file.stem}_predictions.npy"
     np.save(out_path, predictions)
     return str(out_path)
-
-
-def _first_individual(coords_data: dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return x, y and ci for the first individual, with missing points as 0.
-
-    np.array handles both shapes core.io returns: DataFrames from read_dlc,
-    ndarrays from read_sleap and read_poser_coords.
-    """
-    data = coords_data[next(iter(coords_data))]
-    return (
-        fill_missing(np.array(data["x"])),
-        fill_missing(np.array(data["y"])),
-        fill_missing(np.array(data["ci"])),
-    )
 
 
 def _points_from_coords(
