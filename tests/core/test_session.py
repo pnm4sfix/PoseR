@@ -109,6 +109,18 @@ def test_entries_saved_as_active_or_loaded_load_as_pending(tmp_path):
     assert session.active_idx == 1
 
 
+def test_linking_a_pose_file_keeps_the_name_of_the_video_layer():
+    # The name followed the pose file, so the video was loaded a second time and
+    # covered the points.
+    entry = SessionManager().add("", "videos/fish1.avi")
+    assert entry.layer_name("video") == "fish1_video"
+
+    entry.pose_path = "pose/fish1.avi_poser_coords.h5"
+
+    assert entry.layer_name("video") == "fish1_video"
+    assert entry.layer_name("points") == "fish1.avi_poser_coords_points"
+
+
 def test_each_session_starts_with_its_own_behaviour_label_map():
     # Label names lived in the Annotation panel and were lost when it was reopened.
     first, second = SessionManager(), SessionManager()
