@@ -13,7 +13,7 @@ import torch
 from qtpy.QtWidgets import QPushButton
 from ultralytics import YOLO
 
-from poser._panels import annotation_panel, data_panel
+from poser._panels import annotation_panel, data_panel, ethogram_panel, metrics_panel
 from poser._panels.helpers import pose_page
 from poser.core.io import save_coords_as
 from poser.core.session import SessionManager, get_session
@@ -305,6 +305,12 @@ def test_the_estimated_pose_stays_in_sight_when_its_video_is_opened_again(
     assert _visible_layers(viewer) == ["fish1_video", "fish1_pose_points"]
 
 
+def _frame_status(ethogram) -> str:
+    """What the Ethogram says about the frame in sight, without its colours."""
+    text = re.sub(r"<[^>]+>|&nbsp;", " ", ethogram._frame_status.text())
+    return " ".join(text.split())
+
+
 def test_a_bout_set_by_hand_gets_its_frames_when_the_animal_appears_late(
     viewer, open_panel, tmp_path
 ):
@@ -331,5 +337,53 @@ def test_a_bout_set_by_hand_gets_its_frames_when_the_animal_appears_late(
     annotation._bout_list.setCurrentRow(-1)
     annotation._bout_list.setCurrentRow(0)  # click the bout, which moves the viewer
     assert viewer.dims.point[0] == 12
-    status = re.sub(r"<[^>]+>|&nbsp;", " ", ethogram._frame_status.text())
-    assert status.split()[:5] == ["Frame", "12", "|", "Ann:", "unlabelled"]
+    assert _frame_status(ethogram).startswith("Frame 12 | Ann: unlabelled")
+
+
+def _browse(panel, module, button: int, path: Path, monkeypatch) -> None:
+    """Choose path with the panel's Browse button of this number, from the top."""
+    monkeypatch.setattr(
+        module,
+        "QFileDialog",
+        SimpleNamespace(getOpenFileName=lambda *args: (str(path), "")),
+    )
+    buttons = [b for b in panel.findChildren(QPushButton) if b.text() == "Browse…"]
+    buttons[button].click()
+
+
+def test_results_are_never_shown_or_scored_for_another_recording(
+    viewer, open_panel, recording, monkeypatch
+):
+    data = open_panel("data")
+    session = get_session(viewer)
+    session.add(recording / "test_video.avi_poser_coords.h5")
+    session.add(recording / "test_DLC_file.h5")
+    data._refresh_table()
+    _click(data, "Next Pending ▶")
+    ethogram = open_panel("ethogram")
+    metrics = open_panel("metrics")
+    predictions = recording / "test_video.avi_poser_coords_predictions.npy"
+    _browse(ethogram, ethogram_panel, 1, predictions, monkeypatch)
+    for button, path in enumerate(
+        (
+            predictions,
+            recording / "test_classification_file.h5",
+            recording / "decoder_config.yml",
+        )
+    ):
+        _browse(metrics, metrics_panel, button, path, monkeypatch)
+
+    _click(data, "Activate")  # the same file again
+    assert "Pred: cls0" in _frame_status(ethogram)
+    assert "accuracy 0.951" in metrics._summary.text()
+
+    _click(data, "Next Pending ▶")
+    assert "Pred: —" in _frame_status(ethogram)
+    assert "accuracy" not in metrics._summary.text()
+
+    # These were scored against the hand labels of the first recording.
+    predictions = recording / "test_DLC_file_predictions.npy"
+    _browse(metrics, metrics_panel, 0, predictions, monkeypatch)
+    assert "accuracy" not in metrics._summary.text()
+    _click(metrics, "Score")
+    assert "Load hand labels first." in metrics._status.toPlainText()
