@@ -227,6 +227,11 @@ class SessionManager:
     # ------------------------------------------------------------------
 
     @property
+    def active_idx(self) -> int | None:
+        """The index of the active entry, or None."""
+        return self._active_idx
+
+    @property
     def active(self) -> Optional[SessionEntry]:
         """The currently active entry, or None."""
         if self._active_idx is None:

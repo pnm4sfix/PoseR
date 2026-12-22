@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+from napari.components import ViewerModel
 
 from poser._panels import data_panel
 from poser._panels.data_panel import DataPanel
@@ -193,25 +195,85 @@ def test_removing_an_entry_sends_the_active_entry_or_none(tmp_path):
     assert sent == [fish2, None]
 
 
-def test_loading_a_session_sends_its_active_entry(tmp_path, monkeypatch):
+def _load_session(panel: DataPanel, path: Path, monkeypatch) -> None:
+    """Choose path in the dialog of Load Session."""
+    monkeypatch.setattr(
+        data_panel,
+        "QFileDialog",
+        SimpleNamespace(getOpenFileName=lambda *args: (str(path), "")),
+    )
+    panel._on_load_session()
+
+
+def test_loading_a_session_opens_its_active_entry(tmp_path, monkeypatch, qtbot):
+    # Its row was active while its layers and pose were not loaded.
     saved = SessionManager()
     saved.add(tmp_path / "fish1_DLC.h5")
     saved.add(tmp_path / "fish2_DLC.h5")
     saved.activate(1)
     saved.save(tmp_path / "day1.json")
-    chosen = (str(tmp_path / "day1.json"), "")
-    monkeypatch.setattr(
-        data_panel, "QFileDialog", SimpleNamespace(getOpenFileName=lambda *a: chosen)
-    )
     session = SessionManager()
-    sent = []
-    panel = SimpleNamespace(
-        _session=session,
-        _refresh_table=lambda: None,
-        active_entry_changed=SimpleNamespace(emit=sent.append),
+    panel = DataPanel(SimpleNamespace(layers=[]), session)
+    qtbot.addWidget(panel)
+    calls = []
+    monkeypatch.setattr(
+        panel, "_load_entry_layers", lambda entry: calls.append(("loaded", entry))
     )
+    panel.active_entry_changed.connect(lambda entry: calls.append(("sent", entry)))
 
-    DataPanel._on_load_session(panel)
+    _load_session(panel, tmp_path / "day1.json", monkeypatch)
 
-    assert sent == [session.entries[1]]
-    assert sent[0].pose_path == str(tmp_path / "fish2_DLC.h5")
+    fish2 = session.entries[1]
+    assert fish2.pose_path == str(tmp_path / "fish2_DLC.h5")
+    assert calls == [("loaded", fish2), ("sent", fish2)]
+
+
+def test_loading_a_session_hides_the_layers_of_the_one_before(
+    tmp_path, monkeypatch, qtbot
+):
+    # Activate hides only layers of entries in the session, which are replaced here.
+    saved = SessionManager()
+    saved.add(tmp_path / "fish2_DLC.h5")
+    saved.save(tmp_path / "nothing_active.json")
+    layers = [
+        SimpleNamespace(name=name, visible=True) for name in ("fish1_points", "notes")
+    ]
+    session = SessionManager()
+    session.add(tmp_path / "fish1_DLC.h5").layer_names = ["fish1_points"]
+    session.activate(0)
+    panel = DataPanel(SimpleNamespace(layers=layers), session)
+    qtbot.addWidget(panel)
+    sent = []
+    panel.active_entry_changed.connect(sent.append)
+
+    _load_session(panel, tmp_path / "nothing_active.json", monkeypatch)
+
+    assert [layer.visible for layer in layers] == [False, True]
+    assert sent == [None]
+
+
+def test_loading_a_session_again_shows_its_active_file(tmp_path, monkeypatch, qtbot):
+    # Older session files name no layers, so the hidden layer of fish1 stayed hidden.
+    saved = SessionManager()
+    saved.add(tmp_path / "fish1.h5")
+    saved.add(tmp_path / "fish2.h5")
+    saved.activate(0)
+    saved.save(tmp_path / "day1.json")
+    pose = ([[0, 0, 0]], {}, {"ind1": {}})
+    monkeypatch.setattr(data_panel, "_load_pose_as_points", lambda path: pose)
+    viewer = ViewerModel()
+    panel = DataPanel(viewer, SessionManager(viewer=viewer))
+    qtbot.addWidget(panel)
+
+    def visible_layers() -> list[str]:
+        return [layer.name for layer in viewer.layers if layer.visible]
+
+    _load_session(panel, tmp_path / "day1.json", monkeypatch)
+    panel._on_next_pending()
+    assert visible_layers() == ["fish2_points"]
+
+    _load_session(panel, tmp_path / "day1.json", monkeypatch)
+    assert visible_layers() == ["fish1_points"]
+
+    panel._on_next_pending()
+    assert visible_layers() == ["fish2_points"]
