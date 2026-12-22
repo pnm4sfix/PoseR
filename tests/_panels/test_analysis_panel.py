@@ -6,11 +6,13 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from napari.components import ViewerModel
 
 from poser._panels import analysis_panel
 from poser._panels.analysis_panel import AnalysisPanel
 from poser.core import bout_detection
+from poser.core.pose_estimation import PoseEstimator
 from poser.core.session import SessionManager
 from poser.core.settings import settings
 
@@ -83,6 +85,144 @@ def test_a_classification_frame_without_pose_data_says_so(tmp_path, monkeypatch)
     AnalysisPanel._on_export_frame(_panel(session, "Classification (behaviour)"))
 
     assert shown == ["No pose data loaded."]
+
+
+def _yolo_panel(qtbot, tmp_path, monkeypatch, coords_data: dict) -> AnalysisPanel:
+    """A panel on a black 100 x 100 video whose YOLO frames go to tmp_path."""
+    viewer = ViewerModel()
+    session = SessionManager(viewer=viewer)
+    entry = session.add(tmp_path / "fish.h5")
+    entry.coords_data = coords_data
+    entry.layer_names = ["fish_points"]
+    session.activate(0)
+    viewer.add_image(np.zeros((5, 100, 100), np.uint8))
+    points, properties = PoseEstimator.points_from_coords(coords_data)
+    viewer.add_points(points, properties=properties, name="fish_points")
+    monkeypatch.setattr(analysis_panel, "QFileDialog", Dialogs(answer=str(tmp_path)))
+    monkeypatch.setattr(
+        analysis_panel, "QMessageBox", SimpleNamespace(information=lambda *args: None)
+    )
+    panel = AnalysisPanel(viewer, session=session)
+    qtbot.addWidget(panel)
+    return panel
+
+
+def _yolo_label(panel: AnalysisPanel, tmp_path, frame: int) -> list[str]:
+    """Save the frame with the panel and return what its label file holds."""
+    panel._viewer.dims.set_point(0, frame)
+    panel._on_export_frame()
+    return (tmp_path / "labels" / f"fish_{frame:06d}.txt").read_text().split()
+
+
+@pytest.mark.parametrize("layer_visible", [True, False])
+def test_a_missing_body_point_keeps_its_place_in_the_yolo_label(
+    qtbot, tmp_path, monkeypatch, layer_visible
+):
+    # The row was one point short, so ultralytics refused it and later points moved up.
+    x = np.repeat([[10.0], [20.0], [30.0], [40.0]], 5, axis=1)  # (V, T)
+    animal = {"x": x, "y": x.copy(), "ci": np.ones((4, 5))}
+    for key in animal:
+        animal[key][1, 2] = np.nan  # how SLEAP stores a missing point
+        animal[key][1, 3] = 0  # how other files store it
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    panel._viewer.layers["fish_points"].visible = layer_visible
+
+    for frame in (2, 3):
+        label = _yolo_label(panel, tmp_path, frame)
+
+        assert label[5:] == [
+            *("0.100000", "0.100000", "2"),
+            *("0.000000", "0.000000", "0"),
+            *("0.300000", "0.300000", "2"),
+            *("0.400000", "0.400000", "2"),
+        ]
+        assert label[1:3] == ["0.250000", "0.250000"]  # the middle of the box
+
+
+def _shown_messages(monkeypatch) -> list[str]:
+    """What the message boxes of the panel say from now on."""
+    shown = []
+    boxes = SimpleNamespace(
+        information=lambda *args: shown.append(args[-1]),
+        warning=lambda *args: shown.append(args[-1]),
+    )
+    monkeypatch.setattr(analysis_panel, "QMessageBox", boxes)
+    return shown
+
+
+def test_points_clicked_on_a_video_without_poses_are_saved_for_yolo(
+    qtbot, tmp_path, monkeypatch
+):
+    # The first frames of a new species are labelled so, in a new napari Points layer.
+    monkeypatch.setattr(analysis_panel, "QFileDialog", Dialogs(answer=str(tmp_path)))
+    shown = _shown_messages(monkeypatch)
+    viewer = ViewerModel()
+    session = SessionManager(viewer=viewer)
+    session.add("", tmp_path / "fish.avi")
+    session.activate(0)
+    viewer.add_image(np.zeros((5, 100, 100), np.uint8))
+    points = viewer.add_points(ndim=3)
+    for frame, y, x in ((2, 10, 20), (2, 30, 40), (4, 50, 60)):
+        points.add([frame, y, x])
+    panel = AnalysisPanel(viewer, session=session)
+    qtbot.addWidget(panel)
+
+    label = _yolo_label(panel, tmp_path, 2)
+
+    assert label[5:] == ["0.200000", "0.100000", "2", "0.400000", "0.300000", "2"]
+    assert "without an animal" not in shown[-1]
+
+
+def test_corrections_in_a_renamed_points_layer_are_saved_for_yolo(
+    qtbot, tmp_path, monkeypatch
+):
+    animal = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    points = panel._viewer.layers["fish_points"]
+    points.data = points.data + [0, 0, 20]
+    points.name = "corrected"
+    # Neither notes nor the points of another recording are the animal's pose.
+    panel._session.add(tmp_path / "other.h5").layer_names = ["other_points"]
+    for place, name in enumerate(("notes", "other_points")):
+        panel._viewer.add_points(points.data + 40, name=name)
+        panel._viewer.layers.move(len(panel._viewer.layers) - 1, place)
+
+    label = _yolo_label(panel, tmp_path, 2)
+
+    assert label[5:8] == ["0.300000", "0.100000", "2"]
+
+
+def test_a_body_point_with_two_points_is_not_saved_for_yolo(
+    qtbot, tmp_path, monkeypatch
+):
+    # napari numbers an added point like the last one, which it then replaced.
+    animal = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    for values in animal.values():
+        values[1, 2] = np.nan
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    shown = _shown_messages(monkeypatch)
+    panel._viewer.dims.set_point(0, 2)
+    panel._viewer.layers["fish_points"].add([2, 50, 50])
+
+    panel._on_export_frame()
+
+    assert "Body point 3 of ind1 has two points in frame 2" in shown[-1]
+    assert not (tmp_path / "labels").exists()
+
+
+def test_an_animal_drawn_by_hand_in_a_missed_frame_is_saved_for_yolo(
+    qtbot, tmp_path, monkeypatch
+):
+    animal = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    for values in animal.values():
+        values[:, 2] = np.nan
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    for place in (20, 30, 40, 50):  # all numbered like the last body point
+        panel._viewer.layers["fish_points"].add([2, place, place])
+
+    label = _yolo_label(panel, tmp_path, 2)
+
+    assert label[5::3] == ["0.200000", "0.300000", "0.400000", "0.500000"]
 
 
 def _recording(tmp_path, frames: int) -> SessionManager:
