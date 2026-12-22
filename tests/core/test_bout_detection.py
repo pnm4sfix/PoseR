@@ -122,6 +122,25 @@ def test_egocentric_variance_uses_a_factor_of_7_unless_told_otherwise(moving_poi
     assert default == egocentric_variance(moving_points, 0, 25, V, amd_threshold=7.0)[0]
 
 
+def test_egocentric_bouts_do_not_depend_on_the_first_frame():
+    # The threshold was the median rise above the first frame: about zero when the
+    # recording starts at rest, and negative when it starts during a movement.
+    rng = np.random.default_rng(0)
+    x, y = rng.normal(0, 0.05, (2, V, T))
+    beat = np.sin(np.arange(40) / 2) * np.arange(V)[:, None] * 6
+    for start in (0, 150, 300):
+        y[:, start : start + 40] += beat
+    found = []
+    for first in (0, 20, 60, 100):
+        points = np.column_stack(
+            [np.tile(np.arange(T - first), V), y[:, first:].ravel(), x[:, first:].ravel()]
+        )
+        bouts, *_ = egocentric_variance(points, 0, 25, V)
+        found.append([(s + first, e + first) for s, e in bouts if s + first > 100])
+
+    assert found == [[(128, 210), (278, 360)]] * 4
+
+
 def test_orthogonal_variance_returns_the_threshold_it_used(moving_points):
     _, _, threshold, _ = orthogonal_variance(
         moving_points, 0, 25, V, amd_threshold=8.0

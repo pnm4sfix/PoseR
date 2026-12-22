@@ -106,3 +106,21 @@ def test_raising_the_threshold_leaves_only_the_strong_movements(
     assert len(entry.bouts) == 3
     for bout, start in zip(entry.bouts, (80, 200, 320), strict=True):
         assert start <= bout["start"] < bout["end"] <= start + 40
+
+
+def test_egocentric_detection_ignores_what_happens_in_the_first_frame(
+    viewer, open_panel, tmp_path
+):
+    pose = _animal(0, 150, 300)
+    data, analysis = map(open_panel, ("data", "analysis"))
+    analysis._method_combo.setCurrentText("egocentric")
+    found = {}
+    # The same recording, cut to start in the first movement or in the rest after it.
+    for first in (20, 60):
+        path = _write_pose_file(tmp_path / f"from{first}.h5", ind1=pose[:, :, first:])
+        entry = _open_file(viewer, data, path)
+        _click(analysis, "Detect")
+        found[first] = [(b["start"] + first, b["end"] + first) for b in entry.bouts]
+
+    assert [bout for bout in found[20] if bout[0] > 100] == found[60]
+    assert len(found[60]) == 2
