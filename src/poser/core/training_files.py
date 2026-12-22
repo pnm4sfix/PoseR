@@ -91,28 +91,11 @@ def save_training_files(
     ind_data = entry.coords_data[individual]
     bouts = [b for b in bouts if entry.individual_of(b) == individual]
 
-    # Build CTVM array: C=3 (x, y, ci), T=frames, V=nodes, M=1
-    x = np.array(ind_data["x"])   # (V, T)
-    y = np.array(ind_data["y"])   # (V, T)
-    ci = np.array(ind_data["ci"]) # (V, T)
-    V, T = x.shape
-
-    # Stack to (C, T, V, M=1)
-    pose = fill_missing(np.stack([x, y, ci], axis=0))  # (3, V, T)
-    pose = pose.transpose(0, 2, 1)        # (3, T, V)
-    pose = pose[:, :, :, np.newaxis]       # (3, T, V, 1) = (C, T, V, M)
-
-    # Build per-frame label array
-    # -1 = detected but unlabelled (ignored during training)
-    #  0 = other (not in any bout, or in a bout labelled other)
-    # >0 = class label
-    labels = np.zeros(T, dtype=np.int64)
-    for b in bouts:
-        lbl = b.get("label", -1)
-        start = max(0, int(b["start"]))
-        end = min(T, int(b["end"]))
-        labels[start:end] = lbl  # -1 preserved for unlabelled bouts
-
+    channels = [np.array(ind_data[key]) for key in ("x", "y", "ci")]  # each (V, T)
+    _, T = channels[0].shape
+    # (C, V, T) to (C, T, V, M=1)
+    pose = fill_missing(np.stack(channels)).swapaxes(1, 2)[..., np.newaxis]
+    labels = _label_frames(bouts, T)
     schema = dict(behaviour_labels)  # label 0 is always "other"
 
     np.save(str(out / f"{stem}_pose.npy"), pose)
@@ -122,15 +105,7 @@ def save_training_files(
 
     labelled_frames = int((labels > 0).sum())
     unlabelled_frames = int((labels == -1).sum())
-    last_end = max(int(b["end"]) for b in bouts)
-    if last_end > T:
-        log.warning(
-            "Training labels have %d frames, shorter than the last bout end %d; "
-            "bout frames from %d on are not saved",
-            T,
-            last_end,
-            T,
-        )
+    _warn_of_cut_bouts(bouts, T)
     log.info(
         "Saved training data from %s (individual %s) to %s_pose.npy, "
         "%s_labels.npy and %s_schema.json: pose %s (C, T, V, M), %d/%d frames "
@@ -156,3 +131,30 @@ def save_training_files(
         + (f", {unlabelled_frames} unlabelled (-1)" if unlabelled_frames else "") + "\n"
         f"  {stem}_schema.json \u2014 {len(schema)} classes\n"
     )
+
+
+def _label_frames(bouts: list[dict], n_frames: int) -> np.ndarray:
+    """Return the label of every frame."""
+    # -1 = detected but unlabelled (ignored during training)
+    #  0 = other (not in any bout, or in a bout labelled other)
+    # >0 = class label
+    labels = np.zeros(n_frames, dtype=np.int64)
+    for b in bouts:
+        lbl = b.get("label", -1)
+        start = max(0, int(b["start"]))
+        end = min(n_frames, int(b["end"]))
+        labels[start:end] = lbl  # -1 preserved for unlabelled bouts
+    return labels
+
+
+def _warn_of_cut_bouts(bouts: list[dict], n_frames: int) -> None:
+    """Log a warning if a bout ends after the last frame."""
+    last_end = max(int(b["end"]) for b in bouts)
+    if last_end > n_frames:
+        log.warning(
+            "Training labels have %d frames, shorter than the last bout end %d; "
+            "bout frames from %d on are not saved",
+            n_frames,
+            last_end,
+            n_frames,
+        )
