@@ -81,9 +81,21 @@ def test_a_csv_whose_first_frame_is_empty_is_read_whole(tmp_path, dlc_frame):
     np.testing.assert_allclose(x, dlc_frame.iloc[:, ::3].T)
 
 
-def test_read_sleap_returns_arrays(sleap_h5, xy_ci):
-    x, _, _ = xy_ci
+def test_read_sleap_reads_every_track_of_an_analysis_export(sleap_h5, xy_ci):
+    # Only groups were looked for, so an export of arrays gave an empty result.
+    x, y, ci = xy_ci
     coords = read_sleap(sleap_h5)
+    assert list(coords) == ["ind1", "ind2"]
+    np.testing.assert_allclose(coords["ind1"]["x"], x)
+    np.testing.assert_allclose(coords["ind1"]["y"], y)
+    np.testing.assert_allclose(coords["ind1"]["ci"], ci)
+    np.testing.assert_allclose(coords["ind2"]["x"], x + 100)
+    np.testing.assert_allclose(coords["ind2"]["ci"], ci / 2)
+
+
+def test_read_sleap_still_reads_one_group_per_animal(grouped_h5, xy_ci):
+    x, _, _ = xy_ci
+    coords = read_sleap(grouped_h5)
     assert list(coords) == ["track0"]
     assert set(coords["track0"]) == COORD_KEYS
     np.testing.assert_allclose(coords["track0"]["x"], x)
@@ -108,7 +120,7 @@ def test_read_coords_detects_dlc(dlc_h5):
 
 
 def test_read_coords_detects_sleap(sleap_h5):
-    assert list(read_coords(sleap_h5)) == ["track0"]
+    assert list(read_coords(sleap_h5)) == ["ind1", "ind2"]
 
 
 def test_read_coords_shortcuts_on_poser_coords_in_name(tmp_path, xy_ci):
@@ -126,6 +138,12 @@ def test_read_coords_raises_when_no_reader_matches(tmp_path):
     with pytest.raises(PoseFormatError) as excinfo:
         read_coords(path)
     assert isinstance(excinfo.value, PoseRError)
+
+
+def test_a_file_without_animals_is_not_read_as_an_empty_recording(tmp_path):
+    path = save_coords_as({}, tmp_path / "nobody.h5")
+    with pytest.raises(PoseFormatError, match="holds no animals"):
+        read_coords(path)
 
 
 def test_read_coords_error_names_every_reader_tried(tmp_path):

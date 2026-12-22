@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import List, Optional
 
 import napari
-import numpy as np
 from qtpy.QtCore import Qt, Signal
 from qtpy.QtWidgets import (
     QFileDialog,
@@ -32,7 +31,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from poser.core.io import read_dlc
+from poser.core.io import read_dlc, read_sleap
 from poser.core.pose_estimation import PoseEstimator
 from poser.core.session import SessionManager, SessionEntry
 from poser.core.settings import resolve_output_dir
@@ -48,7 +47,7 @@ def _load_pose_as_points(path: str):
     -------
     points : ndarray, shape (N, 3)  — columns (frame, y, x)
     properties : dict — keys: confidence, ind, node
-    coords_data : dict — raw per-individual DataFrames, for Analysis Panel
+    coords_data : dict — x, y and ci of each individual, for Analysis Panel
     """
     import pandas as pd
 
@@ -90,39 +89,13 @@ def _load_pose_as_points(path: str):
         )
 
     # ── 3. SLEAP analysis h5 format ───────────────────────────────────────────
-    # Layout: /tracks (n_tracks, 2, n_nodes, n_frames) where axis-1 is [x, y]
-    #         /point_scores (n_tracks, n_nodes, n_frames)
-    if ".h5" in path or ".hdf5" in path:
-        try:
-            import pandas as pd
-            import tables as tb  # type: ignore
-            coords_data = {}
-            with tb.open_file(path, mode="r") as f:
-                node_names = list(f.root._v_children.keys())
-                if "tracks" in node_names:
-                    tracks = f.root.tracks[:]          # (n_tracks, 2, n_nodes, n_frames)
-                    n_tracks, _, n_nodes, n_frames = tracks.shape
-                    if "point_scores" in node_names:
-                        scores = f.root.point_scores[:]  # (n_tracks, n_nodes, n_frames)
-                    else:
-                        scores = np.ones((n_tracks, n_nodes, n_frames), dtype=np.float32)
-                    for t in range(n_tracks):
-                        x_arr = tracks[t, 0, :, :].astype(float)  # (n_nodes, n_frames)
-                        y_arr = tracks[t, 1, :, :].astype(float)
-                        ci_arr = scores[t, :, :].astype(float)
-                        ind_name = f"ind{t + 1}"
-                        coords_data[ind_name] = {
-                            "x": pd.DataFrame(x_arr),
-                            "y": pd.DataFrame(y_arr),
-                            "ci": pd.DataFrame(ci_arr),
-                        }
-            log.debug("SLEAP reader found %d track(s) in %s", len(coords_data), path)
-            if coords_data:
-                points, props = PoseEstimator.points_from_coords(coords_data)
-                log.debug("Read %s as SLEAP tracks: %d points", path, len(points))
-                return points, props, coords_data
-        except Exception:
-            log.debug("SLEAP reader failed on %s; no format left", path, exc_info=True)
+    try:
+        coords_data = read_sleap(path)
+        points, props = PoseEstimator.points_from_coords(coords_data)
+        log.debug("Read %s as SLEAP tracks: %d points", path, len(points))
+        return points, props, coords_data
+    except Exception:
+        log.debug("SLEAP reader failed on %s; no format left", path, exc_info=True)
 
     raise ValueError(f"Could not parse pose file: {path}")
 
