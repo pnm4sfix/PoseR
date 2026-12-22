@@ -241,3 +241,33 @@ def test_a_decoder_trained_on_x_and_y_only_decodes(train, decode, tmp_path):
     predictions, _ = decode(checkpoint, pose)
 
     assert (predictions == labels).mean() > 0.6
+
+
+def test_frames_without_the_animal_do_not_ruin_a_decoder(train, decode):
+    pose, labels = _swim(seed=1)
+    pose[:, 100:103] = np.nan  # what pose estimation leaves where it finds no animal
+    checkpoint = train(pose, labels)
+    new, new_labels = _swim(seed=2, bouts=8)
+    new[:, 50] = np.nan
+
+    predictions, _ = decode(checkpoint, new)
+
+    assert (predictions == new_labels).mean() > 0.6
+
+
+def test_a_training_without_a_usable_loss_ends_with_an_error(run_poser, tmp_path):
+    pose, labels = _swim(seed=1)
+    np.save(tmp_path / "rec_pose.npy", pose)
+    np.save(tmp_path / "rec_labels.npy", labels)
+    config = {
+        "data": {"T": 10, "T2": 10},
+        "optimiser": {"learning_rate": 1e30, "scheduler": "none"},  # far too high
+        "trainer": {"accelerator": "cpu"},
+    }
+    (tmp_path / "decoder_config.yml").write_text(yaml.safe_dump(config))
+
+    done = run_poser("train", "rec_pose.npy", "--epochs", "1")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "Training complete" not in done.stdout
+    assert "lower learning_rate" in " ".join(done.stdout.split())

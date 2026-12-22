@@ -16,7 +16,7 @@ from ..models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from .dataset import PoseDataset
 from .exceptions import CheckpointError, PoseFormatError
 from .io import read_dlc, read_poser_coords, read_sleap
-from .preprocessing import mirror_y
+from .preprocessing import fill_missing, mirror_y
 
 log = logging.getLogger(__name__)
 
@@ -437,6 +437,6 @@ class Inference:
                 np.atleast_2d(np.array(coords[key], dtype=np.float32))
                 for key in ("x", "y", "ci")
             ]
-            pose = np.nan_to_num(np.stack(channels))  # (C, V, T)
+            pose = fill_missing(np.stack(channels))  # (C, V, T)
             poses[individual] = pose.swapaxes(1, 2)[..., np.newaxis]
         return poses

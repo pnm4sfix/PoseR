@@ -279,3 +279,14 @@ def test_alignment_without_a_direction_is_reported(pose_npy, caplog, data, warne
     prepare_dataset([pose_npy], config)
 
     assert ("center_node" in caplog.text) == warned
+
+
+def test_validation_without_a_labelled_frame_is_refused(pose_npy):
+    # Training stopped after the first epoch, because it had no validation loss.
+    labels = np.full(200, -1)
+    labels[8:12] = 1
+    np.save(pose_npy.with_name("rec_labels.npy"), labels)
+    config = TrainingConfig(data={"T": WINDOW, "T2": WINDOW})
+
+    with pytest.raises(ValueError, match="raise val_split"):
+        prepare_dataset([pose_npy], config)

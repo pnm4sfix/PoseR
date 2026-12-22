@@ -28,6 +28,7 @@ from .augmentation import (
     dynamic_augmentation,
     _pad_to_length,
 )
+from .preprocessing import fill_missing
 
 
 class PoseDataset(torch.utils.data.Dataset):
@@ -195,6 +196,7 @@ class PoseDataset(torch.utils.data.Dataset):
             behaviour = self.preprocess_frames(idx, self.window_size)
         else:
             behaviour = self.data[idx].copy()
+        behaviour = fill_missing(behaviour)
         label = self.labels[idx]
 
         if self.transform is not None:

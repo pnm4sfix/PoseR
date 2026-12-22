@@ -102,3 +102,12 @@ def test_missing_centre_detection_does_not_blank_its_frame(
     x[CENTER_NODE, 7] = np.nan
     padded = _classifier_input(tmp_path, monkeypatch, (x, y, ci), center_data=True)
     assert not np.isnan(padded).any()
+
+
+def test_a_missing_frame_reaches_the_classifier_as_zero(tmp_path, monkeypatch, xy_ci):
+    # Its confidence stayed NaN, which made the bout class 0 whatever it showed.
+    values = [value.copy() for value in xy_ci]
+    for value in values:
+        value[:, 7] = np.nan
+    padded = _classifier_input(tmp_path, monkeypatch, values, center_data=False)
+    assert not np.isnan(padded).any()

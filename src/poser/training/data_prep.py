@@ -277,6 +277,12 @@ def prepare_dataset(
         generator = torch.Generator().manual_seed(tcfg.seed)
         train_ds, val_ds = random_split(full_dataset, [n_train, n_val], generator=generator)
         val_ds = Subset(eval_dataset, val_ds.indices)
+        if (y_all[val_ds.indices] < 0).all():
+            # There would be no val_loss, which training needs to know when to stop.
+            raise ValueError(
+                "None of the labelled frames fell into the validation part. "
+                "Label more bouts, or raise val_split in the config."
+            )
     else:
         train_ds, val_ds = full_dataset, None
 

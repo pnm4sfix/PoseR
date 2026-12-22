@@ -14,6 +14,14 @@ import numpy as np
 from .augmentation import _pad_to_length
 
 
+def fill_missing(pose: np.ndarray) -> np.ndarray:
+    """Replace missing detections, which pose files hold as NaN, by 0.
+
+    One NaN is enough to turn the output and every weight of a network into NaN.
+    """
+    return np.nan_to_num(pose)
+
+
 def center_all(bout: np.ndarray, center_node: int) -> np.ndarray:
     """Subtract centre-node xy from all nodes at every frame."""
     ref = bout[0:2, :, center_node]

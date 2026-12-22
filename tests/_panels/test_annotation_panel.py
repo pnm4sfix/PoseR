@@ -242,6 +242,29 @@ def test_the_ethogram_gets_the_labels_of_the_selected_bouts_animal(tmp_path, qtb
     assert panel._bout_list.currentRow() == 1
 
 
+def test_training_data_holds_zeros_where_the_animal_was_not_found(
+    tmp_path, monkeypatch
+):
+    # They were saved as NaN, which ruined every decoder trained on the file.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        annotation_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "fish1"))
+    )
+    monkeypatch.setattr(
+        annotation_panel, "QMessageBox", SimpleNamespace(information=lambda *a: None)
+    )
+    panel = _panel(tmp_path)
+    found = np.ones((3, 10))
+    found[:, 4] = np.nan
+    panel._entry.coords_data = {"ind1": {"x": found, "y": found, "ci": found}}
+
+    AnnotationPanel._on_export(panel)
+
+    pose = np.load(tmp_path / "fish1_pose.npy")
+    assert pose[0, :, 0, 0].tolist() == [1, 1, 1, 1, 0, 1, 1, 1, 1, 1]
+    assert not np.isnan(pose).any()
+
+
 def test_name_without_the_pose_suffix_still_pairs_for_training(tmp_path, monkeypatch):
     # The Train panel pairs <stem>_pose.npy with <stem>_labels.npy.
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")

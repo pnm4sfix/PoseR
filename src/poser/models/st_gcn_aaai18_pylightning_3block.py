@@ -481,6 +481,7 @@ class ST_GCN_18(LightningModule):
             else:
                 self.auprc.update(torch.softmax(output, dim=1), y.clamp(min=0))
                 self.acc.update(preds, y.clamp(min=0))
+                return  # the loss of no labelled frames is NaN
 
         self.log(
             "val_loss",
