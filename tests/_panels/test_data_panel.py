@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 from napari.components import ViewerModel
+from qtpy.QtCore import QItemSelectionModel
 
 from poser._panels import data_panel
 from poser._panels.data_panel import DataPanel
@@ -176,23 +177,79 @@ def test_next_pending_says_when_only_the_open_file_is_left(tmp_path, monkeypatch
     assert sent == []
 
 
-def test_removing_an_entry_sends_the_active_entry_or_none(tmp_path):
+def test_removing_an_entry_sends_the_active_entry_or_none(tmp_path, qtbot):
     session = SessionManager()
     session.add(tmp_path / "fish1_DLC.h5")
     fish2 = session.add(tmp_path / "fish2_DLC.h5")
     session.activate(1)
+    panel = DataPanel(None, session)
+    qtbot.addWidget(panel)
     sent = []
-    panel = SimpleNamespace(
-        _session=session,
-        _session_list=SimpleNamespace(currentRow=lambda: 0),
-        _refresh_table=lambda: None,
-        active_entry_changed=SimpleNamespace(emit=sent.append),
-    )
+    panel.active_entry_changed.connect(sent.append)
 
-    DataPanel._on_remove(panel)  # fish1; the active fish2 moves up to row 0
-    DataPanel._on_remove(panel)  # fish2, so no entry is active
+    panel._session_list.setCurrentRow(0)
+    panel._on_remove()  # fish1; the active fish2 moves up to row 0
+    panel._session_list.setCurrentRow(0)
+    panel._on_remove()  # fish2, so no entry is active
 
     assert sent == [fish2, None]
+
+
+def test_the_selected_row_stays_selected(tmp_path, monkeypatch, qtbot):
+    # Activate and Mark Done rebuilt the list with no row selected, so the next
+    # button did nothing.
+    session = SessionManager()
+    for name in ("fish1", "fish2", "fish3"):
+        session.add(tmp_path / f"{name}.csv")
+    panel = DataPanel(None, session)
+    qtbot.addWidget(panel)
+    monkeypatch.setattr(panel, "_load_entry_layers", lambda entry: None)
+    rows = panel._session_list
+
+    rows.setCurrentRow(1)
+    panel._on_activate()
+    assert rows.currentRow() == 1
+
+    rows.setCurrentRow(2)
+    panel._on_mark_done()
+    assert rows.currentRow() == 2
+
+    panel._on_next_pending()  # after fish2 and past the finished fish3
+    assert rows.currentRow() == 0
+
+    # A second click on Remove must not take the next file and its labels.
+    panel._on_remove()
+    assert rows.currentRow() == -1
+
+
+def test_mark_done_and_remove_ask_for_a_file_when_none_is_selected(
+    tmp_path, monkeypatch, qtbot
+):
+    # They only wrote to the log.
+    shown = []
+    monkeypatch.setattr(
+        data_panel,
+        "QMessageBox",
+        SimpleNamespace(information=lambda *args: shown.append(args[-1])),
+    )
+    session = SessionManager()
+    session.add(tmp_path / "fish1_DLC.h5")
+    panel = DataPanel(None, session)
+    qtbot.addWidget(panel)
+
+    # Qt does this when the list gets the keyboard focus: no row looks selected.
+    panel._session_list.setCurrentRow(0, QItemSelectionModel.NoUpdate)
+    panel._refresh_table()
+    panel._session_list.setCurrentRow(0, QItemSelectionModel.NoUpdate)
+
+    panel._on_mark_done()
+    panel._on_remove()
+
+    assert shown == [
+        "Click a file in the list, then press Mark Done.",
+        "Click a file in the list, then press Remove.",
+    ]
+    assert [entry.status for entry in session.entries] == ["pending"]
 
 
 def _load_session(panel: DataPanel, path: Path, monkeypatch) -> None:
@@ -245,9 +302,11 @@ def test_loading_a_session_hides_the_layers_of_the_one_before(
     qtbot.addWidget(panel)
     sent = []
     panel.active_entry_changed.connect(sent.append)
+    panel._session_list.setCurrentRow(0)
 
     _load_session(panel, tmp_path / "nothing_active.json", monkeypatch)
 
+    assert panel._session_list.currentRow() == -1  # row 0 is another file now
     assert [layer.visible for layer in layers] == [False, True]
     assert sent == [None]
 
