@@ -12,6 +12,7 @@ from torch.utils.data import WeightedRandomSampler
 
 from poser.core.bout_detection import manual_bout
 from poser.core.io import save_to_h5
+from poser.models.st_gcn_aaai18_pylightning_3block import ST_GCN_18
 from poser.training import data_prep
 from poser.training.config import TrainingConfig
 from poser.training.data_prep import prepare_dataset
@@ -442,3 +443,37 @@ def test_recordings_without_any_names_are_trained_by_number(tmp_path, caplog):
     assert _trained_labels(files, config) == [[0, 1], [0, 1]]
     assert config.behaviour_schema.labels == {}
     assert "names" not in caplog.text
+
+
+@pytest.mark.parametrize("layout", ["auto", "zebrafish"])
+@pytest.mark.parametrize(
+    ("data", "model"), [({"C": 2}, {"in_channels": 2}), ({"C": 2}, {}), ({}, {"in_channels": 2})]
+)
+def test_a_decoder_can_be_trained_on_x_and_y_only(tmp_path, layout, data, model):
+    # Recordings always reached the network with their confidence, which stopped
+    # training, or was used in spite of the config when the layout was "auto".
+    pose = np.random.default_rng(20261222).normal(300, 20, (3, 40, 9, 1))
+    np.save(tmp_path / "rec_pose.npy", pose)
+    np.save(tmp_path / "rec_labels.npy", np.arange(40) % 2)
+    config = TrainingConfig(
+        data={"T": T, "T2": T, **data}, model={"layout": layout, **model}
+    )
+
+    train_loader, _ = prepare_dataset([tmp_path / "rec_pose.npy"], config)
+
+    batch, _ = next(iter(train_loader))
+    assert batch.shape[1] == 2
+    assert ST_GCN_18.from_training_config(config)(batch).shape == (len(batch), 2)
+
+
+def test_bouts_can_be_trained_on_x_and_y_only_with_a_named_skeleton(classification_h5):
+    # C alone cut the bouts, but the network still expected the confidence.
+    config = TrainingConfig(
+        data={"T": T, "T2": T, "C": 2}, behaviour_schema={"labels": NAMES}
+    )
+    config.model.layout = "zebrafish"
+
+    train_loader, _ = prepare_dataset([classification_h5], config)
+
+    assert train_loader.dataset.dataset.data.shape[1] == 2
+    assert config.model.in_channels == 2
