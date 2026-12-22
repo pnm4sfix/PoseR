@@ -119,30 +119,59 @@ def test_a_folder_without_pose_files_logs_why_nothing_was_added(
     assert f"under {tmp_path}; nothing added" in warning.getMessage()
 
 
-def test_activating_an_entry_sends_it_to_the_other_panels(tmp_path):
+def test_opening_an_entry_sends_it_to_the_other_panels(tmp_path, monkeypatch, qtbot):
     # The Annotation panel kept listing and labelling the previous file's bouts.
+    # Next Pending also sent the entry on without its layers and coords.
     session = SessionManager()
     session.add(tmp_path / "fish1_DLC.h5")
     session.add(tmp_path / "fish2_DLC.h5")
     zeros = np.zeros((3, 30))  # (V, T)
-    sent = []
-    panel = SimpleNamespace(
-        _session=session,
-        _session_list=SimpleNamespace(currentRow=lambda: 1),
-        _load_entry_layers=lambda entry: setattr(
+    panel = DataPanel(None, session)
+    qtbot.addWidget(panel)
+    monkeypatch.setattr(
+        panel,
+        "_load_entry_layers",
+        lambda entry: setattr(
             entry, "coords_data", {"ind1": {"x": zeros, "y": zeros, "ci": zeros}}
         ),
-        _refresh_table=lambda: None,
-        active_entry_changed=SimpleNamespace(
-            emit=lambda entry: sent.append((entry, bool(entry.coords_data)))
-        ),
+    )
+    sent = []
+    panel.active_entry_changed.connect(
+        lambda entry: sent.append((entry, bool(entry.coords_data)))
     )
 
-    DataPanel._on_activate(panel)
-    DataPanel._on_next_pending(panel)  # fish1 is still pending
+    panel._session_list.setCurrentRow(1)
+    panel._on_activate()
+    panel._on_next_pending()  # fish1 is still pending
 
     # Sent after the layers load, as the Annotation panel takes T from the coords.
-    assert sent == [(session.entries[1], True), (session.entries[0], False)]
+    assert sent == [(session.entries[1], True), (session.entries[0], True)]
+
+
+def test_next_pending_says_when_only_the_open_file_is_left(tmp_path, monkeypatch, qtbot):
+    # It opened the same file again, as if nothing had happened.
+    session = SessionManager()
+    session.add(tmp_path / "fish1_DLC.h5")
+    session.add(tmp_path / "fish2_DLC.h5")
+    session.mark_done(1)
+    session.activate(0)
+    shown = []
+    monkeypatch.setattr(
+        data_panel,
+        "QMessageBox",
+        SimpleNamespace(information=lambda *args: shown.append(args[-1])),
+    )
+    panel = DataPanel(None, session)
+    qtbot.addWidget(panel)
+    sent = []
+    panel.active_entry_changed.connect(sent.append)
+
+    panel._on_next_pending()
+
+    assert shown == [
+        "This is the only file left. Select it and press Mark Done when it is finished."
+    ]
+    assert sent == []
 
 
 def test_removing_an_entry_sends_the_active_entry_or_none(tmp_path):

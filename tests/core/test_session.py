@@ -57,6 +57,25 @@ def test_removing_the_active_entry_leaves_none_active():
     assert session.active is None
 
 
+def test_next_pending_looks_after_the_active_entry_and_then_from_the_top():
+    # It returned the first entry not done, which was the active one again.
+    session = _session(4)
+    assert session.next_pending() == 0
+
+    session.activate(1)
+    session.mark_done(2)
+    assert session.next_pending() == 3
+
+    session.mark_done(3)
+    assert session.next_pending() == 0
+
+    session.mark_done(0)
+    assert session.next_pending() == 1  # only the active entry is left
+
+    session.mark_done(1)
+    assert session.next_pending() is None
+
+
 def test_each_session_starts_with_its_own_behaviour_label_map():
     # Label names lived in the Annotation panel and were lost when it was reopened.
     first, second = SessionManager(), SessionManager()

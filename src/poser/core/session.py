@@ -299,8 +299,13 @@ class SessionManager:
     # ------------------------------------------------------------------
 
     def next_pending(self) -> Optional[int]:
-        """Return the index of the next entry that is not ``"done"``."""
-        for i, e in enumerate(self.entries):
+        """Return the index of the next entry not done, or None.
+
+        Looks after the active entry and then from the top, the active entry last.
+        """
+        start = 0 if self._active_idx is None else self._active_idx + 1
+        for i in [*range(start, len(self.entries)), *range(start)]:
+            e = self.entries[i]
             if e.status != "done":
                 log.debug("Next pending entry: %d (%s, %s)", i, e.stem, e.status)
                 return i
