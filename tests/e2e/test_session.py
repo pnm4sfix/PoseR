@@ -133,3 +133,32 @@ def test_a_session_with_a_missing_file_stays_usable(
 
     _click(data, "Next Pending ▶")
     assert _visible_layers(viewer) == ["fish2_points"]
+
+
+def test_an_opened_file_can_be_marked_done_and_removed_at_once(
+    viewer, open_panel, tmp_path, monkeypatch
+):
+    shown = []
+    monkeypatch.setattr(
+        data_panel,
+        "QMessageBox",
+        SimpleNamespace(information=lambda *args: shown.append(args[-1])),
+    )
+    data = open_panel("data")
+    session = get_session(viewer)
+    session.add(_write_pose(tmp_path / "fish1.csv"))
+    session.add(_write_pose(tmp_path / "fish2.csv"))
+    data._refresh_table()
+
+    data._session_list.setCurrentRow(1)
+    _click(data, "Activate")
+    _click(data, "Mark Done")
+    assert [entry.status for entry in session.entries] == ["pending", "done"]
+
+    _click(data, "Remove")
+    assert [entry.stem for entry in session.entries] == ["fish1"]
+    assert shown == []
+
+    _click(data, "Remove")  # nothing is selected any more
+    assert shown == ["Click a file in the list, then press Remove."]
+    assert [entry.stem for entry in session.entries] == ["fish1"]
