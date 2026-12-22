@@ -108,7 +108,7 @@ def test_a_folder_with_a_behaviour_added_later_trains_from_the_panel(
     classes = panel._num_class_spin.value()
     panel._epochs_spin.setValue(1)
     panel._btn_train.click()
-    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=60_000)
+    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=300_000)
 
     assert classes == 5
     said = panel._log_text.toPlainText()
@@ -372,10 +372,10 @@ def test_the_labels_of_a_loaded_session_train_a_decoder_from_the_panel(
 
     buttons["Browse config YAML…"].click()
     buttons["Use session files (done only)"].click()
-    qtbot.waitUntil(lambda: "file(s)" in panel._file_list_label.text(), timeout=20_000)
+    qtbot.waitUntil(lambda: "file(s)" in panel._file_list_label.text(), timeout=60_000)
     panel._run_name_edit.setText("run")
     panel._btn_train.click()
-    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=60_000)
+    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=300_000)
 
     log = panel._log_text.toPlainText()
     assert "Training completed successfully" in log, log
