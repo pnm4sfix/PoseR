@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from poser.models.graph import Graph
 from poser.skeletons.loader import yaml_to_graph
@@ -90,3 +91,23 @@ def test_a_second_file_with_the_same_skeleton_name_is_reported(tmp_path, caplog)
     assert registry.get("my_fish").edges == [[0, 1], [1, 2]]
     assert len(caplog.messages) == 2
     assert "my_fish_old.yaml is not used" in caplog.messages[0]
+
+
+def test_validate_yaml_returns_the_skeleton_without_registering_it(tmp_path, capsys):
+    skeleton = tmp_path / "my_fish.yaml"
+    skeleton.write_text("name: my_fish\nnum_nodes: 2\nedges: [[0, 1]]")
+    registry = _SkeletonRegistry()
+
+    checked = registry.validate_yaml(skeleton)
+
+    assert (checked.name, checked.num_nodes) == ("my_fish", 2)
+    assert "my_fish" not in registry.list()
+    assert capsys.readouterr().out == ""  # what to say is up to the command
+
+
+@pytest.mark.parametrize("content", ["", "num_nodes: 2", "name: my_fish", "- my_fish"])
+def test_validate_yaml_names_the_lines_every_skeleton_needs(tmp_path, content):
+    (tmp_path / "my_fish.yaml").write_text(content)
+
+    with pytest.raises(ValueError, match="needs the lines name and num_nodes"):
+        _SkeletonRegistry().validate_yaml(tmp_path / "my_fish.yaml")
