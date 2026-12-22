@@ -10,7 +10,7 @@ import torch
 import yaml
 from qtpy.QtWidgets import QPushButton
 
-from poser._panels import annotation_panel, train_panel
+from poser._panels import annotation_panel, metrics_panel, train_panel
 from poser.core.dataset import PoseDataset
 from poser.core.session import get_session
 
@@ -228,3 +228,42 @@ def test_the_code_shown_after_saving_loads_the_labels_that_were_given(
     dataset = eval(code, {"np": np, "PoseDataset": PoseDataset})
     loaded = [int(dataset[frame][1]) for frame in (10, 30, 70)]
     assert loaded == [0, 1, -1]  # other, the first behaviour, not labelled yet
+
+
+def test_a_decoder_trained_here_is_scored_in_the_metrics_panel(
+    run_poser, open_panel, tmp_path, data_dir, monkeypatch
+):
+    names = ["other", "swim", "turn"]
+    _save_recording(tmp_path, "monday", names, seed=1)
+    _save_recording(tmp_path, "tuesday", names, seed=2)
+    config = tmp_path / "decoder_config.yml"
+    labels = {"behaviour_schema": {"labels": dict(enumerate(names))}}
+    config.write_text(yaml.safe_dump({**CONFIG, **labels}))
+    done = run_poser("train", "monday_pose.npy", "--name", "run", "--num-class", "3")
+    assert done.returncode == 0, done.stdout + done.stderr
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    predictions = tmp_path / "tuesday_predictions.npy"
+    done = run_poser(
+        "predict-npy", "tuesday_pose.npy", "-w", checkpoint, "-o", predictions,
+        "-d", "cpu",
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    panel = open_panel("metrics")
+    # The names are in the decoder, and in the config that it was trained with.
+    for names_file in (checkpoint, config):
+        for button, file in (
+            (panel._names_button, names_file),
+            (panel._predictions_button, predictions),
+            (panel._labels_button, tmp_path / "tuesday_labels.npy"),
+        ):
+            monkeypatch.setattr(
+                metrics_panel.QFileDialog,
+                "getOpenFileName",
+                lambda *args, file=file: (str(file), ""),
+            )
+            button.click()
+        assert "other, swim, turn" in panel._names_label.text()
+    assert panel._score is not None, panel._status.toPlainText()
+    assert panel._score.n_scored == 20
+    assert panel._score.accuracy > 0.8
