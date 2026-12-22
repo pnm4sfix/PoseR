@@ -8,6 +8,7 @@ POSER_ environment prefix applies.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
@@ -215,6 +216,29 @@ class BehaviourSchema(BaseModel):
     def sorted_keys(self) -> "BehaviourSchema":
         self.labels = dict(sorted(self.labels.items()))
         return self
+
+    @classmethod
+    def from_recording(cls, pose_file: Path) -> "BehaviourSchema | None":
+        """Read the names saved beside a *_pose.npy file, None if there are none."""
+        stem = pose_file.name.removesuffix("_pose.npy")
+        path = pose_file.with_name(f"{stem}_schema.json")
+        if not path.exists():
+            return None
+        # Frames outside every bout are labelled 0, whatever the file lists.
+        return cls(labels={"0": "other", **json.loads(path.read_text())})
+
+    @classmethod
+    def merge(cls, schemas: list["BehaviourSchema"]) -> "BehaviourSchema":
+        """Give every behaviour name of several recordings one number.
+
+        The first recording keeps its numbers; new names get the next free ones.
+        """
+        labels = dict(schemas[0].labels)
+        for schema in schemas[1:]:
+            for name in schema.labels.values():
+                if name not in labels.values():
+                    labels[max(labels) + 1] = name
+        return cls(labels=labels)
 
     def num_classes(self) -> int:
         return len(self.labels)

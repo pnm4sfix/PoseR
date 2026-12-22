@@ -401,6 +401,8 @@ def test_init_writes_the_nodes_of_the_species(tmp_path, species, nodes):
     config = yaml.safe_load((tmp_path / "decoder_config.yml").read_text())
     data, model = config["data"], config["model"]
     assert (model["num_nodes"], data["center_node"], data["head_node"]) == nodes
+    # Made-up names would not match those of the recordings, which stops training.
+    assert config["behaviour_schema"]["labels"] == {}
 
 
 def test_init_refuses_an_unknown_species_and_names_the_known_ones(tmp_path):
