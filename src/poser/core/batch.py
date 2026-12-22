@@ -40,6 +40,8 @@ class BatchJob(BaseModel):
         output_dir: Where per-file outputs and batch_manifest.csv are written.
         n_individuals: Upper bound on detections per frame, passed to YOLO as
             max_det.
+        device: Where to run, for example "cpu". "auto" leaves it to
+            core.settings.resolve_device.
         progress_callback: Called as (completed, total, pose_path) after each
             file. Exceptions it raises are logged, not propagated.
     """
@@ -53,6 +55,7 @@ class BatchJob(BaseModel):
     config: Optional[TrainingConfig] = None
     output_dir: str = ""
     n_individuals: int = 1
+    device: str = "auto"
     progress_callback: Optional[Callable[[int, int, str], None]] = None
 
     @field_validator("pose_files", "video_files", mode="before")
@@ -151,7 +154,7 @@ class BatchRunner:
                 # Open the video first, so a missing one fails before a model loads.
                 estimator.input_load(video_path)
                 estimator.model_load(
-                    job.checkpoint or "yolo11n-pose.pt", resolve_device()
+                    job.checkpoint or "yolo11n-pose.pt", resolve_device(job.device)
                 )
                 records = list(
                     estimator.iter_keypoints(
@@ -162,7 +165,11 @@ class BatchRunner:
                 output = save_coords_to_h5(coords, named_after)
             else:
                 output = decode_behaviours(
-                    pose_path, job.checkpoint, job.config, job.output_dir
+                    pose_path,
+                    job.checkpoint,
+                    job.config,
+                    job.output_dir,
+                    job.device,
                 )
         except Exception as exc:
             log.error("Error processing %s: %s", pose_path, exc)

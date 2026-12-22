@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -132,3 +133,22 @@ def test_the_animals_of_a_deeplabcut_file_need_no_guessing(
     saved = data_dir / "predictions" / "mice.predictions.json"
     predictions = list(json.loads(saved.read_text()).values())
     assert (np.array(predictions) == labels).mean() > 0.6
+
+
+def test_decoding_from_python_runs_on_the_chosen_device(decoder, tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="poser")
+    fish, labels = _swim(seed=2, bouts=8)
+    save_coords_as({"ind1": fish}, tmp_path / "new.h5")
+    with pytest.raises(ValueError, match="no device 'gpu'"):
+        PoseR(config=tmp_path / "training.yml", device="gpu")
+    p = PoseR(config=tmp_path / "training.yml", device="cpu")
+
+    predictions = p.predict(tmp_path / "new.h5", checkpoint=decoder)
+    [result] = p.batch([tmp_path / "new.h5"], checkpoint=decoder)
+
+    assert len(predictions) == len(labels)
+    assert result.success, result.error
+    assert len(np.load(result.output_path)) > 0
+    messages = [message for message in caplog.messages if "Using device" in message]
+    assert messages
+    assert all(message.startswith("Using device cpu") for message in messages)

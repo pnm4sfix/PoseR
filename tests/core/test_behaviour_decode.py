@@ -67,7 +67,7 @@ def _classifier_input(
     )
     seen = {}
 
-    def fake_predict(padded, architecture, checkpoint):
+    def fake_predict(padded, architecture, checkpoint, device):
         seen["padded"] = padded
         return np.zeros(len(padded), dtype=int)
 

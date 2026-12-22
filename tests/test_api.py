@@ -148,6 +148,27 @@ def test_an_unknown_animal_is_refused_with_the_names_there_are(fish, checkpoint)
         PoseR().predict(coords_data=coords, checkpoint=checkpoint, individual="ind1")
 
 
+def test_the_device_argument_is_used(fish, checkpoint, tmp_path, monkeypatch):
+    # It was ignored. Without it, this computer's settings would stop the decoder.
+    monkeypatch.setattr(settings, "device", "no-such-device")
+    save_coords_as(fish, tmp_path / "rec.h5")
+    config = TrainingConfig(data={"T": 10, "T2": 10, "center_node": 4})
+    poser = PoseR(config, device="cpu")
+
+    labels = poser.predict(tmp_path / "rec.h5", checkpoint=checkpoint)
+    [result] = poser.batch(
+        [tmp_path / "rec.h5"], checkpoint=checkpoint, output_dir=tmp_path
+    )
+
+    assert len(labels) == 400
+    assert (result.status, result.error) == ("ok", "")
+
+
+def test_a_device_that_does_not_exist_is_refused():
+    with pytest.raises(ValueError, match="no device 'no-such-device'.*'auto'"):
+        PoseR(device="no-such-device")
+
+
 def test_batch_writes_under_data_batch_by_default(tmp_path, monkeypatch):
     # It used to write to batch_output/ in whatever folder Python started in.
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")

@@ -16,6 +16,7 @@ import numpy as np
 
 from poser.core import batch
 from poser.core.batch import BatchJob
+from poser.core.settings import settings
 
 MANIFEST_COLUMNS = ["pose_file", "video_file", "output", "status", "error"]
 
@@ -171,6 +172,26 @@ def test_pose_estimation_writes_coords_under_output_dir(tmp_path, monkeypatch):
     assert results[0].output_path == str(output_dir / "rec.avi_poser_coords.h5")
     assert (output_dir / "rec.avi_poser_coords.h5").exists()
     assert list(videos.iterdir()) == []
+
+
+def test_pose_estimation_runs_on_the_device_of_the_job(tmp_path, monkeypatch):
+    devices = []
+
+    class Estimator(_StubEstimator):
+        def model_load(self, path, device):
+            devices.append(device.type)
+
+    monkeypatch.setattr(batch, "PoseEstimator", Estimator)
+    monkeypatch.setattr(settings, "device", "cuda")
+
+    BatchJob(
+        video_files=["rec.avi"],
+        mode="pose_estimation",
+        output_dir=tmp_path,
+        device="cpu",
+    ).run()
+
+    assert devices == ["cpu"]
 
 
 def test_pose_estimation_writes_beside_the_video_without_output_dir(
