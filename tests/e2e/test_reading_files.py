@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
+import av
 import numpy as np
 import pandas as pd
 import pytest
@@ -37,12 +40,12 @@ def _click(panel, text: str) -> None:
     button.click()
 
 
-def _open_pose_file(panel, path, monkeypatch) -> list[str]:
-    """Add and activate a pose file with the Data panel; returns its warnings."""
+def _open_file(panel, button: str, path, monkeypatch) -> list[str]:
+    """Add a file with this button of the Data panel and activate it; returns warnings."""
     shown = []
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_: ([str(path)], ""))
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: shown.append(args[-1]))
-    _click(panel, "Add Pose File(s)…")
+    _click(panel, button)
     panel._session_list.setCurrentRow(panel._session_list.count() - 1)
     _click(panel, "Activate")
     return shown
@@ -65,7 +68,7 @@ def test_a_deeplabcut_file_with_two_animals_opens(
     else:
         table.to_csv(pose)
 
-    warnings = _open_pose_file(open_panel("data"), pose, monkeypatch)
+    warnings = _open_file(open_panel("data"), "Add Pose File(s)…", pose, monkeypatch)
 
     assert warnings == []
     points = viewer.layers["two_mice_points"]
@@ -160,3 +163,36 @@ def test_a_cleaned_recording_keeps_the_confidence_of_the_file(tmp_path):
 
     assert nose["x"].iloc[0].tolist() == [10, 11, 12, 13, 14, 15]
     assert nose["ci"].iloc[0].isna().tolist() == [False] * 3 + [True] + [False] * 2
+
+
+def _write_numbered_video(path, times) -> None:
+    """Write a video whose frames carry their number as 8 black or white stripes."""
+    with av.open(str(path), "w") as container:
+        stream = container.add_stream("mpeg4", rate=25)
+        stream.width, stream.height, stream.pix_fmt = 128, 64, "yuv420p"
+        stream.codec_context.time_base = Fraction(1, 25)
+        for number, time in enumerate(times):
+            stripes = np.repeat(number >> np.arange(8) & 1, 16) * 255
+            image = np.broadcast_to(stripes[None, :, None], (64, 128, 3))
+            frame = av.VideoFrame.from_ndarray(image.astype(np.uint8), format="rgb24")
+            frame.pts, frame.time_base = time, Fraction(1, 25)
+            container.mux(stream.encode(frame))
+        container.mux(stream.encode())
+
+
+def _frame_number(image) -> int:
+    """Read the number _write_numbered_video drew on a frame."""
+    return int(((np.asarray(image)[32, 8::16] > 127) << np.arange(8)).sum())
+
+
+def test_the_viewer_shows_the_right_frames_after_the_camera_paused(
+    viewer, open_panel, tmp_path, monkeypatch
+):
+    video = tmp_path / "paused.mp4"
+    _write_numbered_video(video, [i + 25 * (i >= 100) for i in range(200)])
+
+    warnings = _open_file(open_panel("data"), "Add Video(s)…", video, monkeypatch)
+
+    assert warnings == []
+    frames = viewer.layers["paused_video"].data
+    assert [_frame_number(frames[i]) for i in (0, 70, 99, 100, 199)] == [0, 70, 99, 100, 199]
