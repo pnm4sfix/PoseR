@@ -450,7 +450,7 @@ class EthogramPanel(QWidget):
 
         # Cursor
         try:
-            frame = float(self._viewer.dims.current_step[0])
+            frame = float(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Could not read the viewer frame; cursor drawn at frame 0",
@@ -522,7 +522,7 @@ class EthogramPanel(QWidget):
 
     def _update_frame_status(self) -> None:
         try:
-            frame = int(self._viewer.dims.current_step[0])
+            frame = round(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Could not read the viewer frame; status shows frame 0", exc_info=True
@@ -549,7 +549,7 @@ class EthogramPanel(QWidget):
         if self._canvas is None or not self._cursor_lines:
             return
         try:
-            frame = float(self._viewer.dims.current_step[0])
+            frame = float(self._viewer.dims.point[0])
             for line in self._cursor_lines:
                 line.set_xdata([frame, frame])
             self._canvas.draw_idle()

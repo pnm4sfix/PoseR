@@ -6,6 +6,7 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+from napari.components import ViewerModel
 
 from poser._panels import analysis_panel
 from poser._panels.analysis_panel import AnalysisPanel
@@ -19,7 +20,7 @@ from .conftest import Dialogs
 def _panel(session: SessionManager, export_type: str) -> SimpleNamespace:
     """A stand-in panel on frame 4, exporting individual ind1 as export_type."""
     return SimpleNamespace(
-        _viewer=SimpleNamespace(dims=SimpleNamespace(current_step=(4, 0, 0))),
+        _viewer=SimpleNamespace(dims=SimpleNamespace(point=(4.0, 0.0, 0.0))),
         _session=session,
         _export_type_combo=SimpleNamespace(currentText=lambda: export_type),
         _individual_combo=SimpleNamespace(currentText=lambda: "ind1"),
@@ -75,7 +76,7 @@ def _recording(tmp_path, frames: int) -> SessionManager:
 def _bout_panel(session: SessionManager) -> SimpleNamespace:
     """A stand-in panel on frame 8, with the default bout detection parameters."""
     panel = SimpleNamespace(
-        _viewer=SimpleNamespace(dims=SimpleNamespace(current_step=(8, 0, 0))),
+        _viewer=SimpleNamespace(dims=SimpleNamespace(point=(8.0, 0.0, 0.0))),
         _session=session,
         _individual_combo=SimpleNamespace(
             currentText=lambda: "ind1", count=lambda: 1, itemText=lambda i: "ind1"
@@ -238,6 +239,36 @@ def test_a_manual_bout_goes_into_the_active_entrys_own_bouts_in_start_order(
     listed = AnalysisPanel.bouts.fget(panel)
     assert listed is not bouts
     assert [(b["start"], b["end"]) for b in listed] == [(0, 4), (5, 8), (12, 20)]
+
+
+def test_a_manual_bout_gets_the_frames_in_sight_when_the_animal_appears_late(
+    tmp_path, monkeypatch, qtbot
+):
+    # The slider's steps count from the first frame with points, here frame 40, so
+    # 100 to 150 was stored as 60 to 110.
+    session = _recording(tmp_path, frames=400)
+    viewer = ViewerModel()
+    viewer.add_points([[40, 0, 0], [399, 0, 0]])
+    panel = AnalysisPanel(viewer, session)
+    qtbot.addWidget(panel)
+
+    viewer.dims.set_point(0, 100)
+    assert panel._frame_label.text() == "Current frame: 100"
+    panel._on_set_start()
+    viewer.dims.set_point(0, 150)
+    panel._on_set_end()
+
+    [bout] = session.active.bouts
+    assert (bout["start"], bout["end"]) == (100, 150)
+
+    exported = []
+    monkeypatch.setattr(analysis_panel, "QFileDialog", Dialogs(answer=str(tmp_path)))
+    monkeypatch.setattr(panel, "_get_frame_image", exported.append)
+    monkeypatch.setattr(
+        analysis_panel, "QMessageBox", SimpleNamespace(warning=lambda *args: None)
+    )
+    panel._on_export_frame()
+    assert exported == [150]
 
 
 def test_added_manual_bout_is_logged(tmp_path, caplog):

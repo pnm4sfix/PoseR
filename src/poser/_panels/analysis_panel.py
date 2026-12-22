@@ -216,7 +216,7 @@ class AnalysisPanel(QWidget):
 
     def _on_frame_changed(self, event=None) -> None:
         try:
-            frame = int(self._viewer.dims.current_step[0])
+            frame = round(self._viewer.dims.point[0])
             self._frame_label.setText(f"Current frame: {frame}")
         except Exception:
             log.debug(
@@ -226,7 +226,7 @@ class AnalysisPanel(QWidget):
 
     def _on_set_start(self) -> None:
         try:
-            self._manual_start = int(self._viewer.dims.current_step[0])
+            self._manual_start = round(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Cannot read the current frame; the manual bout starts at 0",
@@ -239,7 +239,7 @@ class AnalysisPanel(QWidget):
 
     def _on_set_end(self) -> None:
         try:
-            end_frame = int(self._viewer.dims.current_step[0])
+            end_frame = round(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Cannot read the current frame; using the start frame as the end",
@@ -476,7 +476,7 @@ class AnalysisPanel(QWidget):
 
     def _on_export_frame(self) -> None:
         try:
-            frame_idx = int(self._viewer.dims.current_step[0])
+            frame_idx = round(self._viewer.dims.point[0])
         except Exception:
             log.debug("Cannot read the current frame; exporting frame 0", exc_info=True)
             frame_idx = 0
