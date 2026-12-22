@@ -284,3 +284,25 @@ def test_poses_are_found_in_zarr_recordings_that_are_not_8_bit(
         [spot] = coords.values()
         np.testing.assert_allclose(np.asarray(spot["x"])[0], np.arange(20) + 15, atol=2)
         np.testing.assert_allclose(np.asarray(spot["y"])[0], 25, atol=2)
+
+
+@pytest.mark.parametrize("n_animals", [1, 2])
+def test_tracked_animals_stay_whole_when_not_seen_at_first(
+    tmp_path, run_poser, spot_model, n_animals
+):
+    right = _spot_recording(20)
+    frames = right if n_animals == 1 else np.maximum(right, right[:, ::-1])
+    frames[0] = 0  # the light goes on in the second frame
+    zarr.save_array(str(tmp_path / "late.zarr"), (frames * 255).astype(np.uint8))
+
+    done = run_poser(
+        "batch", "late.zarr", "--individuals", n_animals,
+        "--mode", "pose_estimation", "--checkpoint", spot_model, "--output", "poses",
+    )
+
+    assert "1/1 files processed" in done.stdout, done.stdout + done.stderr
+    coords = read_coords(tmp_path / "poses" / "late.zarr_poser_coords.h5")
+    assert len(coords) == n_animals
+    for spot in coords.values():
+        x = np.asarray(spot["x"])[0]
+        np.testing.assert_allclose(x, [np.nan, *range(16, 35)], atol=2)
