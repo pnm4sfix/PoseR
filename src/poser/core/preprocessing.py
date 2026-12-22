@@ -89,6 +89,7 @@ def preprocess_bouts(
     denominator: float = 8.0,
     T_method: str = "window",
     head_node: int = 0,
+    align_data: bool = True,
     return_raw: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Convert egocentric poses + bout list into ``(N, C, T2, V, M)`` arrays.
@@ -107,6 +108,8 @@ def preprocess_bouts(
         Matching ``config_data`` fields.
     head_node:
         Node index used for ``align()``.
+    align_data:
+        Whether to turn each bout so that the head points up.
     return_raw:
         If True, also return the un-padded ``(N, C, T, V, M)`` array.
 
@@ -187,7 +190,8 @@ def preprocess_bouts(
             bhv[:2, frame] = (bhv[:2, frame].T @ y_mirror).T
 
         # align to heading
-        bhv = align(bhv, head_node)
+        if align_data:
+            bhv = align(bhv, head_node)
 
         # A recording shorter than the window leaves fewer frames than
         # bouts_raw reserves, so tile them to length first.

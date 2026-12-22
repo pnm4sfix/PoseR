@@ -17,7 +17,7 @@ Example
     # Load and analyse a single pose file
     coords = p.load("my_recording.h5")
     bouts  = p.detect_bouts(coords, individual="ind1")
-    preds  = p.predict_behaviours(bouts, checkpoint="model.ckpt")
+    labels = p.predict("my_recording.h5", checkpoint="model.ckpt", individual="ind1")
 
     # Batch
     results = p.batch(pose_files=["a.h5", "b.h5"], checkpoint="model.ckpt")
@@ -137,39 +137,37 @@ class PoseR:
         fps:
             Overrides ``config.data.fps``.
         center_node:
-            Overrides skeleton centre node index.
+            Overrides ``config.data.center_node``.
 
         Returns
         -------
         bouts : list of dicts
-            Each dict has keys ``start``, ``end``, ``label``, ``coords``.
+            Each dict has keys ``start`` and ``end``, in frames.
         """
         from poser.core.bout_detection import orthogonal_variance, egocentric_variance
-        from poser.skeletons.registry import get_skeleton
 
         fps = fps or self._config.data.fps
-        skel = get_skeleton(self._config.model.layout)
-        cnode = center_node if center_node is not None else skel.center_node
+        if center_node is None:
+            center_node = self._config.data.center_node
 
-        ind_data = coords_data[individual]
-        # Build (T, V, 2) points array
-        x = np.array(ind_data["x"])
-        y = np.array(ind_data["y"])
-        ci = np.array(ind_data["ci"])
-        points = np.stack([x, y], axis=-1)  # (T, V, 2)
+        pose = coords_data[individual]
+        rows = _frame_y_x(pose)
+        points = rows.reshape(-1, 3)
+        threshold = self._config.data.confidence_threshold
+        ci = np.nan_to_num(np.array(pose["ci"], dtype=float)) if threshold else None
 
         if method == "egocentric":
             bouts, *_ = egocentric_variance(
-                points, center_node=cnode, fps=fps,
-                n_nodes=skel.num_nodes,
+                points, center_node=center_node, fps=fps,
+                n_nodes=len(rows), confidence_threshold=threshold, ci=ci,
             )
         else:
             bouts, *_ = orthogonal_variance(
-                points, center_node=cnode, fps=fps,
-                n_nodes=skel.num_nodes,
+                points, center_node=center_node, fps=fps,
+                n_nodes=len(rows), confidence_threshold=threshold, ci=ci,
             )
 
-        return bouts
+        return [{"start": start, "end": end} for start, end in bouts]
 
     # ------------------------------------------------------------------
     # Preprocessing
@@ -182,7 +180,7 @@ class PoseR:
         *,
         individual: str = "ind1",
     ) -> np.ndarray:
-        """Preprocess *bouts* into model-ready tensor.
+        """Preprocess *bouts*, from :meth:`detect_bouts`, into model-ready tensor.
 
         Returns
         -------
@@ -190,24 +188,23 @@ class PoseR:
         """
         from poser.core.preprocessing import preprocess_bouts
 
-        ind_data = coords_data[individual]
-        x = np.array(ind_data["x"])
-        y = np.array(ind_data["y"])
-        ci = np.array(ind_data["ci"])
-        egocentric = np.stack([x, y], axis=-1)  # (T, V, 2)
-
         dcfg = self._config.data
-        mcfg = self._config.model
+        egocentric = _frame_y_x(coords_data[individual])
+        if "center" in dcfg.steps:
+            egocentric[..., 1:] -= egocentric[[dcfg.center_node], :, 1:]
 
         padded, _ = preprocess_bouts(
             egocentric=egocentric,
-            ci=ci,
-            bouts=bouts,
+            ci=np.nan_to_num(np.array(coords_data[individual]["ci"], dtype=float)),
+            bouts=[(bout["start"], bout["end"]) for bout in bouts],
             C=dcfg.C,
             T=dcfg.T,
             T2=dcfg.T2,
             fps=dcfg.fps,
             denominator=dcfg.denominator,
+            T_method=dcfg.T_method,
+            head_node=dcfg.head_node,
+            align_data="align" in dcfg.steps,
         )
         return padded
 
@@ -223,53 +220,30 @@ class PoseR:
         checkpoint: str | Path,
         individual: str = "ind1",
     ) -> Dict[int, int]:
-        """Run behaviour inference.
+        """Label every frame, as the Inference panel does.
 
-        Either *pose_file* or *coords_data* must be provided.
+        Either *pose_file* or *coords_data* must be provided.  The decoder's own
+        settings are used, not those of :attr:`config`.
 
         Returns
         -------
         predictions : dict
             ``{frame_index: predicted_label}``
         """
-        import torch
-        from torch.utils.data import DataLoader, TensorDataset
-        from poser.models.registry import load_model
+        from poser.core.inference import Inference  # lazy: imports torch
+        from poser.core.settings import resolve_device, settings  # lazy: imports torch
 
-        if coords_data is None:
-            if pose_file is None:
-                raise ValueError("Provide either pose_file or coords_data.")
-            coords_data = self.load(pose_file)
+        if coords_data is None and pose_file is None:
+            raise ValueError("Provide either pose_file or coords_data.")
 
-        bouts = self.detect_bouts(coords_data, individual=individual)
-        if not bouts:
-            log.warning("No bouts detected — returning empty predictions.")
-            return {}
-
-        X = self.preprocess(coords_data, bouts, individual=individual)
-        mcfg = self._config.model
-
-        model = load_model(
-            mcfg.architecture,
-            checkpoint=checkpoint,
-            num_class=mcfg.num_class,
-            num_nodes=mcfg.num_nodes,
-            in_channels=mcfg.in_channels,
-            layout=mcfg.layout,
-        )
-        model.eval()
-
-        tensor = torch.from_numpy(X).float()  # (N, C, T2, V, M)
-        dl = DataLoader(TensorDataset(tensor), batch_size=32, shuffle=False)
-
-        all_preds: List[int] = []
-        with torch.no_grad():
-            for (batch,) in dl:
-                logits = model(batch)
-                preds = logits.argmax(dim=-1).cpu().tolist()
-                all_preds.extend(preds)
-
-        return {b["start"]: p for b, p in zip(bouts, all_preds)}
+        inference = Inference()
+        inference.model_load(checkpoint, resolve_device())
+        inference.input_load(pose_file if coords_data is None else None, coords_data)
+        inference.individual_select(individual)
+        inference.input_adapt()
+        log.info("Decoding %d frames of %s", inference.n_frames, individual)
+        batches = inference.iter_predictions(settings.inference_batch_size)
+        return dict(enumerate(np.concatenate(list(batches)).tolist()))
 
     # ------------------------------------------------------------------
     # Batch
@@ -397,3 +371,10 @@ class PoseR:
             f"num_class={self._config.model.num_class}, "
             f"device={self._device!r})"
         )
+
+
+def _frame_y_x(pose: Dict[str, Any]) -> np.ndarray:
+    """Return each body point's frame number, y and x, (V, T, 3), with 0 for NaN."""
+    x, y = (np.array(pose[key], dtype=float) for key in ("x", "y"))
+    frames = np.broadcast_to(np.arange(x.shape[1]), x.shape)
+    return np.nan_to_num(np.stack([frames, y, x], axis=-1))
