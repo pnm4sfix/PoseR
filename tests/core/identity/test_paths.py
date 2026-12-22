@@ -87,6 +87,17 @@ def test_an_animal_comes_out_of_the_nest_it_went_into():
     assert names.name.tolist() == [0, 1, 0, 1]
 
 
+def test_one_animal_goes_into_a_nest_while_another_comes_out():
+    # The second piece starts where the first one ends, as if it went on. That made the
+    # truth impossible, so the third piece got a name that it did not look like.
+    pieces = [(0, 9, 1, 1), (10, 19, 1.3, 1), (40, 49, 1, 1)]
+    chances = [[0.99, 0.01], [0.01, 0.99], [0.99, 0.01]]
+
+    names = _build(pieces, chances, nests=(LEFT_NEST,))
+
+    assert names.name.tolist() == [0, 1, 0]
+
+
 def test_looks_count_more_than_nests():
     pieces = [(0, 5, 1, 1), (0, 5, 21, 1), (90, 95, 1, 1), (90, 95, 21, 1)]
     chances = [[0.9, 0.1], [0.1, 0.9], [0.01, 0.99], [0.99, 0.01]]

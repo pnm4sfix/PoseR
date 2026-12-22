@@ -109,16 +109,14 @@ class PathBuilder:
         is_lost = (gap > config.longest_short_gap) & (gap <= config.longest_gap)
         is_lost &= distance <= config.normal_step + 0.27 * gap
 
-        # The animal hid, unless another piece clearly goes on at the same place.
+        # A path can begin and end anywhere, but hardly where another piece goes on.
         goes_on = is_direct & (distance <= config.clear_continuation)
-        disappears, appears = ~goes_on.any(axis=1), ~goes_on.any(axis=0)
-
-        # A path begins and ends anywhere, but not where an animal clearly went on.
+        has_next, has_previous = goes_on.any(axis=1), goes_on.any(axis=0)
         pieces = np.arange(len(self._length))
         outside = np.full(len(pieces), -1)
         links = [
-            Links(outside, pieces, ~appears * config.broken_path_penalty),
-            Links(pieces, outside, ~disappears * config.broken_path_penalty),
+            Links(outside, pieces, has_previous * config.broken_path_penalty),
+            Links(pieces, outside, has_next * config.broken_path_penalty),
         ]
         for is_possible, price in (
             (is_direct, 0.75 * too_far - 4 * closeness),
@@ -126,26 +124,47 @@ class PathBuilder:
         ):
             start, end = np.nonzero(is_possible)
             links.append(Links(start, end, price[start, end]))
-        return self._join([*links, *self._find_hidden_links(disappears, appears)])
+        return self._join([*links, *self._find_hidden_links(has_next, has_previous)])
 
     def _find_hidden_links(
-        self, disappears: np.ndarray, appears: np.ndarray
+        self, has_next: np.ndarray, has_previous: np.ndarray
     ) -> list[Links]:
-        """List the steps into, through and out of each hiding place."""
+        """List the steps into, through and out of each hiding place.
+
+        Args:
+            has_next: Whether another piece clearly goes on where a piece ends, (K,).
+            has_previous: Whether another piece clearly ended where it starts, (K,).
+        """
+        # An animal hardly hid where another piece clearly goes on. This has a price,
+        # but it can happen: one goes into a nest while another one comes out.
+        price = self._config.wrong_nest_penalty
+        end_price, start_price = has_next * price, has_previous * price
         chains, first_node = [], len(self._length)
         for nest in self._nests:
-            leaving = disappears & self._is_near(self._end_place, nest)
-            returning = appears & self._is_near(self._start_place, nest)
-            chains.append(self._wait_in_hiding(leaving, returning, 0, first_node))
+            leaving = self._is_near(self._end_place, nest)
+            returning = self._is_near(self._start_place, nest)
+            chains.append(
+                self._wait_in_hiding(
+                    leaving, returning, end_price, start_price, first_node
+                )
+            )
             first_node += leaving.sum() + returning.sum()
         # A nest may be missing, or the animal came out unseen, so any other place is
         # possible too, at a price.
-        price = self._config.wrong_nest_penalty
-        chains.append(self._wait_in_hiding(disappears, appears, price, first_node))
+        anywhere = np.ones(len(self._length), bool)
+        end_price = end_price + price
+        chains.append(
+            self._wait_in_hiding(anywhere, anywhere, end_price, start_price, first_node)
+        )
         return chains
 
     def _wait_in_hiding(
-        self, leaving: np.ndarray, returning: np.ndarray, price: float, first_node: int
+        self,
+        leaving: np.ndarray,
+        returning: np.ndarray,
+        end_price: np.ndarray,
+        start_price: np.ndarray,
+        first_node: int,
     ) -> Links:
         """Connect pieces through one hiding place.
 
@@ -162,8 +181,7 @@ class PathBuilder:
         node_of[np.lexsort((is_entry, moment))] = nodes
         start = [node_of[~is_entry], leaving, nodes[:-1]]
         end = [returning, node_of[is_entry], nodes[1:]]
-        cost = [np.zeros(len(returning)), np.full(len(leaving), price)]
-        cost.append(np.zeros(len(nodes[1:])))
+        cost = [start_price[returning], end_price[leaving], np.zeros(len(nodes[1:]))]
         return Links(np.concatenate(start), np.concatenate(end), np.concatenate(cost))
 
     def _is_near(self, places: np.ndarray, nest: np.ndarray) -> np.ndarray:
