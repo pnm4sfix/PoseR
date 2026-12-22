@@ -163,7 +163,7 @@ class PoseEstimator:
                 cap.release()
             return
 
-        factor = self._find_factor_to_8_bit()
+        factor = _find_factor_to_8_bit(self._source, self._camera)
         if isinstance(self._source, da.Array):
             for block in self._source.blocks.ravel():
                 frames = _scale_to_8_bit(np.asarray(block), factor)
@@ -179,23 +179,6 @@ class PoseEstimator:
             else:
                 block = self._source[start:stop]
             yield from _scale_to_8_bit(block, factor)
-
-    def _find_factor_to_8_bit(self) -> float:
-        """Find what to multiply the opened array by; 1 when it is 8-bit already.
-
-        Values from 0 to 1 are multiplied by 255. Otherwise the brightest value
-        in a sample of frames spread over the recording becomes 255.
-        """
-        if self._source.dtype == np.uint8:
-            return 1.0
-        step = max(1, self._n_frames // SAMPLE_FRAMES)
-        if self._source.ndim == 5:
-            sample = self._source[::step, self._camera]
-        else:
-            sample = self._source[::step]
-        # A single infinite value would make all the others black.
-        sample = np.nan_to_num(np.asarray(sample), posinf=0)
-        return 255.0 / float(sample.max(initial=1))
 
     def iter_keypoints(
         self,
@@ -234,7 +217,7 @@ class PoseEstimator:
                 # so IDs carry from frame to frame but never between videos.
                 results = self._model.track(frame, persist=index > 0, **options)
                 # One animal needs no ID, and stays one when the tracker loses it.
-                yield self._keypoints_from_result(
+                yield _keypoints_from_result(
                     results[0], index, has_track_ids=max_individuals > 1
                 )
         
@@ -242,7 +225,7 @@ class PoseEstimator:
             start = 0
             while batch := list(islice(frames, batch_size)):
                 for offset, result in enumerate(self._model.predict(batch, **options)):
-                    yield self._keypoints_from_result(result, start + offset)
+                    yield _keypoints_from_result(result, start + offset)
                 start += len(batch)
 
     @staticmethod
@@ -333,42 +316,42 @@ class PoseEstimator:
             "node": np.concatenate(all_node),
         }
 
-    @staticmethod
-    def _keypoints_from_result(
-        result, frame: int, has_track_ids: bool = False
-    ) -> FrameKeypoints:
-        """Convert one frame's YOLO result into numpy keypoints.
 
-        Args:
-            result: One ultralytics Results object, covering a single frame.
-            frame: Index of that frame in the video. YOLO cannot know it,
-                because it is handed bare arrays.
-            has_track_ids: Use the tracker's IDs, instead of numbering the
-                animals from 0.
-        """
-        # Using .cpu() for avoiding crashing program on gpu
-        result = result.cpu().numpy()
-        kp = result.keypoints
-        if kp is None:
-            return FrameKeypoints(
-                frame=frame,
-                xy=np.empty((0, 0, 2), dtype=np.float32),
-                conf=np.empty((0, 0), dtype=np.float32),
-                ids=np.empty(0, dtype=np.int64),
-            )
-        xy = kp.xy.astype(np.float32)
-        # A model trained without per-point visibility gives no confidence.
-        if kp.conf is not None:
-            conf = kp.conf.astype(np.float32)
-        else:
-            conf = np.ones(xy.shape[:2], dtype=np.float32)
-        if not has_track_ids:
-            ids = np.arange(xy.shape[0], dtype=np.int64)
-        elif result.boxes is not None and result.boxes.id is not None:
-            ids = result.boxes.id.astype(np.int64)
-        else:
-            ids = np.full(xy.shape[0], NO_ID, dtype=np.int64)
-        return FrameKeypoints(frame=frame, xy=xy, conf=conf, ids=ids)
+def _keypoints_from_result(
+    result, frame: int, has_track_ids: bool = False
+) -> FrameKeypoints:
+    """Convert one frame's YOLO result into numpy keypoints.
+
+    Args:
+        result: One ultralytics Results object, covering a single frame.
+        frame: Index of that frame in the video. YOLO cannot know it,
+            because it is handed bare arrays.
+        has_track_ids: Use the tracker's IDs, instead of numbering the
+            animals from 0.
+    """
+    # Using .cpu() for avoiding crashing program on gpu
+    result = result.cpu().numpy()
+    kp = result.keypoints
+    if kp is None:
+        return FrameKeypoints(
+            frame=frame,
+            xy=np.empty((0, 0, 2), dtype=np.float32),
+            conf=np.empty((0, 0), dtype=np.float32),
+            ids=np.empty(0, dtype=np.int64),
+        )
+    xy = kp.xy.astype(np.float32)
+    # A model trained without per-point visibility gives no confidence.
+    if kp.conf is not None:
+        conf = kp.conf.astype(np.float32)
+    else:
+        conf = np.ones(xy.shape[:2], dtype=np.float32)
+    if not has_track_ids:
+        ids = np.arange(xy.shape[0], dtype=np.int64)
+    elif result.boxes is not None and result.boxes.id is not None:
+        ids = result.boxes.id.astype(np.int64)
+    else:
+        ids = np.full(xy.shape[0], NO_ID, dtype=np.int64)
+    return FrameKeypoints(frame=frame, xy=xy, conf=conf, ids=ids)
 
 
 def _fill_missing_ids(records: list[FrameKeypoints]) -> list[FrameKeypoints]:
@@ -392,6 +375,24 @@ def _fill_missing_ids(records: list[FrameKeypoints]) -> list[FrameKeypoints]:
                 record = replace(record, ids=ids)
         filled.append(record)
     return filled[::-1]
+
+
+def _find_factor_to_8_bit(source: zarr.Array | da.Array, camera: int) -> float:
+    """Find what to multiply a recording by; 1 when it is 8-bit already.
+
+    Values from 0 to 1 are multiplied by 255. Otherwise the brightest value
+    in a sample of frames spread over the recording becomes 255.
+    """
+    if source.dtype == np.uint8:
+        return 1.0
+    step = max(1, source.shape[0] // SAMPLE_FRAMES)
+    if source.ndim == 5:
+        sample = source[::step, camera]
+    else:
+        sample = source[::step]
+    # A single infinite value would make all the others black.
+    sample = np.nan_to_num(np.asarray(sample), posinf=0)
+    return 255.0 / float(sample.max(initial=1))
 
 
 def _scale_to_8_bit(frames: np.ndarray, factor: float) -> np.ndarray:
