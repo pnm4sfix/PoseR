@@ -213,3 +213,23 @@ def test_body_points_clicked_on_a_video_without_poses_are_saved_for_yolo(
 
     label = (tmp_path / "labels" / "fish_000003.txt").read_text().split()
     assert np.allclose(np.array(label[5:], float), [0.2, 0.2, 2, 0.3, 0.3, 2])
+
+
+def test_a_frame_without_an_animal_is_saved_as_such_for_yolo(
+    viewer, open_panel, tmp_path, monkeypatch, messages
+):
+    pose = np.full((3, 5, 10), 50.0)
+    pose[:, :, 3] = np.nan
+    path = _write_pose_file(tmp_path / "fish.h5", ind1=pose)
+    data, analysis = map(open_panel, ("data", "analysis"))
+    _open_file(viewer, data, path, _write_video(tmp_path / "fish.avi"))
+    monkeypatch.setattr(
+        analysis_panel.QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path)
+    )
+    viewer.dims.set_point(0, 3)
+
+    _click(analysis, "Save Current Frame")
+
+    assert (tmp_path / "images" / "fish_000003.png").is_file()
+    assert (tmp_path / "labels" / "fish_000003.txt").read_text() == ""
+    assert "without an animal" in messages[-1]

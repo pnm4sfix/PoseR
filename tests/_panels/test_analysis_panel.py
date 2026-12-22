@@ -225,6 +225,85 @@ def test_an_animal_drawn_by_hand_in_a_missed_frame_is_saved_for_yolo(
     assert label[5::3] == ["0.200000", "0.300000", "0.400000", "0.500000"]
 
 
+@pytest.mark.parametrize("layer_visible", [True, False])
+def test_a_yolo_frame_without_an_animal_says_so(
+    qtbot, tmp_path, monkeypatch, layer_visible
+):
+    # The label was a box around the whole picture, and the message only said Saved.
+    animal = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    animal["x"][:, 2] = animal["y"][:, 2] = np.nan
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    panel._viewer.layers["fish_points"].visible = layer_visible
+    shown = _shown_messages(monkeypatch)
+
+    assert _yolo_label(panel, tmp_path, 2) == []
+    assert "as an example without an animal" in shown[-1]
+    assert _yolo_label(panel, tmp_path, 1) != []
+    assert "without an animal" not in shown[-1]
+
+
+def test_a_false_animal_deleted_by_hand_is_not_exported_for_yolo(
+    qtbot, tmp_path, monkeypatch
+):
+    animal = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    points = panel._viewer.layers["fish_points"]
+    points.selected_data = set(np.flatnonzero(points.data[:, 0] == 2))
+    points.remove_selected()
+
+    assert _yolo_label(panel, tmp_path, 2) == []
+
+
+def test_a_frame_after_the_end_of_the_pose_data_is_not_exported_for_yolo(
+    qtbot, tmp_path, monkeypatch
+):
+    # Nobody looked for an animal there, so it is no example without one.
+    animal = {key: np.full((4, 3), 10.0) for key in ("x", "y", "ci")}
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, {"ind1": animal})
+    shown = _shown_messages(monkeypatch)
+    panel._viewer.dims.set_point(0, 4)
+
+    panel._on_export_frame()
+
+    assert "No pose data found" in shown[-1]
+    assert not (tmp_path / "labels").exists()
+
+
+def test_a_yolo_frame_is_saved_when_another_animals_pose_data_is_shorter(
+    qtbot, tmp_path, monkeypatch
+):
+    # Asking whether the other animal is in the frame crashed.
+    long = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    for values in long.values():
+        values[:, 4] = np.nan
+    short = {key: np.full((4, 2), 20.0) for key in ("x", "y", "ci")}
+    coords_data = {"ind1": long, "ind2": short}
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, coords_data)
+    panel._viewer.layers["fish_points"].visible = False
+    panel.show_entry(panel._session.active)
+
+    assert _yolo_label(panel, tmp_path, 3)[5] == "0.100000"
+    assert _yolo_label(panel, tmp_path, 4) == []
+
+
+def test_a_yolo_frame_with_only_another_animal_is_not_saved_as_empty(
+    qtbot, tmp_path, monkeypatch
+):
+    here = {key: np.full((4, 5), 10.0) for key in ("x", "y", "ci")}
+    away = {key: np.full((4, 5), np.nan) for key in ("x", "y", "ci")}
+    coords_data = {"ind1": here, "ind2": away}
+    panel = _yolo_panel(qtbot, tmp_path, monkeypatch, coords_data)
+    panel._viewer.layers["fish_points"].visible = False
+    shown = _shown_messages(monkeypatch)
+    panel.show_entry(panel._session.active)
+    panel._individual_combo.setCurrentText("ind2")
+
+    panel._on_export_frame()
+
+    assert "ind2 was not found in frame" in shown[-1]
+    assert not (tmp_path / "labels").exists()
+
+
 def _recording(tmp_path, frames: int) -> SessionManager:
     """A session whose active entry holds ind1: 3 nodes over the given frames."""
     session = SessionManager()
