@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from poser._panels import train_panel
@@ -20,21 +21,89 @@ class _Label:
         self.text = text
 
 
-def test_use_session_files_takes_done_entries_as_paths(tmp_path):
-    # pose_path is a str and the file label reads .name from each file, so the
-    # button raised AttributeError as soon as one entry was marked done.
+@pytest.fixture
+def session_panel(qtbot, tmp_path, monkeypatch):
+    """A panel on a session of 10-frame recordings; panel.said records its messages."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     session = SessionManager()
-    session.add(str(tmp_path / "done.h5"))
-    session.add(str(tmp_path / "pending.h5"))
+    session.behaviour_labels = {0: "other", 1: "swim", 4: "turn"}
+    zeros = np.zeros((3, 10))  # (V, T)
+    for name, bout in (
+        ("done", {"start": 2, "end": 5, "label": 1}),
+        ("bare", {"start": 2, "end": 5}),
+        ("pending", {"start": 2, "end": 5, "label": 1}),
+    ):
+        entry = session.add(str(tmp_path / f"{name}.h5"))
+        entry.coords_data = {"ind1": {"x": zeros, "y": zeros, "ci": zeros}}
+        entry.bouts = [bout]
     session.mark_done(0)
-    # The two methods under test, run on a stand-in so no QApplication is needed.
-    panel = SimpleNamespace(_session=session, _file_list_label=_Label())
-    panel._update_file_label = lambda: TrainPanel._update_file_label(panel)
+    session.mark_done(1)
+    panel = TrainPanel(SimpleNamespace(), session=session)
+    qtbot.addWidget(panel)
+    panel.said = []
+    boxes = {
+        kind: lambda *args: panel.said.append(args[2]) or panel.answer
+        for kind in ("information", "warning", "critical", "question")
+    }
+    panel.answer = 1
+    monkeypatch.setattr(
+        train_panel, "QMessageBox", SimpleNamespace(Yes=1, No=2, **boxes)
+    )
+    return panel
 
-    TrainPanel._on_use_session_files(panel)
 
-    assert panel._training_files == [tmp_path / "done.h5"]
-    assert panel._file_list_label.text == "1 file(s): done.h5"
+def _use_session_files(panel: TrainPanel, qtbot) -> None:
+    panel._btn_use_session.click()
+    qtbot.waitUntil(panel._btn_use_session.isEnabled, timeout=10_000)
+
+
+def test_use_session_files_trains_on_the_labels_of_done_entries(
+    session_panel, qtbot, tmp_path, caplog
+):
+    # It handed over the pose files, which hold no labels, so training always failed.
+    caplog.set_level(logging.INFO, logger="poser")
+    training = tmp_path / "data" / "training"
+
+    _use_session_files(session_panel, qtbot)
+
+    assert session_panel._training_files == [training / "done_pose.npy"]
+    assert np.load(training / "done_labels.npy").tolist()[:6] == [0, 0, 1, 1, 1, 0]
+    assert session_panel._file_list_label.text() == "1 file(s): done_pose.npy"
+    assert session_panel._num_class_spin.value() == 5  # labels 0 to 4
+    [message] = session_panel.said
+    assert str(training) in message
+    assert "bare: no bout is labelled" in message
+    [record] = [r for r in caplog.records if "Training files set" in r.getMessage()]
+    assert record.levelno == logging.INFO
+    assert record.getMessage().endswith(f"{training / 'done_pose.npy'}")
+
+
+def test_training_files_of_an_earlier_day_are_replaced_only_after_a_question(
+    session_panel, qtbot, tmp_path
+):
+    saved = tmp_path / "data" / "training" / "done_pose.npy"
+    saved.parent.mkdir(parents=True)
+    saved.write_text("saved before")
+    session_panel.answer = 2  # No
+
+    _use_session_files(session_panel, qtbot)
+
+    [question] = session_panel.said
+    assert question == "done_pose.npy already exists. Replace it and its labels?"
+    assert saved.read_text() == "saved before"
+    assert session_panel._training_files == []
+    assert session_panel._file_list_label.text() == "No files selected."
+
+
+def test_use_session_files_without_any_label_says_what_to_do(session_panel, qtbot):
+    session_panel._session.entries[0].bouts = []
+
+    _use_session_files(session_panel, qtbot)
+
+    [message] = session_panel.said
+    assert "done: no bout is labelled" in message
+    assert "Annotation panel" in message
+    assert session_panel._training_files == []
 
 
 def test_training_runs_are_written_under_data_runs(tmp_path, monkeypatch):
@@ -110,23 +179,6 @@ def test_launching_training_logs_its_command(tmp_path, monkeypatch, caplog):
     message = record.getMessage()
     assert f"train {tmp_path / 'training' / 'rec_pose.npy'} --epochs 1" in message
     assert f"--output {tmp_path / 'data' / 'runs'}" in message
-
-
-def test_session_files_chosen_for_training_are_logged_in_full(tmp_path, caplog):
-    caplog.set_level(logging.DEBUG, logger="poser")
-    session = SessionManager()
-    session.add(str(tmp_path / "done.h5"))
-    session.add(str(tmp_path / "pending.h5"))
-    session.mark_done(0)
-    panel = SimpleNamespace(_session=session, _file_list_label=_Label())
-    panel._update_file_label = lambda: TrainPanel._update_file_label(panel)
-
-    TrainPanel._on_use_session_files(panel)
-
-    [record] = [r for r in caplog.records if "Training files set" in r.getMessage()]
-    assert record.name == "poser._panels.train_panel"
-    assert record.levelno == logging.INFO
-    assert record.getMessage().endswith(f"session file(s): {tmp_path / 'done.h5'}")
 
 
 def test_starting_without_training_files_logs_why_nothing_ran(monkeypatch, caplog):

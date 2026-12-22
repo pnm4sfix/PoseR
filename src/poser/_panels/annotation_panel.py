@@ -11,7 +11,6 @@ Features:
 """
 from __future__ import annotations
 
-import json
 import logging
 from functools import partial
 from pathlib import Path
@@ -39,7 +38,6 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from poser.core.preprocessing import fill_missing
 from poser.core.scoring import (
     bout_classes,
     class_names_from_checkpoint,
@@ -47,6 +45,7 @@ from poser.core.scoring import (
 )
 from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import resolve_output_dir
+from poser.core.training_files import save_training_files
 
 log = logging.getLogger(__name__)
 
@@ -829,7 +828,14 @@ class AnnotationPanel(QWidget):
 
         try:
             saved = [
-                self._save_training_files(out, name, individual)
+                save_training_files(
+                    entry,
+                    individual,
+                    self._current_bouts,
+                    self._session.behaviour_labels,
+                    out,
+                    name,
+                )
                 for name, individual in zip(stems, individuals, strict=True)
             ]
         except Exception as exc:
@@ -846,77 +852,6 @@ class AnnotationPanel(QWidget):
             f"  PoseDataset(data=np.load('{stems[0]}_pose.npy'),\n"
             f"              labels=np.load('{stems[0]}_labels.npy'),\n"
             f"              preprocess_frame=True, window_size=12)"
-        )
-
-    def _save_training_files(self, out: Path, stem: str, individual: str) -> str:
-        """Save one animal's pose, labels and schema; return a line about each file."""
-        ind_data = self._entry.coords_data[individual]
-        bouts = [b for b in self._current_bouts if self._individual_of(b) == individual]
-
-        # Build CTVM array: C=3 (x, y, ci), T=frames, V=nodes, M=1
-        x = np.array(ind_data["x"])   # (V, T)
-        y = np.array(ind_data["y"])   # (V, T)
-        ci = np.array(ind_data["ci"]) # (V, T)
-        V, T = x.shape
-
-        # Stack to (C, T, V, M=1)
-        pose = fill_missing(np.stack([x, y, ci], axis=0))  # (3, V, T)
-        pose = pose.transpose(0, 2, 1)        # (3, T, V)
-        pose = pose[:, :, :, np.newaxis]       # (3, T, V, 1) = (C, T, V, M)
-
-        # Build per-frame label array
-        # -1 = detected but unlabelled (ignored during training)
-        #  0 = other (not in any bout, or in a bout labelled other)
-        # >0 = class label
-        labels = np.zeros(T, dtype=np.int64)
-        for b in bouts:
-            lbl = b.get("label", -1)
-            start = max(0, int(b["start"]))
-            end = min(T, int(b["end"]))
-            labels[start:end] = lbl  # -1 preserved for unlabelled bouts
-
-        schema = dict(self._session.behaviour_labels)  # label 0 is always "other"
-
-        np.save(str(out / f"{stem}_pose.npy"), pose)
-        np.save(str(out / f"{stem}_labels.npy"), labels)
-        with open(out / f"{stem}_schema.json", "w") as fh:
-            json.dump({str(k): v for k, v in schema.items()}, fh, indent=2)
-
-        labelled_frames = int((labels > 0).sum())
-        unlabelled_frames = int((labels == -1).sum())
-        last_end = max(int(b["end"]) for b in bouts)
-        if last_end > T:
-            log.warning(
-                "Training labels have %d frames, shorter than the last bout end %d; "
-                "bout frames from %d on are not saved",
-                T,
-                last_end,
-                T,
-            )
-        log.info(
-            "Saved training data from %s (individual %s) to %s_pose.npy, "
-            "%s_labels.npy and %s_schema.json: pose %s (C, T, V, M), %d/%d frames "
-            "labelled, %d unlabelled (-1), schema %s",
-            self._entry.pose_path,
-            individual,
-            out / stem,
-            out / stem,
-            out / stem,
-            pose.shape,
-            labelled_frames,
-            T,
-            unlabelled_frames,
-            schema,
-        )
-        values, counts = np.unique(labels, return_counts=True)
-        log.debug(
-            "Saved frames per label: %s", dict(zip(values.tolist(), counts.tolist()))
-        )
-        return (
-            f"  {stem}_pose.npy    \u2014 shape {pose.shape}  (C, T, V, M)\n"
-            f"  {stem}_labels.npy  \u2014 {labelled_frames}/{T} frames labelled"
-            + (f", {unlabelled_frames} unlabelled (-1)" if unlabelled_frames else "") + "\n"
-            f"  {stem}_schema.json \u2014 {len(schema)} classes\n"
         )
 
     # ------------------------------------------------------------------

@@ -12,6 +12,7 @@ from qtpy.QtWidgets import QPushButton
 
 from poser._panels import analysis_panel, annotation_panel, metrics_panel, train_panel
 from poser.core.dataset import PoseDataset
+from poser.core.io import save_coords_as
 from poser.core.session import get_session
 
 V = 9
@@ -302,6 +303,59 @@ def test_frames_saved_one_by_one_train_a_decoder(
     assert done.returncode == 0, done.stdout + done.stderr
 
     np.save(tmp_path / "new_pose.npy", _film(behaviours, seed=3))
+    checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
+    done = run_poser(
+        "predict-npy", "new_pose.npy", "-w", checkpoint, "-o", "new.npy", "-d", "cpu"
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    names = np.array(["other", "swim", "turn"])[np.load(tmp_path / "new.npy")]
+    assert (names == behaviours).mean() > 0.8
+
+
+def test_the_labels_of_a_loaded_session_train_a_decoder_from_the_panel(
+    viewer, open_panel, run_poser, qtbot, tmp_path, data_dir, monkeypatch
+):
+    behaviours = np.repeat(["swim", "turn"] * 10, 15)
+    bouts = [
+        {"start": start, "end": start + 15, "label": 1 + number % 2}
+        for number, start in enumerate(range(0, len(behaviours), 15))
+    ]
+    # The third recording is done, but nobody labelled its bouts.
+    files, entries = ("monday/fish.h5", "tuesday/fish.h5", "tuesday/bare.h5"), []
+    for seed, name in enumerate(files):
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        x, y, ci = _film(behaviours, seed)[..., 0].swapaxes(1, 2)
+        save_coords_as({"ind1": {"x": x, "y": y, "ci": ci}}, path)
+        entry = {"pose_path": str(path), "status": "done"}
+        entries.append({**entry, "bouts": [] if "bare" in name else bouts})
+    names = {"0": "other", "1": "swim", "2": "turn"}
+    saved = {"entries": entries, "active_idx": None, "behaviour_labels": names}
+    (tmp_path / "session.json").write_text(json.dumps(saved))
+    get_session(viewer).load(tmp_path / "session.json")
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(yaml.safe_dump(CONFIG))
+    monkeypatch.setattr(
+        train_panel.QFileDialog, "getOpenFileName", lambda *args: (str(config), "")
+    )
+    said = []
+    monkeypatch.setattr(
+        train_panel.QMessageBox, "information", lambda *args: said.append(args[2])
+    )
+    panel = open_panel("train")
+    buttons = {button.text(): button for button in panel.findChildren(QPushButton)}
+
+    buttons["Browse config YAML…"].click()
+    buttons["Use session files (done only)"].click()
+    qtbot.waitUntil(lambda: "file(s)" in panel._file_list_label.text(), timeout=20_000)
+    panel._run_name_edit.setText("run")
+    panel._btn_train.click()
+    qtbot.waitUntil(panel._btn_train.isEnabled, timeout=60_000)
+
+    log = panel._log_text.toPlainText()
+    assert "Training completed successfully" in log, log
+    assert "bare: no bout is labelled" in said[-1]
+    np.save(tmp_path / "new_pose.npy", _film(behaviours, seed=5))
     checkpoint = data_dir / "runs" / "run" / "checkpoints" / "last.ckpt"
     done = run_poser(
         "predict-npy", "new_pose.npy", "-w", checkpoint, "-o", "new.npy", "-d", "cpu"

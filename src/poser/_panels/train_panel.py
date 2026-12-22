@@ -12,10 +12,13 @@ import logging
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import List, Optional
 
 import napari
+from napari.qt.threading import thread_worker
 from qtpy.QtCore import Qt, Signal
 from qtpy.QtWidgets import (
     QCheckBox,
@@ -36,6 +39,11 @@ from qtpy.QtWidgets import (
 from poser.core.schemas.training import BehaviourSchema, TrainingConfig
 from poser.core.session import SessionManager
 from poser.core.settings import resolve_output_dir
+from poser.core.training_files import (
+    TrainingPlan,
+    plan_training_files,
+    save_planned_files,
+)
 
 log = logging.getLogger(__name__)
 
@@ -90,9 +98,9 @@ class TrainPanel(QWidget):
         btn_add_numpy.clicked.connect(self._on_add_numpy_folder)
         data_lay.addWidget(btn_add_numpy)
 
-        btn_use_session = QPushButton("Use session files (done only)")
-        btn_use_session.clicked.connect(self._on_use_session_files)
-        data_lay.addWidget(btn_use_session)
+        self._btn_use_session = QPushButton("Use session files (done only)")
+        self._btn_use_session.clicked.connect(self._on_use_session_files)
+        data_lay.addWidget(self._btn_use_session)
 
         self._file_list_label = QLabel("No files selected.")
         self._file_list_label.setStyleSheet("font-size: 10px; color: grey;")
@@ -266,7 +274,7 @@ class TrainPanel(QWidget):
             )
 
     def _on_use_session_files(self) -> None:
-        done = [Path(e.pose_path) for e in self._session.entries if e.status == "done"]
+        done = [e for e in self._session.entries if e.status == "done"]
         log.debug(
             "Use session files clicked: %d of %d session files are marked done",
             len(done),
@@ -280,13 +288,78 @@ class TrainPanel(QWidget):
             QMessageBox.information(self, "No done files",
                                     "Mark files as 'done' in the Data panel first.")
             return
-        self._training_files = done
-        self._update_file_label()
-        log.info(
-            "Training files set to %d done session file(s): %s",
-            len(done),
-            ", ".join(str(p) for p in done),
+        self._run_worker(plan_training_files, done, then=self._on_files_planned)
+
+    def _on_files_planned(self, plan: TrainingPlan) -> None:
+        left_out = "".join(f"\n  {line}" for line in plan.left_out)
+        if not plan.animals:
+            log.warning("No done file has usable labels; training files unchanged")
+            QMessageBox.warning(
+                self,
+                "Nothing to train on",
+                f"None of the files marked done can be used:{left_out}\n\n"
+                "Label their bouts in the Annotation panel, and check that their pose "
+                "files are where they were.",
+            )
+            return
+        out = resolve_output_dir("training")
+        names = [f"{stem}_pose.npy" for stem in plan.animals]
+        taken = [name for name in names if (out / name).exists()]
+        if taken:
+            one = len(taken) == 1
+            reply = QMessageBox.question(
+                self,
+                "Replace files",
+                f"{', '.join(taken)} already {'exists' if one else 'exist'}. "
+                f"Replace {'it and its' if one else 'them and their'} labels?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if reply != QMessageBox.Yes:
+                log.debug("Use session files cancelled: %s exist", taken)
+                return
+        self._run_worker(
+            save_planned_files,
+            plan,
+            dict(self._session.behaviour_labels),
+            out,
+            then=partial(self._on_files_saved, left_out),
         )
+
+    def _on_files_saved(self, left_out: str, files: list[Path]) -> None:
+        self._training_files = files
+        self._update_file_label()
+        self._set_num_classes(files)
+        log.info(
+            "Training files set to %d animal(s) of done session files: %s",
+            len(files),
+            ", ".join(str(p) for p in files),
+        )
+        names = "".join(f"\n  {file.name}" for file in files)
+        QMessageBox.information(
+            self,
+            "Ready to train",
+            f"Saved the labelled poses to {files[0].parent}:{names}"
+            + (f"\n\nNot used:{left_out}" if left_out else ""),
+        )
+
+    def _run_worker(self, function: Callable, *args, then: Callable) -> None:
+        """Run function off the UI thread and pass what it returns to then."""
+
+        def finish(result: object) -> None:
+            self._btn_use_session.setEnabled(True)
+            then(result)  # may start the next worker, which disables the button again
+
+        self._btn_use_session.setEnabled(False)
+        worker = thread_worker(function)(*args)
+        worker.returned.connect(finish)
+        worker.errored.connect(self._on_worker_errored)
+        self._worker = worker
+        worker.start()
+
+    def _on_worker_errored(self, exc: Exception) -> None:
+        self._btn_use_session.setEnabled(True)
+        log.error("Could not save the session files for training", exc_info=exc)
+        QMessageBox.critical(self, "Export failed", str(exc))
 
     def _on_browse_config(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
