@@ -448,10 +448,17 @@ class ST_GCN_18(LightningModule):
             preds = torch.sigmoid(output.flatten())
             acc = binary_accuracy(preds, y)
         else:
+            # Unlabelled frames (-1) count neither in the loss nor in the accuracy.
+            labelled = y >= 0
+            if not labelled.any():
+                return None  # the loss of no labelled frames is NaN
             loss = F.cross_entropy(output, y, weight=self.class_weights, ignore_index=-1)
             preds = torch.argmax(output, dim=1)
             acc = accuracy(
-                preds, y, task="multiclass", num_classes=self.num_classes
+                preds[labelled],
+                y[labelled],
+                task="multiclass",
+                num_classes=self.num_classes,
             )
         self.log(
             "train_loss",

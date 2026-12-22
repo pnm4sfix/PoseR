@@ -54,3 +54,29 @@ def test_class_weights_reach_the_training_loss(monkeypatch, class_weights):
 def test_a_wrong_number_of_class_weights_is_rejected():
     with pytest.raises(ValueError, match="1 class_weights .* 3 classes"):
         _with_class_weights([5.0])
+
+
+def test_unlabelled_frames_do_not_count_in_the_training_accuracy(monkeypatch):
+    # The accuracy took -1 for one more class, which stopped the training.
+    model = ST_GCN_18.from_training_config(TrainingConfig())
+    model.on_train_start()
+    logged = {}
+    monkeypatch.setattr(
+        model, "log", lambda name, value, **kwargs: logged.update({name: value})
+    )
+    output = torch.tensor([[2.0, 0.0], [0.0, 2.0], [2.0, 0.0], [2.0, 0.0]])
+    monkeypatch.setattr(model, "forward", lambda clips: output)
+
+    model.training_step((None, torch.tensor([0, 1, 1, -1])), 0)
+
+    assert logged["train_acc"] == pytest.approx(2 / 3)
+
+
+def test_a_batch_without_labelled_frames_is_not_trained_on(monkeypatch):
+    # The loss of no frames is NaN, and one step with it ruins every weight.
+    model = ST_GCN_18.from_training_config(TrainingConfig())
+    model.on_train_start()
+    monkeypatch.setattr(model, "log", lambda *args, **kwargs: None)
+    clips = torch.randn(2, 3, 10, 9, 1)
+
+    assert model.training_step((clips, torch.tensor([-1, -1])), 0) is None
