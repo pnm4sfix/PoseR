@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import torch
 import yaml
 from typer.testing import CliRunner
 
@@ -130,3 +131,27 @@ def test_a_decoder_tells_sizes_apart_when_the_config_keeps_the_size(train, decod
     assert done.returncode == 0, done.stdout + done.stderr
 
     assert (decode(film(2)) == large).mean() > 0.8
+
+
+@pytest.mark.parametrize(
+    ("scheduler", "last_rate"),
+    [("step", 1e-5), ("reduce_on_plateau", 1e-3)],  # 3 epochs are no plateau yet
+)
+def test_the_learning_rate_follows_the_chosen_scheduler(
+    train, data_dir, scheduler, last_rate
+):
+    labels = np.arange(40) % 2
+
+    done = train(
+        _swim(1, labels, bend=0.2),
+        labels,
+        trainer={"max_epochs": 3},
+        optimiser={"scheduler": scheduler, "learning_rate": 1e-3},
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    checkpoint = torch.load(
+        data_dir / "runs" / "run" / "checkpoints" / "last.ckpt", weights_only=False
+    )
+    [group] = checkpoint["optimizer_states"][0]["param_groups"]
+    assert group["lr"] == pytest.approx(last_rate)
