@@ -13,6 +13,7 @@ from poser.core.exceptions import (
     UnsupportedFormatError,
 )
 from poser.core.io import (
+    animal_file_stem,
     convert_dlc_to_ctvm,
     read_classification_h5,
     read_coords,
@@ -338,3 +339,9 @@ def test_convert_dlc_to_ctvm_rejects_other_extensions(tmp_path):
     with pytest.raises(UnsupportedFormatError) as excinfo:
         convert_dlc_to_ctvm(path)
     assert isinstance(excinfo.value, PoseFormatError)
+
+
+def test_an_animals_name_becomes_part_of_a_file_name_that_windows_takes():
+    assert animal_file_stem("rec", "male/1") == "rec_male_1"
+    assert animal_file_stem("rec", '<a>:"b"\\|?*') == "rec__a___b_____"
+    assert animal_file_stem("rec", "Mäuse 2 (alt)") == "rec_Mäuse 2 (alt)"

@@ -38,6 +38,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from poser.core.io import animal_file_stem
 from poser.core.scoring import (
     bout_classes,
     class_names_from_checkpoint,
@@ -808,7 +809,7 @@ class AnnotationPanel(QWidget):
         log.debug("Training data file chosen: %s; saving as %s_*", path, out / stem)
         stems = [stem]
         if len(individuals) > 1:
-            stems = [f"{stem}_{individual}" for individual in individuals]
+            stems = [animal_file_stem(stem, individual) for individual in individuals]
             # The save dialog asked only about the name chosen there.
             taken = [f"{s}_pose.npy" for s in stems if (out / f"{s}_pose.npy").exists()]
             if taken:

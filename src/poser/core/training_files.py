@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .io import read_coords
+from .io import animal_file_stem, read_coords
 from .preprocessing import fill_missing
 from .session import SessionEntry
 
@@ -56,7 +56,9 @@ def plan_training_files(entries: list[SessionEntry]) -> TrainingPlan:
         name = entry.stem
         folder = Path(entry.pose_path).parent.name
         for number in count(1):
-            stems = [f"{name}_{i}" for i in found] if len(found) > 1 else [name]
+            stems = [name]
+            if len(found) > 1:
+                stems = [animal_file_stem(name, individual) for individual in found]
             if taken.isdisjoint(stem.lower() for stem in stems):
                 break
             name = f"{folder}_{entry.stem}" + (f"_{number}" if number > 1 else "")

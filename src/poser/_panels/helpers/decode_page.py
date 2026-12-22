@@ -27,6 +27,7 @@ from qtpy.QtWidgets import (
 
 from poser._panels.helpers.option_help import help_button
 from poser.core.inference import Inference, predictions_file_name
+from poser.core.io import animal_file_stem
 from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import resolve_device, resolve_output_dir, settings
 
@@ -270,7 +271,8 @@ class DecodePage(QWidget):
                         animal_prefix = f"{prefix}, {individual}"
                         stem = output.name.removesuffix(".npy")
                         stem = stem.removesuffix("_predictions")
-                        path = output.with_name(f"{stem}_{individual}_predictions.npy")
+                        stem = animal_file_stem(stem, individual)
+                        path = output.with_name(f"{stem}_predictions.npy")
                         if path in outputs:
                             raise ValueError(
                                 f"{path.name} is also the predictions file of another "

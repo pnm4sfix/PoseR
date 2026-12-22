@@ -144,11 +144,13 @@ def test_each_labelled_animal_gets_its_own_training_files(tmp_path, monkeypatch)
         ),
     )
     panel = _two_animals(tmp_path)
-    panel._entry.coords_data["ind3"] = panel._entry.coords_data["ind1"]
+    poses = panel._entry.coords_data
+    poses["ind3"] = poses["ind1"]
+    poses["ind/2"] = poses.pop("ind2")  # DeepLabCut allows a name that no file can have
     panel._current_bouts = [
         {"start": 2, "end": 5, "label": 1},  # from an older session file: ind1
-        {"start": 4, "end": 6, "label": 0, "individual": "ind2"},
-        {"start": 6, "end": 8, "individual": "ind2"},
+        {"start": 4, "end": 6, "label": 0, "individual": "ind/2"},
+        {"start": 6, "end": 8, "individual": "ind/2"},
         {"start": 7, "end": 9, "individual": "ind3"},  # nothing labelled, not saved
     ]
 
@@ -158,18 +160,18 @@ def test_each_labelled_animal_gets_its_own_training_files(tmp_path, monkeypatch)
         "fish_ind1_labels.npy",
         "fish_ind1_pose.npy",
         "fish_ind1_schema.json",
-        "fish_ind2_labels.npy",
-        "fish_ind2_pose.npy",
-        "fish_ind2_schema.json",
+        "fish_ind_2_labels.npy",
+        "fish_ind_2_pose.npy",
+        "fish_ind_2_schema.json",
     ]
     for name, at, frames in (
         ("ind1", 1.0, [0, 0, 1, 1, 1, 0, 0, 0, 0, 0]),
-        ("ind2", 2.0, [0, 0, 0, 0, 0, 0, -1, -1, 0, 0]),
+        ("ind_2", 2.0, [0, 0, 0, 0, 0, 0, -1, -1, 0, 0]),
     ):
         assert np.unique(np.load(tmp_path / f"fish_{name}_pose.npy")).tolist() == [at]
         assert np.load(tmp_path / f"fish_{name}_labels.npy").tolist() == frames
     assert [text[:29] for text in asked] == ["1 bout is still unlabelled. I"]
-    assert "training data of ind1, ind2 " in shown[0]
+    assert "training data of ind1, ind/2 " in shown[0]
 
 
 def test_files_of_several_animals_are_replaced_only_after_a_question(

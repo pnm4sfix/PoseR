@@ -267,6 +267,30 @@ def test_recordings_named_with_a_dot_keep_their_own_predictions(
     assert len(pd.read_csv(saved / "fish.day2_predictions.csv")) == 9 * 15
 
 
+def test_animals_with_names_that_no_file_can_have_get_their_own_predictions(
+    decoder, run_poser, tmp_path, data_dir
+):
+    # DeepLabCut lets a person call an animal male/1.
+    names = ["male/1", "female/2"]
+    films = [_swim(seed=seed, bouts=9) for seed in (2, 3)]
+    values = np.concatenate(
+        [np.stack([fish["x"], fish["y"], fish["ci"]], axis=1) for fish, _ in films]
+    )  # (body points of both animals, 3, T)
+    columns = pd.MultiIndex.from_product(
+        [["model"], names, [f"point{v}" for v in range(V)], ["x", "y", "likelihood"]],
+        names=["scorer", "individuals", "bodyparts", "coords"],
+    )
+    table = pd.DataFrame(values.reshape(len(columns), -1).T, columns=columns)
+    table.to_hdf(tmp_path / "pair.h5", key="df_with_missing")
+
+    done = run_poser("predict-npy", "pair.h5", "--checkpoint", decoder)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    for name, (_, labels) in zip(("male_1", "female_2"), films):
+        saved = data_dir / "predictions" / f"pair_{name}_predictions.npy"
+        assert (np.load(saved) == labels).mean() > 0.6
+
+
 def test_the_memory_setting_works_in_the_inference_panel(
     decoder, viewer, open_panel, qtbot, monkeypatch, tmp_path
 ):
