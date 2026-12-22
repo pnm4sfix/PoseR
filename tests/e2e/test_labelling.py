@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 import tables
@@ -34,10 +35,21 @@ def _write_pose_file(path: Path, **animals: np.ndarray) -> Path:
     return path
 
 
-def _open_file(viewer, data, path: Path):
+def _write_video(path: Path) -> Path:
+    """Write 10 black frames, 200 pixels wide and 100 high."""
+    writer = cv2.VideoWriter(
+        str(path), cv2.VideoWriter_fourcc(*"MJPG"), 25, (200, 100)
+    )
+    for _ in range(10):
+        writer.write(np.zeros((100, 200, 3), np.uint8))
+    writer.release()
+    return path
+
+
+def _open_file(viewer, data, path: Path, video: Path | str = ""):
     """Add a pose file and activate it in the Data panel; return its session entry."""
     session = get_session(viewer)
-    session.add(path)
+    session.add(path, video)
     data._refresh_table()
     data._session_list.setCurrentRow(len(session.entries) - 1)
     _click(data, "Activate")
@@ -150,3 +162,54 @@ def test_a_deeplabcut_frame_is_saved_before_any_bout_is_detected(
     [pose], _ = load_classification_frames(tmp_path / "frames.h5")  # (C, V)
     x = entry.coords_data["individual1"]["x"].to_numpy()  # (V, T)
     assert np.allclose(pose[0], x[:, 100])
+
+
+def test_a_frame_with_a_hidden_body_point_is_saved_for_yolo(
+    viewer, open_panel, tmp_path, monkeypatch, messages
+):
+    x = np.array([20.0, 40.0, 60.0, 80.0, 100.0])  # one per body point
+    pose = np.stack([x, x / 2, np.ones(5)])[..., None].repeat(10, axis=2)  # (3, V, T)
+    pose[:, 2, 3] = np.nan  # the third point was not found in frame 3
+    path = _write_pose_file(tmp_path / "fish.h5", ind1=pose)
+    data, analysis = map(open_panel, ("data", "analysis"))
+    _open_file(viewer, data, path, _write_video(tmp_path / "fish.avi"))
+    monkeypatch.setattr(
+        analysis_panel.QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path)
+    )
+    viewer.dims.set_point(0, 3)
+
+    _click(analysis, "Save Current Frame")
+
+    label = tmp_path / "labels" / "fish_000003.txt"
+    saved = np.array(label.read_text().split(), float)[5:].reshape(-1, 3)
+    share = [0.1, 0.2, 0, 0.4, 0.5]  # of the width and of the height
+    assert np.allclose(saved, np.transpose([share, share, [2, 2, 0, 2, 2]]))
+
+    points = viewer.layers["fish_points"]
+    last = np.flatnonzero((points.data[:, 0] == 3) & (points.data[:, 2] == 100))
+    moved = points.data.copy()
+    moved[last, 2] = 120
+    points.data = moved  # dragged to its right place by hand
+    _click(analysis, "Save Current Frame")
+
+    saved = np.array(label.read_text().split(), float)[5:].reshape(-1, 3)
+    assert np.allclose(saved[:, 0], [0.1, 0.2, 0, 0.4, 0.6])
+
+
+def test_body_points_clicked_on_a_video_without_poses_are_saved_for_yolo(
+    viewer, open_panel, tmp_path, monkeypatch, messages
+):
+    data, analysis = map(open_panel, ("data", "analysis"))
+    _open_file(viewer, data, "", _write_video(tmp_path / "fish.avi"))
+    monkeypatch.setattr(
+        analysis_panel.QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path)
+    )
+    points = viewer.add_points(ndim=3)
+    for frame, y, x in ((3, 20, 40), (3, 30, 60), (5, 40, 80)):
+        points.add([frame, y, x])
+    viewer.dims.set_point(0, 3)
+
+    _click(analysis, "Save Current Frame")
+
+    label = (tmp_path / "labels" / "fish_000003.txt").read_text().split()
+    assert np.allclose(np.array(label[5:], float), [0.2, 0.2, 2, 0.3, 0.3, 2])
