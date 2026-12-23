@@ -5,6 +5,8 @@ import { make, makeCopyButton } from "./elements.js";
 import { makeAddress } from "./pages.js";
 
 const REPOSITORY = "https://github.com/pnm4sfix/PoseR/blob/main/docs/";
+/** At the end of every caption. */
+const VERSION = /\s*PoseR \d\S*$/;
 
 /**
  * Write one page.
@@ -70,6 +72,9 @@ function framePicture(image, page) {
   const caption = paragraph?.querySelector(":scope > em:last-child");
   if (!caption) return;
   const words = make("figcaption", {}, ...caption.childNodes);
+  // The version tells who changes the docs which pictures are old. Readers find it once,
+  // on the start page.
+  words.lastChild.textContent = words.lastChild.textContent.replace(VERSION, "");
   paragraph.replaceWith(make("figure", {}, image, words));
 }
 

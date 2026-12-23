@@ -46,25 +46,29 @@ export function writeContents(page, article, signal) {
   addEventListener("scroll", mark, { passive: true, signal });
 }
 
-/** Link to the page before this one and to the next, without the overviews. */
+/**
+ * Link to the page before this one and to the next, without the overviews. A guide that
+ * says itself what comes next has no second link to the next page.
+ */
 export function writeNeighbours(page, pages) {
   const texts = pages.filter(({ text }) => text);
   const place = texts.indexOf(page);
-  const before = writeNeighbour(texts[place - 1], "Before");
-  const next = writeNeighbour(texts[place + 1], "Next");
+  const saysNext = /^## Next$/m.test(page.text);
+  const before = writeNeighbour(texts[place - 1], "before", "Previous page");
+  const next = saysNext ? "" : writeNeighbour(texts[place + 1], "next", "Next page");
   return make(
     "nav",
-    { className: "neighbours", ariaLabel: "Before and next" },
+    { className: "neighbours", ariaLabel: "Previous and next page" },
     before,
     next,
   );
 }
 
-function writeNeighbour(page, word) {
+function writeNeighbour(page, side, words) {
   if (!page) return "";
   const link = writeLink(page);
-  link.className = word.toLowerCase();
-  link.prepend(make("small", {}, word));
+  link.className = side;
+  link.prepend(make("small", {}, words));
   return link;
 }
 
