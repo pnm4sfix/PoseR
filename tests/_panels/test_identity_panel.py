@@ -194,8 +194,8 @@ def test_after_training_the_doubtful_pieces_are_listed(panel, qtbot, monkeypatch
 
     assert "3 of them may be wrong" in _says(panel)
     # The dots have moved from the middle of the animals to their heads.
-    dot, middle = panel._layers._names.data[0], panel._layers.project.pipeline
-    assert dot[2] != middle.recording.center[0, 0]
+    dot, middle = panel._layers._names.data[-1], panel._layers.project.pipeline
+    assert dot[2] != middle.recording.center[-1, 0]
     lines = [panel._pieces.item(row).text() for row in range(3)]
     assert [line.split(" ·")[0] for line in lines] == ["A1 0.20", "A3 0.50", "A3 0.90"]
 

@@ -59,16 +59,21 @@ class IdentityLayers(QObject):
         )
         self._outlines.contour = 1
         self._outlines.editable = False
+        count = len(recording)
         self._names = Points(
-            np.column_stack([recording.moment, recording.center[:, ::-1]]),
+            self._place_names(recording.center),
             name=session.claim_layer_name(entry, "names"),
             scale=(step, 1, 1),
             translate=(_DELAY, 0, 0),
             size=recording.body_length / 8,
             face_color="transparent",
             border_width=0,
-            features={"label": [""] * len(recording)},
-            text={"string": "{label}", "color": "white", "anchor": "upper_left"},
+            features={"label": [""] * 2 * count},
+            text={
+                "string": "{label}",
+                "color": ["black"] * count + ["white"] * count,
+                "anchor": "upper_left",
+            },
         )
         self._names.editable = False
         self._shows_heads = False
@@ -81,7 +86,8 @@ class IdentityLayers(QObject):
             edge_color="white",
             edge_width=2,
         )
-        for layer in (self._nests, self._names, self._outlines):
+        # An outline above the names would cut off their first letters.
+        for layer in (self._nests, self._outlines, self._names):
             viewer.add_layer(layer)
         for digit in range(len(COLOURS) + 1):
             self._outlines.bind_key(
@@ -119,17 +125,17 @@ class IdentityLayers(QObject):
         labels = np.array([project.describe(p) for p in range(len(names))], object)
         if chosen is not None and not labels[chosen]:
             labels[chosen] = "?"
-        self._names.features = {"label": labels[piece]}
+        self._names.features = {"label": np.tile(labels[piece], 2)}
         # A dot in the middle of the body would only hide the marks of the animal.
         if self._shows_heads:
-            self._names.face_color = np.array(colours, object)[piece].tolist()
+            dots = np.array(colours, object)[piece].tolist()
+            self._names.face_color = ["transparent"] * len(dots) + dots
 
     def show_heads(self) -> None:
         """Move the names from the middle of the animals to their heads, with a dot."""
         pipeline = self.project.pipeline
         places = pipeline.recording.place_body_points(pipeline.head_right)
-        moment = pipeline.recording.moment
-        self._names.data = np.column_stack([moment, places[:, 0, ::-1]])
+        self._names.data = self._place_names(places[:, 0])
         self._shows_heads = True
 
     def go_to(self, piece: int) -> None:
@@ -170,6 +176,19 @@ class IdentityLayers(QObject):
         for layer in (self._outlines, self._names, self._nests):
             if layer in self._viewer.layers:
                 self._viewer.layers.remove(layer)
+
+    def _place_names(self, places: np.ndarray) -> np.ndarray:
+        """Return the points of all shadows, and then those of the names above them.
+
+        Without a dark shadow, nobody can read a white name on bright bedding.
+
+        Args:
+            places: The place of each name as x, y in the video, (P, 2).
+        """
+        recording = self.project.pipeline.recording
+        names = np.column_stack([recording.moment, places[:, ::-1]])
+        away = recording.body_length / 80
+        return np.concatenate([names + [0, away, away], names])
 
     def _on_nests_changed(self, _event: Event) -> None:
         self.project.nests = [corners[:, ::-1] for corners in self._nests.data]

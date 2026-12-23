@@ -103,7 +103,7 @@ def test_halfway_between_two_masks_every_animal_has_one_name(layers):
         layers._viewer.dims.set_point(0, frame)
 
         places = layers._names._view_data
-        assert len(places) == 3
+        assert len(places) == 6  # three names and their shadows
         # The outlines on the screen belong to the same mask image as the names.
         for y, x in places:
             assert layers._outlines.get_value((frame, y, x), world=True)
@@ -128,7 +128,30 @@ def test_no_dot_covers_the_marks_before_the_heads_are_found(layers):
     layers.show_heads()
     layers.refresh(chosen=0)
 
-    assert np.allclose(layers._names.face_color[0], [1, 1, 1, 1])
+    shadow, name = np.split(layers._names.face_color, 2)
+    assert (shadow[:, 3] == 0).all()
+    assert np.allclose(name[0], [1, 1, 1, 1])
+
+
+def test_names_can_be_read_on_a_bright_video(layers):
+    # White names vanished on bright bedding, and outlines cut off their first letter.
+    layers.project.give(2, 0)
+    layers.refresh(chosen=0)
+    names = layers._names
+
+    shadow, name = np.split(names.data, 2)
+    away = shadow - name
+    assert (away[:, 0] == 0).all()
+    assert (away[:, 1:] > 0).all()
+    assert (away[:, 1:] < names.size.mean() / 2).all()
+    labels = names.features["label"].to_numpy()
+    assert (labels[: len(name)] == labels[len(name) :]).all()
+    names.text.apply(names.features)
+    ink = np.broadcast_to(names.text.color._values, (len(labels), 4))
+    assert np.allclose(ink[: len(name), :3], 0)
+    assert np.allclose(ink[len(name) :, :3], 1)
+    order = [layer.name for layer in layers._viewer.layers]
+    assert order == ["cage_nests", "cage_identity", "cage_names"]
 
 
 def test_a_drawn_nest_is_handed_over_at_once(layers):
