@@ -11,10 +11,10 @@ larva with 19 body points. The **Analysis** panel with the settings was moved to
 **Annotation** panel on the right lists the bouts.
 
 1. The fish rests. Then its tail beats: this is a bout.
-2. With threshold 2, PoseR finds 83 bouts. Bout 30 is a weak one: only the end of the tail moves.
-3. With threshold 10, 60 bouts are left. The weak one, in the frames 12,951 to 13,053, is no longer in the list. With
-   threshold 20, only 7 bouts are left.
-4. All 7 are strong. This is one of them: the tail beats, and the whole body turns.
+2. PoseR finds the bouts with threshold 2. Bout 30 is a weak one: only the end of the tail moves.
+3. With threshold 10, [fewer bouts](#hills-that-stand-out) are left. The weak one, in the frames 12,951 to 13,053, is no
+   longer in the list. With threshold 20, only a few bouts are left.
+4. All of these are strong. This is one of them: the tail beats, and the whole body turns.
 
 The idea: PoseR describes the movement of the body with one number for every frame. One after the other, these numbers make a
 curve. While the animal rests, the curve is low. When something happens, it goes up and down again, like a hill. Every hill

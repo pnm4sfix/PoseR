@@ -21,7 +21,7 @@ A decoder never sees the video. It sees the body points: where each one is in ev
 7. The fish swims on. Both say `forward`.
 
 The two rows have their own colours: red is `other` above and `forward` below. So compare the names, not the colours. Grey is a
-bout without a label: the person labelled 61 of the 83 bouts that PoseR finds in this recording.
+bout without a label.
 
 <details>
 <summary>How the film was made</summary>
@@ -109,8 +109,8 @@ one of them. A decoder learns with these connections, so it works with them. The
 The network gives every behaviour a score. The behaviour with the highest score becomes the label of the frame. The panels show
 only this label. They do not say how close the decision was.
 
-For a whole bout, the panels take the label that comes most often in its frames. Counted like this, the decoder in the film
-agrees with the person on all 5 swims forward and on 53 of 56 turns to the right. The person found no turn to the left. The
+For a whole bout, the panels take the label that comes most often in its frames. [Check a
+decoder](../guides/check-a-decoder.md#the-confusion-matrix) shows how often the decoder in the film then agrees with the person. The
 [command for many recordings](../guides/batch-processing.md) takes the label in the middle of the bout.
 
 ## How it learns
