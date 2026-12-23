@@ -81,8 +81,11 @@ export function makeGroup(name, ...buttons) {
 /** Make a button that copies a text and says for a moment that it did. */
 export function makeCopyButton(readText) {
   const button = makeButton("Copy", async () => {
-    await navigator.clipboard.writeText(readText());
-    button.textContent = "Copied";
+    const copying = navigator.clipboard.writeText(readText());
+    button.textContent = await copying.then(
+      () => "Copied",
+      () => "Not allowed here",
+    );
     setTimeout(() => (button.textContent = "Copy"), 1500);
   });
   return button;
