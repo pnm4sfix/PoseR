@@ -3,6 +3,7 @@
 Only here to find out why the tests stop on GitHub's Windows machines.
 """
 
+import os
 import subprocess
 import sys
 from importlib.metadata import version
@@ -41,3 +42,16 @@ for name, imports in {"alone": "", "after the libraries": LIBRARIES}.items():
             where = where or look_inside(process.pid)
             process.kill()
     say(f"{name}: {stuck} of {TIMES} stuck, {crashed} crashed\n{where}")
+
+words = subprocess.Popen(
+    [sys.executable, "-c", CREATE],
+    env={**os.environ, "QT_DEBUG_PLUGINS": "1"},
+    stderr=subprocess.PIPE,
+    text=True,
+)
+try:
+    said = words.communicate(timeout=60)[1]
+except subprocess.TimeoutExpired:
+    words.kill()
+    said = words.communicate()[1]
+say(f"What Qt says, exit code {words.returncode}:\n{said[-3500:]}")
