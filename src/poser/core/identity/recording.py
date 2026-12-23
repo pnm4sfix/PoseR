@@ -111,15 +111,35 @@ class Recording:
         """Return the mask of one animal in one moment, (H, W)."""
         return self.masks[self.moment[picture]] == self._number[picture]
 
+    def compare_outlines(self, moment: int) -> tuple[np.ndarray, ...]:
+        """Compare the outlines of a moment with those of the moment before.
+
+        Returns:
+            The mask pixels that they share, (B, A) for B pictures before and A after,
+            and the size of each outline before, (B,), and after, (A,).
+        """
+        rows, columns = len(self.pictures_at(moment - 1)), len(self.pictures_at(moment))
+        before = self._paint_moment(moment - 1, np.arange(rows) + 1)
+        after = self._paint_moment(moment, np.arange(columns) + 1)
+        shape = rows + 1, columns + 1  # with the background as the first of both
+        place = np.ravel_multi_index((before.ravel(), after.ravel()), shape)
+        shared = np.bincount(place, minlength=shape[0] * shape[1]).reshape(shape)
+        return shared[1:, 1:], shared[1:].sum(axis=1), shared[:, 1:].sum(axis=0)
+
     def paint(self, values: np.ndarray) -> np.ndarray:
         """Fill every outline with the value of its picture, as (moments, H, W)."""
         painted = np.zeros(self.masks.shape, np.uint16)
-        for moment, mask in enumerate(self.masks):
+        for moment in range(self.moment_count):
             pictures = self.pictures_at(moment)
-            value_of_number = np.zeros(int(mask.max()) + 1, np.uint16)
-            value_of_number[self._number[pictures]] = values[pictures]
-            painted[moment] = value_of_number[mask]
+            painted[moment] = self._paint_moment(moment, values[pictures])
         return painted
+
+    def _paint_moment(self, moment: int, values: np.ndarray) -> np.ndarray:
+        """Fill the outlines of one moment with the values of its pictures, (H, W)."""
+        mask = self.masks[moment]
+        value_of_number = np.zeros(int(mask.max()) + 1, int)
+        value_of_number[self._number[self.pictures_at(moment)]] = values
+        return value_of_number[mask]
 
     def place_body_points(self, head_right: np.ndarray) -> np.ndarray:
         """Place the head, centre and tail on the long axis of each outline.

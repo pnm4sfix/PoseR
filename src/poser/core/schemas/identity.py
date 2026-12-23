@@ -21,6 +21,8 @@ class IdentityConfig:
     # Pieces
     max_step_distance: float = 0.8  # an animal cannot move further in one moment
     touching_distance: float = 0.05  # animals closer than this count as touching
+    same_place_overlap: float = 0.6  # an outline that hardly moved, touching or not
+    rival_overlap: float = 0.2  # more than this of another outline leaves doubt
     noise_distance: float = 0.08  # below this, distances are only noise
     doubt_ratio: float = 1.5  # doubt if the second-best match is within 1.5x the best
     motion_doubt_ratio: float = 3.0  # stricter, used only to measure movement

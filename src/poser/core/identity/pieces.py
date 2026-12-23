@@ -15,9 +15,10 @@ _IMPOSSIBLE = 1e6
 class PieceTracker:
     """Cuts a recording into pieces, each following one animal without doubt.
 
-    A piece ends when the animal touches another one, when two outlines are almost
-    equally close, or when no outline is close enough. Many short, clean pieces are
-    better than a few long ones with two animals mixed up.
+    An outline that clearly lies where it was a moment before is always the same animal.
+    Otherwise a piece ends when the animal touches another one, when two outlines are
+    almost equally close, or when no outline is close enough. Many short, clean pieces
+    are better than a few long ones with two animals mixed up.
     """
 
     def __init__(self, config: IdentityConfig, recording: Recording) -> None:
@@ -44,15 +45,39 @@ class PieceTracker:
         previous = np.array([], int)
         for moment in range(recording.moment_count):
             current = recording.pictures_at(moment)
+            links = self._find_resting(moment, previous, current)
             for before, after in self._match(previous, current, doubt_ratio):
-                if not touching[before] and not touching[after]:
-                    piece[after] = piece[before]
+                is_free = before not in links and after not in links.values()
+                if is_free and not touching[before] and not touching[after]:
+                    links[before] = after
+            for before, after in links.items():
+                piece[after] = piece[before]
             for picture in current:
                 if piece[picture] == -1:
                     piece[picture] = next_piece
                     next_piece += 1
             previous = current
         return piece
+
+    def _find_resting(
+        self, moment: int, previous: np.ndarray, current: np.ndarray
+    ) -> dict[int, int]:
+        """Link the outlines that clearly lie where they were a moment before.
+
+        This also follows animals that stand or lie side by side. If two outlines have
+        merged, or one has slipped onto its neighbour, a second outline has a part in
+        the same place, and that leaves doubt.
+        """
+        if len(previous) == 0 or len(current) == 0:
+            return {}
+        shared, before, after = self._recording.compare_outlines(moment)
+        same = shared / (before[:, None] + after - shared)
+        rival = self._config.rival_overlap
+        parts_before = (shared / before[:, None] > rival).sum(axis=1)
+        parts_after = (shared / after > rival).sum(axis=0)
+        is_clear = (parts_before[:, None] == 1) & (parts_after == 1)
+        links = np.argwhere((same >= self._config.same_place_overlap) & is_clear)
+        return {previous[row]: current[column] for row, column in links}
 
     def _match(
         self, previous: np.ndarray, current: np.ndarray, doubt_ratio: float
