@@ -1,4 +1,7 @@
 /* Films: a GIF that a reader can stop and move */
+.film {
+  container-type: inline-size;
+}
 .film canvas {
   display: block;
   width: 100%;
@@ -7,10 +10,75 @@
   background: var(--night);
   cursor: pointer;
 }
+.film .controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+.film button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+.film button:hover {
+  background: var(--ice);
+}
+.film button[aria-pressed="true"] {
+  background: var(--violet);
+}
+.film button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* The signs of a player: a triangle, two bars, and a triangle with a bar. */
+.film :is(.play, .before, .next)::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+}
+.film .play::before {
+  clip-path: polygon(14% 0, 100% 50%, 14% 100%);
+}
+.film .play[aria-label="Pause"]::before {
+  clip-path: polygon(
+    8% 0,
+    38% 0,
+    38% 100%,
+    8% 100%,
+    8% 0,
+    62% 0,
+    92% 0,
+    92% 100%,
+    62% 100%,
+    62% 0
+  );
+}
+.film :is(.before, .next)::before {
+  clip-path: polygon(
+    6% 0,
+    74% 50%,
+    6% 100%,
+    6% 0,
+    78% 0,
+    94% 0,
+    94% 100%,
+    78% 100%,
+    78% 0
+  );
+}
+.film .before::before {
+  transform: scaleX(-1);
+}
 .film .time {
-  --thumb: 20px;
+  --thumb: 18px;
   position: relative;
-  margin-top: 4px;
+  flex: 1;
+  margin: 0 8px;
 }
 .film .time i {
   position: absolute;
@@ -50,24 +118,23 @@
   border-radius: 50%;
   background: var(--paper);
 }
-.film .buttons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.film button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.film .play {
-  min-width: 84px; /* The other buttons stay in place when Play becomes Pause. */
-}
 .film .now {
-  margin-left: auto;
+  padding-right: 8px;
   color: var(--soft);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+@container (max-width: 520px) {
+  .film .controls {
+    flex-wrap: wrap;
+  }
+  .film .time {
+    flex: 1 0 calc(100% - 16px);
+    order: -1;
+  }
+  .film .now {
+    margin-left: auto;
+  }
 }
 
 /* Pictures: a click opens a large one */

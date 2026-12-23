@@ -71,7 +71,7 @@
 /* The whole film fits into the window, with its buttons and its caption below it. */
 #start .tour {
   width: 100%;
-  max-width: max(380px, 100vh - 280px);
+  max-width: max(380px, 100vh - 250px);
   justify-self: end;
 }
 #start figure {

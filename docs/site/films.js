@@ -19,15 +19,15 @@ const LONGEST_MOVE = 0.1;
 
 const PARTS = `
   <canvas role="img" tabindex="0"></canvas>
-  <div class="time">
-    <input type="range" min="0" step="any" value="0" aria-label="Time in the film" disabled>
-  </div>
-  <div class="buttons">
-    <button class="play" disabled>Play</button>
-    <button class="before" disabled>Step before</button>
-    <button class="next" disabled>Next step</button>
-    <button class="half" aria-pressed="false" disabled>Half speed</button>
-    <span class="now">Loading the film</span>
+  <div class="controls">
+    <button class="play" aria-label="Play" disabled></button>
+    <button class="before" aria-label="Step before" title="Step before" disabled></button>
+    <button class="next" aria-label="Next step" title="Next step" disabled></button>
+    <div class="time">
+      <input type="range" min="0" step="any" value="0" aria-label="Time in the film" disabled>
+    </div>
+    <span class="now">Loading</span>
+    <button class="half" aria-label="Half speed" title="Half speed" aria-pressed="false" disabled>½×</button>
   </div>`;
 
 /**
@@ -250,9 +250,9 @@ class Film {
     const time = writeTime(this.#time);
     this.#slider.value = this.#time;
     this.box.style.setProperty("--part", this.#time / this.#duration);
-    this.box.querySelector(".play").textContent = this.#wantsToPlay ? "Pause" : "Play";
+    this.box.querySelector(".play").ariaLabel = this.#wantsToPlay ? "Pause" : "Play";
     this.box.querySelector(".now").textContent =
-      `${time} of ${writeTime(this.#duration)}`;
+      `${time} / ${writeTime(this.#duration)}`;
     // A screen reader would read every change of this aloud while the film plays.
     if (!this.#isMoving()) this.#slider.ariaValueText = time;
   }
