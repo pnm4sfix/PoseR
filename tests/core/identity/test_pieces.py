@@ -80,11 +80,18 @@ def test_an_outline_that_falls_into_two_leaves_doubt(cage):
     assert _track(cage, places) == [0, 1, 2]
 
 
-def test_a_resting_animal_is_not_linked_a_second_time(cage):
-    # The first one rests, the second one hides, and a third one comes out below.
-    places = {0: [(50, 40), (50, 26)], 1: [(52, 40), (50, 54)]}
+def test_a_dot_in_the_middle_of_a_resting_animal_does_not_replace_it(cage):
+    # Its middle is nearer than the middle of the animal itself, which moved a little.
+    masks = np.zeros((MOMENTS, HEIGHT, WIDTH), np.uint8)
+    masks[0, 10:30, 50:90] = 1
+    masks[1, 10:30, 56:96] = 1
+    masks[1, 15:25, 64:76] = 0
+    masks[1, 19:21, 68:72] = 2
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
 
-    assert _track(cage, places) == [0, 1, 0, 2]
+    piece = PieceTracker(IdentityConfig(), recording).track(doubt_ratio=1.5)
+
+    assert piece.tolist() == [0, 0, 1]
 
 
 def test_a_match_that_is_not_the_nearest_one_leaves_doubt(cage):
