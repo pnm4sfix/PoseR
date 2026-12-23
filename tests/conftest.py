@@ -18,3 +18,9 @@ def no_unexpected_message_box(monkeypatch) -> None:
 
     for kind in ("information", "warning", "critical", "question"):
         monkeypatch.setattr(QMessageBox, kind, fail)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_handlecrashitem(report) -> None:
+    """Show a test that ran into the time limit like any other failed test on GitHub."""
+    report.when = "call"
