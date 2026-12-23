@@ -32,8 +32,7 @@ they read every file with `poser_coords` in its name or folder as a PoseR file. 
 from DeepLabCut files, or `individual1` if there are none. The animals of a SLEAP file are called `ind1`, `ind2` and so
 on.
 
-The array in a zarr video has one of these shapes: (frames, height, width), (frames, height, width, colours) or
-(frames, cameras, height, width, colours).
+The array in a zarr video has one of [three shapes](../guides/load-data.md#recordings-with-several-cameras).
 
 ## Where generated files are saved
 
@@ -144,16 +143,14 @@ the columns `number`, `classification`, `n_nodes`, `start` and `stop`.
 The **Metrics** panel saves the confusion matrix, which shows how often each behaviour was taken for another one, as a
 picture `<name>.png`, and two tables:
 
-- `<name>_metrics.csv` with one row per behaviour. `precision` is the share of right ones among the bouts that the decoder
-  gave this behaviour. `recall` is the share of its bouts that the decoder found. `f1` joins the two in one number.
-  `support` is the number of its bouts in the hand labels. The last two rows hold, in the column `f1`, the accuracy (the
-  share of right bouts) and the balanced accuracy (the average recall of all behaviours).
+- `<name>_metrics.csv` with one row per behaviour and the columns `precision`, `recall`, `f1` and `support`. The last two rows hold,
+  in the column `f1`, the accuracy and the balanced accuracy. [Check a decoder](../guides/check-a-decoder.md#what-the-numbers-mean)
+  explains all of them.
 - `<name>_matrix.csv` with one row per true behaviour and one column per predicted behaviour.
 
 ## Sessions
 
-`session.json` is a text file. It does not hold the poses or the videos, only where they are. If you move them, PoseR
-does not find them any more.
+`session.json` is a text file. [Save your work](../guides/load-data.md#save-your-work) says what it keeps and what it does not.
 
 | Key | Content |
 |-|-|
@@ -192,8 +189,8 @@ these arrays, for one animal each:
 
 The folder of a training holds:
 
-- `checkpoints/best-epoch=….ckpt`, up to three decoders with the lowest loss, which is the error that training makes
-  smaller. An epoch is one round of training. The number in the name counts from 0.
+- `checkpoints/best-epoch=….ckpt`, up to three decoders with the lowest `val_loss`, the error on the clips that were kept for
+  checking. It is the number at the end of the name. An epoch is one round of training, and the epoch in the name counts from 0.
 - `checkpoints/last.ckpt`, a copy of the newest of these. It is not always from the last epoch.
 - A log with the numbers of every epoch: `lightning_logs/version_0/metrics.csv`, or files for TensorBoard in `version_0`
   if TensorBoard is installed.

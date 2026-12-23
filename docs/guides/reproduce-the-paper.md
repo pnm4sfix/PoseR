@@ -87,10 +87,8 @@ weighted avg      0.916     0.904     0.906       177
  [ 13   0 102]]
 ```
 
-- **accuracy** is the share of clips that the decoder got right.
-- **precision** is the share of the clips called "left" that really are "left". **recall** is the share of the real "left" clips that
-  were found. **f1-score** combines the two.
-- **support** is the number of clips.
+- [What the numbers mean](check-a-decoder.md#what-the-numbers-mean) explains the columns and the accuracy. Here they count clips, not
+  bouts.
 - The last table counts the clips. Each row is a real behaviour, each column is the answer of the decoder. Here 13 clips of
   "right" were called "forward".
 

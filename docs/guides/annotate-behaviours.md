@@ -56,18 +56,11 @@ other 21 the person named no behaviour, so they have no label here either.
 
 ## What is saved
 
-Each recording gives three files. They go to `training` in
-[PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved), unless you choose another folder:
+Each recording gives three files: `<name>_pose.npy`, `<name>_labels.npy` and `<name>_schema.json`. They go to `training` in
+[PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved), unless you choose another folder. Keep the
+three files together. [Training data](../reference/file-formats.md#training-data) says what is in them.
 
-| File | What is in it |
-|-|-|
-| `<name>_pose.npy` | The body points of the whole recording |
-| `<name>_labels.npy` | One number per frame: the label. 0 is a frame outside every bout or in a bout labelled `other`, -1 a frame in a bout without a label |
-| `<name>_schema.json` | The names of the behaviours |
-
-Keep the three files together. Training does not use the frames with -1. If you labelled bouts of several animals, each
-animal gets its own files, `<name>_<animal>_pose.npy` and so on. An animal without a labelled bout is left out.
-[Files that PoseR reads and writes](../reference/file-formats.md) describes them in detail.
+If you labelled bouts of several animals, each animal gets its own files. An animal without a labelled bout is left out.
 
 ## Let a decoder label first
 

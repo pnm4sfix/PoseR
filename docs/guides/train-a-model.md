@@ -191,13 +191,9 @@ poser train mouse_pose.npy --config mouse_config.yml --name mouse_v1
 ## Good to know
 
 - The decoders are saved in `<run name>/checkpoints/`, in the folder `data/runs` or the one you give with `--output`
-  ([where that is](../reference/file-formats.md#where-generated-files-are-saved)). The files `best-….ckpt`, up to three,
-  had the lowest `val_loss`: it is the number at the end of the name. `last.ckpt` is a copy of the newest of them.
-- Give every training its own name. With a name used before, the new decoder is called `last-v1.ckpt`, and `last.ckpt` stays
-  the old one.
-- The clips kept for checking come from the same recordings as the training clips. To know how well a decoder works on a new
-  recording, score it on one that was not in the training.
-- Bouts without a label are left out of the training.
+  ([where that is](../reference/file-formats.md#where-generated-files-are-saved),
+  [which file is which](../reference/file-formats.md#trainings)).
+- Give every training its own name. With a name used before, `last.ckpt` stays the old decoder.
 - Behaviours are matched by name, so "swim" may have another number in each recording.
 - `*_classification.h5` files (button 1) need a config with the names of the behaviours under `behaviour_schema`.
 

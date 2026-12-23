@@ -38,8 +38,8 @@ with.
 
 | | | |
 |-|-|-|
-| 1 | **Add Pose File(s)…** | Adds pose files from DeepLabCut (`.h5`, `.csv`), SLEAP (analysis `.h5`) or PoseR (`.h5`). |
-| 2 | **Add Video(s)…** | Adds videos: `.mp4`, `.avi`, `.mov`, `.mkv`, `.tif` or `.tiff`. |
+| 1 | **Add Pose File(s)…** | Adds pose files from DeepLabCut, SLEAP or PoseR ([which files](../reference/file-formats.md#files-that-poser-reads)). |
+| 2 | **Add Video(s)…** | Adds videos and TIFF stacks ([which files](../reference/file-formats.md#files-that-poser-reads)). |
 | 3 | **Add Zarr Video…** | Adds a recording saved as a `.zarr` folder, also with several cameras. |
 | 4 | **Add Folder of Pose Files…** | Adds every `.h5`, `.hdf5` and `.csv` file in a folder and the folders inside it. |
 | 5 | The list | The recordings of the session. A video that belongs to an entry is in square brackets. |

@@ -70,18 +70,7 @@ results/
 A table has the name of its pose file. The first command above makes pose files like `fish01.mp4_poser_coords.h5`, so their
 tables are called `fish01.mp4_poser_coords_bouts.csv`.
 
-A table of bouts has the columns `animal`, `start`, `end` and `label`. `end` is one frame after the last frame of the bout. If
-the decoder stores the names of its behaviours, there is also a column `behaviour`.
-
-`batch_manifest.csv` has these columns:
-
-| Column | Meaning |
-|-|-|
-| `pose_file` | The file that you gave to the command |
-| `video_file` | The video, when PoseR looked for poses |
-| `output` | The file that was written. Empty if the file failed or if no bouts were found |
-| `status` | `ok` or `error` |
-| `error` | What went wrong |
+[Bouts of a batch](../reference/file-formats.md#bouts-of-a-batch) explains every column of both tables.
 
 ## Find the files that failed
 

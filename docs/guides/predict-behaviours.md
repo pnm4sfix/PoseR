@@ -115,17 +115,12 @@ print(Counter(predictions.values()))   # how many frames each behaviour has
 ## Where the results are
 
 The files are in `predictions` in [PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved),
-unless you choose another place. `<name>` is the name of the pose file. `poser predict-npy` leaves out `_pose` at its end.
+unless you choose another place. The panel and `poser predict-npy` save `<name>_predictions.npy` and the same as a table,
+`<name>_predictions.csv`. `poser predict` saves `<name>.predictions.json`. `<name>` is the name of the pose file, and
+`poser predict-npy` leaves out `_pose` at its end.
 
-| Made by | File | What is in it |
-|-|-|-|
-| **Inference** panel, `poser predict-npy` | `<name>_predictions.npy` | One number per frame |
-| | `<name>_predictions.csv` | The same as a table: `frame`, `predicted_label` |
-| `poser predict` | `<name>.predictions.json` | The same as pairs of frame and number |
-
-For a file with several animals, the panel and `poser predict-npy` save the files of each animal on its own,
-`<name>_<animal>_predictions.npy` and `.csv`. The first frame is 0. The numbers are those that the behaviours had in
-the training of the decoder.
+[Predictions](../reference/file-formats.md#predictions) says what is in these files. The numbers are those that the behaviours had
+in the training of the decoder.
 
 ## Good to know
 
