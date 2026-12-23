@@ -1,0 +1,166 @@
+/* Films: a GIF that a reader can stop and move */
+.film canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: var(--night);
+  cursor: pointer;
+}
+.film .time {
+  --thumb: 20px;
+  position: relative;
+  margin-top: 4px;
+}
+.film .time i {
+  position: absolute;
+  top: 13px;
+  left: calc(var(--thumb) / 2 + var(--part) * (100% - var(--thumb)) - 1.5px);
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--violet);
+  pointer-events: none;
+}
+.film input {
+  position: relative; /* The handle lies above the marks. */
+  display: block;
+  appearance: none;
+  border-radius: 6px;
+  background: linear-gradient(
+      to right,
+      var(--violet) calc(var(--part, 0) * 100%),
+      var(--line) 0
+    )
+    center / calc(100% - var(--thumb)) 6px no-repeat;
+}
+.film input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--violet);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.film input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--violet);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.film .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.film button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.film .play {
+  min-width: 84px; /* The other buttons stay in place when Play becomes Pause. */
+}
+.film .now {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pictures: a click opens a large one */
+.picture {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+}
+.enlarge,
+.enlarge:hover {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: zoom-in;
+}
+.large {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--night);
+  cursor: zoom-out;
+}
+.large img {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: contain;
+}
+.large.full img {
+  width: auto;
+  max-width: none;
+  height: auto;
+  margin: 0 auto;
+}
+.large button {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+}
+html:has(.large[open]) {
+  overflow: hidden;
+}
+
+/* The numbers in a picture and the rows of its table */
+.picture .number {
+  position: absolute;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+.picture .number::before {
+  content: ""; /* A finger needs more room than the circle has. */
+  position: absolute;
+  inset: -2px -14px;
+}
+.picture .number.marked {
+  box-shadow:
+    0 0 0 3px #ffffff,
+    0 0 0 6px var(--violet);
+}
+.picture .words {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: min(340px, 92%);
+  padding: 9px 13px;
+  border: 1.5px solid var(--violet);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 15px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.picture .words strong {
+  display: block;
+}
+.numbered td:first-child {
+  padding-left: 12px;
+}
+.numbered .marked {
+  background: var(--ice);
+  box-shadow: inset 4px 0 var(--violet);
+}

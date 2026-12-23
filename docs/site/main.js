@@ -1,9 +1,11 @@
 // Shows the pages of the docs, one at a time, and what can be tried out on them.
 
+import { attachFilms } from "./films.js";
 import { attachMenuButton, attachThemeButton } from "./header.js";
 import { writePage } from "./markdown.js";
 import { writeContents, writeMenu, writeNeighbours } from "./menu.js";
 import { loadPages, readAddress } from "./pages.js";
+import { attachPictures } from "./pictures.js";
 import { attachSearch } from "./search.js";
 import { placeStart } from "./start.js";
 import { VIEWS } from "./views.js";
@@ -25,6 +27,8 @@ function showPage() {
     document.title = page === pages[0] ? "PoseR" : `${page.label} | PoseR`;
     writeMenu(page, pages);
     writeContents(page, article, present.signal);
+    attachFilms(article, present.signal);
+    attachPictures(article, present.signal);
     if (page.text) explainWords(article, pages, present.signal);
     drawFigures(article, present.signal);
     if (page === pages[0]) placeStart(article, present.signal);
