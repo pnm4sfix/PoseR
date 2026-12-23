@@ -52,8 +52,7 @@ poser skeleton info zebrafish
 
 You need your own skeleton if your pose files have other body points, or the same ones in another order.
 
-1. Save this text as `my_fish.yaml` in the folder of your `decoder_config.yml`, and change it. A template with an
-   explanation of every entry is in [TEMPLATE.yaml](../../src/poser/skeletons/TEMPLATE.yaml).
+1. Save this text as `my_fish.yaml` in the folder of your `decoder_config.yml`, and change it.
 
 ```yaml
 name: my_fish
