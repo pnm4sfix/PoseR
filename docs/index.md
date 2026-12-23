@@ -156,6 +156,7 @@ These pages explain in plain words what happens inside. You need no mathematics.
 - [How PoseR finds bouts](explanation/bout-detection.md)
 - [How PoseR recognises a behaviour](explanation/models.md)
 - [How PoseR tells animals apart](explanation/identity.md)
+- [How well PoseR works](explanation/results.md): how often its answers are correct
 - [How the code is built](explanation/architecture.md), for people who want to change it
 
 ## Look something up

@@ -148,45 +148,8 @@ unnoticed, for example while two animals touch.
 
 ## How well does it work?
 
-Nothing in the method is made for one kind of animal. To check this, it was tried on public recordings of different animals, with
-the same settings for all. A script played the person: it named ten pieces of every animal, from the top of the list, and never made
-a mistake. Then PoseR named the other pieces.
-
-| Recording | Can you tell the animals apart? | Correct names, of 100 that PoseR gave | By chance |
-|-|-|-|-|
-| [8 calves](https://huggingface.co/datasets/tonyFang04/8-calves), 12 minutes | Yes, every coat is different | 97 | 13 |
-| The same calves, the whole hour | Yes | 99.9 | 13 |
-| [6 pigs](https://zenodo.org/records/18155637), 5 minutes | With effort: all are white, some have grey spots | 100 | 17 |
-| [3 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 91 | 33 |
-| [7 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 44 | 14 |
-
-- **Clear marks help most.** With only two named pieces of every calf, more than 99 of 100 names were correct. (With ten, only the
-  short and difficult pieces are left for PoseR. So the share looks lower, although the same names are wrong.) After ten pieces and 14
-  checked ones, no wrong name was left in the whole recording.
-- **An hour takes hardly longer than a few minutes.** For the whole hour of the calves, with 67,242 outlines, the training took 11
-  minutes on a Mac with an M4 Pro chip. For the first 12 minutes it took 8. (The one in the film took 13, because another
-  calculation used the graphics processor at the same time.)
-- **Animals that are always in sight are easier.** In the pen of the pigs, all six can be seen all the time. So where five have
-  their names, only one name is left for the sixth. The looks alone gave 86 correct names of 100, the paths did the rest.
-- **Without any mark, the looks hardly help.** For the seven black mice, the network alone gave 23 correct names of 100. By chance it
-  would be 14. The result also changes from training to training: the three mice got 84 in another one. If you cannot tell your
-  animals apart, PoseR cannot either.
-
-A person makes mistakes, so expect a little less. And these are four recordings, not a hundred: check the names in your own.
-
-<details>
-<summary>Where the recordings and outlines come from</summary>
-
-All three datasets are published under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-
-- The calves are from 8-Calves (Fang, Hannuna and Campbell). It has a box and a name for every calf in every frame. The outlines
-  were made from the boxes with SAM 2.
-- The pigs are from PigTracking (University of the West of England), the recording G3_15AUG24 with two pictures per second. The
-  outlines and the names are part of the dataset.
-- The mice are from the UDMT dataset. The outlines are simply the dark parts of each picture. The truth is known for every 300th
-  frame, so only these frames were counted.
-
-</details>
+[How well does PoseR work?](results.md#names-of-animals) shows how many names were correct in public recordings of calves, pigs
+and mice.
 
 ## What it cannot do
 

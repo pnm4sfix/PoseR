@@ -98,14 +98,14 @@ The answers for all clips are saved in `predictions.npy`.
 
 ## Score another decoder
 
-Change the four lines that begin with a name in capital letters. These two decoders were scored with this script and PoseR 0.0.1b8.dev:
+Change the four lines that begin with a name in capital letters. These two decoders can be scored with this script:
 
-| Test set | `DECODER` | Folder in `CLIPS` and `LABELS` | `BEHAVIOURS` | Clips | Accuracy |
-|-|-|-|-|-|-|
-| Zebrafish larvae | `zeblr.ckpt` | `ZebLR` | `forward`, `left`, `right` | 177 | 0.904 |
-| Mice in an open field | `oftfull.ckpt` | `OFT/full` | `supported`, `unsupported`, `grooming` | 255 | 0.839 |
+| Test set | `DECODER` | Folder in `CLIPS` and `LABELS` | `BEHAVIOURS` |
+|-|-|-|-|
+| Zebrafish larvae | `zeblr.ckpt` | `ZebLR` | `forward`, `left`, `right` |
+| Mice in an open field | `oftfull.ckpt` | `OFT/full` | `supported`, `unsupported`, `grooming` |
 
-The mouse test set has only 7 clips of grooming, so the numbers for grooming say little.
+Compare your scores with those in [How well does PoseR work?](../explanation/results.md#behaviours)
 
 ## Good to know
 

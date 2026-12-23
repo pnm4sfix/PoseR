@@ -190,7 +190,7 @@ open the masks again and train once more, as long as the first time. So export b
   places and distances, but too coarse for the automatic bout detection of the **Analysis** panel.
 - A decoder reads only the body points that it learned from. So the **Inference** panel can decode the saved file only with a
   decoder that was trained on these three points.
-- PoseR learns every recording anew. The method is new: see [how well it works](../explanation/identity.md#how-well-does-it-work) with
+- PoseR learns every recording anew. The method is new: see [how well it works](../explanation/results.md#names-of-animals) with
   different animals, and check the names of your own before you rely on them.
 
 ## Next
