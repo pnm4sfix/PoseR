@@ -49,11 +49,13 @@ def test_there_are_two_animals_or_more_and_one_colour_for_each(table):
     assert table.animals == ["A1", "A2"]
 
 
+@pytest.mark.parametrize("letters", ["12px", "20px"])
 @pytest.mark.parametrize("count", [2, 8])
-def test_the_keys_of_all_animals_are_in_sight(table, qtbot, count):
+def test_the_keys_of_all_animals_are_in_sight(table, qtbot, count, letters):
     # With eight calves, three keys were hidden behind a scroll bar.
     table.show()
     table.set_animals([f"calf {number}" for number in range(count)])
+    table.setStyleSheet(f"* {{ font-size: {letters}; }}")  # in the settings of napari
     qtbot.wait(1)
 
     last = table._table.visualItemRect(table._table.item(count - 1, 0))
