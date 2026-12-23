@@ -1,4 +1,4 @@
-# Reproduce the paper
+# Test the published decoders
 
 This guide is for people who want to check the published decoders themselves. At the end you have the accuracy of a decoder on
 its published test set, and a table that shows which behaviours it confuses.

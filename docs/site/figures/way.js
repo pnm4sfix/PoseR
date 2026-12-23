@@ -30,7 +30,9 @@ export async function draw(box, signal) {
     const notes = choices
       .filter(({ isChosen }) => isChosen)
       .map((choice) => choice.note);
-    note.textContent = `${left.length} of ${steps.length} steps. ${notes.join(" ")}`;
+    const count = `${left.length} of ${steps.length} steps are left.`;
+    const hint = "Press what you have, and see which steps you can leave out.";
+    note.textContent = notes.length ? [count, ...notes].join(" ") : hint;
   };
   const toggles = choices.map((choice) =>
     makeToggle(choice.words, false, (isChosen) => {
@@ -88,6 +90,7 @@ function makeStep(row, place) {
     make("div", { className: "text" }, ...words),
   );
   panel.setAttribute("aria-labelledby", point.id);
+  panel.querySelector("a").textContent = "Open the guide"; // the point has its name
   return { number: place + 1, point, dot, panel };
 }
 
