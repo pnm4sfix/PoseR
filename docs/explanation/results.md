@@ -3,7 +3,7 @@
 This page is for everyone who wants to know how far to trust PoseR. It holds the numbers that were measured with public
 recordings and PoseR 0.0.1b8.dev. The first part is about behaviours, the second about the names of animals.
 
-A number means little alone. So every table also says what somebody would reach who only guesses.
+A number alone says little. Compare it with **By chance**: this is the result of somebody who only guesses.
 
 ## Behaviours
 
@@ -17,12 +17,12 @@ of them.
 | Zebrafish clips | `zeblr.ckpt` | 177 clips, the test set `ZebLR` |
 | Mouse clips | `oftfull.ckpt` | 255 clips of mice in an open field, the test set `OFT/full` |
 
-You can [repeat the tests with the clips](../guides/reproduce-the-paper.md) yourself. That page also says why the other published
-decoders cannot be scored in this way. So this page has no numbers for them.
+You can [repeat the tests with the clips](../guides/reproduce-the-paper.md) yourself. For the other published decoders there are
+no numbers here. That guide says what is in the way for some of them.
 
-### How often is the decoder right?
+### How often is the decoder correct?
 
-**Accuracy** is the share of right answers. Compare it with a decoder that always gives the most frequent answer: it has learned
+**Accuracy** is the share of correct answers. Compare it with a decoder that always gives the most frequent answer: it has learned
 nothing, and can still look good.
 
 <!-- figure: bars -->
@@ -65,7 +65,7 @@ called forward.
 | left | | | | 0 |
 | right | 1.000 | 0.946 | 0.972 | 56 |
 
-With only 5 bouts of forward, one more mistake there would change its recall by 0.2.
+There are only 5 bouts of forward, so its numbers are uncertain.
 
 ### Zebrafish clips
 
@@ -89,7 +89,8 @@ There are only 9 clips of left, so its numbers are uncertain.
 
 ### Mouse clips
 
-The names of the behaviours come from the test set. Most mistakes are between supported and unsupported, or are called grooming.
+The names of the behaviours come from the test set, which does not explain them. Most mistakes are between supported and
+unsupported, or are called grooming.
 
 <!-- figure: matrix -->
 
@@ -155,6 +156,7 @@ Of 100 pictures that nobody had named, this many got the correct name. **By look
 | Recording | Correct names | By looks alone | By chance |
 |-|-|-|-|
 | 8 calves, first 12 minutes | 97 | 96 | 13 |
+| 8 calves, from minute 20 | 99.6 | 98 | 13 |
 | 8 calves, whole recording | 99.9 | 97 | 13 |
 | 6 pigs | 100 | 86 | 17 |
 | 3 black mice | 91 | 56 | 33 |
@@ -171,6 +173,7 @@ The pictures that the script had named are not counted above. With them, the num
 | Recording | Named pieces | Pictures in them, of 100 | Correct names of all pictures |
 |-|-|-|-|
 | 8 calves, first 12 minutes | 80 | 91 | 99.8 |
+| 8 calves, from minute 20 | 80 | 68 | 99.9 |
 | 8 calves, whole recording | 80 | 47 | 99.9 |
 | 6 pigs | 60 | 71 | 100 |
 | 3 black mice | 30 | 20 | 93 |
@@ -178,21 +181,21 @@ The pictures that the script had named are not counted above. With them, the num
 
 ### How many pieces do you have to name?
 
-The script started again with fewer and with more named pieces. An empty cell was not measured. **Calves** are the first 12
-minutes, **Calves, later** the 12 minutes from minute 20.
+The script started again with fewer and with more named pieces. Where a number is missing, it was not measured. **Calves** are
+the first 12 minutes, **Calves, later** the 12 minutes from minute 20.
 
 <!-- figure: curves -->
 
-| Named pieces of every animal | Calves | 6 pigs | 3 black mice |
-|-|-|-|-|
-| 1 | 94 | 65 | |
-| 2 | 99.6 | 84 | |
-| 3 | 99.4 | 88 | 65 |
-| 5 | 99.1 | 91 | 66 |
-| 10 | 97 | 100 | 84 |
-| 20 | | | 78 |
+| Named pieces of every animal | Calves | Calves, later | 6 pigs | 3 black mice |
+|-|-|-|-|-|
+| 1 | 94 | 99.9 | 65 | 41 |
+| 2 | 99.6 | 99.8 | 84 | |
+| 3 | 99.4 | 99.8 | 88 | 64 |
+| 5 | 99.1 | 99.8 | 91 | 75 |
+| 10 | 97 | 99.6 | 100 | 91 |
+| 20 | | | | 82 |
 
-For the calves, two pieces of each were enough. The pigs needed ten.
+For the calves, two pieces of each were enough, and from minute 20 even one. The pigs needed ten.
 
 Why do the calves have fewer correct names with ten pieces than with two? The same names are wrong, but only the short, difficult
 pieces are left to count.
@@ -200,18 +203,18 @@ pieces are left to count.
 <details>
 <summary>The same with all pictures, also those that the script had named</summary>
 
-| Named pieces of every animal, all pictures counted | Calves | 6 pigs | 3 black mice |
-|-|-|-|-|
-| 1 | 96 | 71 | |
-| 2 | 99.8 | 89 | |
-| 3 | 99.8 | 92 | 68 |
-| 5 | 99.8 | 96 | 70 |
-| 10 | 99.8 | 100 | 87 |
-| 20 | | | 84 |
+| Named pieces of every animal, all pictures counted | Calves | Calves, later | 6 pigs | 3 black mice |
+|-|-|-|-|-|
+| 1 | 96 | 99.9 | 71 | 43 |
+| 2 | 99.8 | 99.9 | 89 | |
+| 3 | 99.8 | 99.9 | 92 | 67 |
+| 5 | 99.8 | 99.9 | 96 | 78 |
+| 10 | 99.8 | 99.9 | 100 | 93 |
+| 20 | | | | 87 |
 
 </details>
 
-### What does it bring to check the doubtful names?
+### Does it help to check the doubtful names?
 
 After the training, PoseR lists the names that it doubts. The script checked up to 29 of them, corrected the wrong ones, and PoseR
 trained again. All pictures are counted here, so that the numbers before and after can be compared.
@@ -219,18 +222,23 @@ trained again. All pictures are counted here, so that the numbers before and aft
 | Recording | Checked names | Wrong among them | Correct before | Correct after | Wrong pieces before | Wrong pieces after |
 |-|-|-|-|-|-|-|
 | 8 calves, first 12 minutes | 14 | 3 | 99.8 | 100 | 5 | 0 |
+| 8 calves, from minute 20 | 29 | 0 | 99.9 | 99.9 | 9 | 9 |
 | 6 pigs | 29 | 0 | 100 | 100 | 0 | 0 |
+| 3 black mice | 28 | 2 | 93 | 90 | 19 | 26 |
+| 7 black mice | 28 | 12 | 58 | 67 | 272 | 221 |
 
-In the first 12 minutes of the calves, no wrong name was left. For the black mice, only the pieces with a known answer are counted as
-wrong.
+In the first 12 minutes of the calves, no wrong name was left. The checks do not always help. In the 12 minutes from minute 20,
+all checked names were correct, and the 9 wrong pieces were not among them. For the three black mice, the second training had
+fewer correct names than the first. For the black mice, only the pieces with a known answer are counted as wrong.
 
 ### Does the number beside a name help?
 
-The number goes from 0 to 1 and says how well the looks fit the name. If you keep only names with 0.5 or more, this is left:
+If you keep only names with [a number](identity.md#what-the-number-beside-a-name-means) of 0.5 or more, this is left:
 
 | Recording | Names with 0.5 or more, of 100 | Correct among these | Correct among all |
 |-|-|-|-|
 | 8 calves, first 12 minutes | 97 | 98 | 97 |
+| 8 calves, from minute 20 | 98 | 99.8 | 99.6 |
 | 8 calves, whole recording | 96 | 99.9 | 99.9 |
 | 6 pigs | 82 | 100 | 100 |
 | 3 black mice | 28 | 92 | 91 |
@@ -238,20 +246,21 @@ The number goes from 0 to 1 and says how well the looks fit the name. If you kee
 
 A high number is no proof. For the seven black mice, nearly half of the names with 0.5 or more are wrong.
 
-### Every animal
+### How far did each animal go?
 
-A wrong name also makes the way of an animal wrong. Here the distance that each animal went by PoseR's names is compared with the
-distance by the true names. The outlines are the same for both, so this shows only the mistakes that come from wrong names. For the
-black mice, the true distance is not known.
+With a wrong name, the distance that an animal went is wrong, too. Here the distance that each animal went by PoseR's names is
+compared with the distance by the true names. The outlines are the same for both, so this shows only the mistakes that come from
+wrong names. For the black mice, the true distance is not known.
 
 | Recording | Animals with a wrong distance | Largest error |
 |-|-|-|
 | 8 calves, first 12 minutes | 2 | 2.7% |
+| 8 calves, from minute 20 | 6 | 1.5% |
 | 8 calves, whole recording | 8 | 0.9% |
 | 6 pigs | 0 | 0% |
 
-The numbers for each animal, with ten named pieces of each. Correct names are of 100 pictures that nobody had
-named, and rounded. The calves have the names of their coats, which [this page](identity.md) explains.
+The numbers for each animal, with ten named pieces of each. Correct names are of 100 pictures that nobody had named, and rounded.
+The calves are [named after their coats](../guides/name-animals.md).
 
 <details>
 <summary>The calves, first 12 minutes</summary>
@@ -274,6 +283,14 @@ named, and rounded. The calves have the names of their coats, which [this page](
 
 | Calf, from minute 20 | Correct names | Body lengths by PoseR's names | Body lengths by the true names |
 |-|-|-|-|
+| Belt | 100 | 52.3 | 52.3 |
+| Ring | 100 | 58.9 | 58.9 |
+| Spots | 99.8 | 60.6 | 59.8 |
+| Star | 99.8 | 46.4 | 46.8 |
+| Rear | 99 | 51.2 | 51.1 |
+| Patches | 99.8 | 55.5 | 56.0 |
+| Stripes | 100 | 55.6 | 55.3 |
+| Black | 99.1 | 57.0 | 57.0 |
 
 </details>
 
@@ -343,19 +360,20 @@ It should not, because you name a piece as a whole. It happens, but rarely:
 
 ### How long does the training take?
 
-These times were measured on a Mac with an M4 Pro chip.
+These times were measured on a Mac with an M4 Pro chip. An empty cell was not measured.
 
 | Recording | Pictures | First training, minutes | After the checks, minutes |
 |-|-|-|-|
 | 8 calves, first 12 minutes | 14,397 | 9 | 3 |
+| 8 calves, from minute 20 | 14,339 | 9 | 3 |
 | 8 calves, whole recording | 67,242 | 11 | |
 | 6 pigs | 3,600 | 5 | 2 |
-| 3 black mice | 3,359 | 6 | |
-| 7 black mice | 8,274 | 10 | |
+| 3 black mice | 3,359 | 6 | 2 |
+| 7 black mice | 8,274 | 10 | 4 |
 
-The whole recording of the calves has nearly five times as many pictures as its first 12 minutes, but the training takes only a little
-longer. Other work on the same computer makes it slower: the training in
-[the film](identity.md) took 13 minutes for the first 12 minutes of the calves.
+The whole recording of the calves has nearly five times as many pictures as its first 12 minutes, but the training takes only a
+little longer. Other work on the same computer makes it slower: the training in [the film of the
+guide](../guides/name-animals.md#3-let-poser-name-the-others) took 13 minutes for the first 12 minutes of the calves.
 
 ### What these numbers do not say
 
