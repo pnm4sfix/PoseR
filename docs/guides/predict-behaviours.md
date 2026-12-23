@@ -100,17 +100,7 @@ This labels every animal in the file. All options are in the [list of commands](
 
 ## In Python
 
-```python
-from collections import Counter
-from poser import PoseR
-
-predictions = PoseR().predict("new_recording.h5", checkpoint="my_decoder.ckpt")
-
-print(predictions[0])                  # the number of the behaviour in the first frame
-print(Counter(predictions.values()))   # how many frames each behaviour has
-```
-
-`predictions` holds one number for every frame of the first animal. `individual="name"` takes another animal.
+[Label every frame](../reference/python-api.md#label-every-frame) shows a short script.
 
 ## Where the results are
 

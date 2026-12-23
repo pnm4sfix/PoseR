@@ -73,18 +73,7 @@ All options are in [the list of commands](../reference/cli.md#poser-train).
 
 ## In Python
 
-```python
-from poser import PoseR
-
-p = PoseR(config="decoder_config.yml")
-p.train(
-    files=["day1_pose.npy", "day2_pose.npy"],
-    epochs=200,
-    run_name="zebrafish_v1",
-)
-```
-
-Python waits until the training has ended. With `blocking=False` it goes on at once.
+[Train a decoder](../reference/python-api.md#train-a-decoder) shows a short script, also for a training in the background.
 
 ## The settings that matter most
 

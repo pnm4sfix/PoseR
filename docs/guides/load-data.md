@@ -63,19 +63,8 @@ this list. This happens when the points were there before the video.
 
 Poses that you [find with PoseR in napari](find-poses.md) join the entry of their video, so that one double-click opens both.
 
-You can also write a session in which each pose file has its video. Run this Python code in the folder of the files:
-
-```python
-from pathlib import Path
-from poser import SessionManager
-
-session = SessionManager()
-session.add(Path("fish01.h5").resolve(), Path("fish01.mp4").resolve())
-session.add(Path("fish02.h5").resolve(), Path("fish02.mp4").resolve())
-session.save("my_session.json")
-```
-
-Open `my_session.json` with **Load Session** in the **Data** panel.
+You can also write a session in which each pose file has its video, with
+[a few lines of Python](../reference/python-api.md#prepare-a-session-for-napari).
 
 ## Recordings with several cameras
 
