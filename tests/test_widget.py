@@ -15,10 +15,9 @@ import os
 from tqdm import tqdm
 
 def check_test_data_exists():
-    #data_dir = Path(os.path.join(os.getcwd(), "data/TestData")) 
-    #assert data_dir.exists(), "Test data not found. Please run `make download_test_data` to download the test data."
-
-    
+    # Unpacking it again would change files that another test is reading.
+    if os.path.isdir("./data/PoseRTestData"):
+        return
 
     url = "https://github.com/pnm4sfix/PoseR/releases/download/v0.0.1b4/TestData.zip"
     output_dir = "./data/"
