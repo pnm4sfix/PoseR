@@ -127,7 +127,8 @@ class Film {
       event.currentTarget.ariaPressed = this.#speed === 0.5;
     });
     listen("input", "input", () => this.#goTo(this.#readSlider()));
-    listen("input", "pointerdown", () => this.#hold(true));
+    // The menu of the right button swallows its release, so it must not hold the film.
+    listen("input", "pointerdown", ({ button }) => this.#hold(button === 0));
     listen("input", "pointerup", () => this.#hold(false));
     listen("input", "pointercancel", () => this.#hold(false));
     this.box.addEventListener("keydown", (event) => this.#pressKey(event), {
@@ -224,6 +225,7 @@ class Film {
   /** @returns {number} The time that the reader chose, or that of a mark beside it. */
   #readSlider() {
     const time = Number(this.#slider.value);
+    if (!this.#isHeld) return time; // a key moves by less than the reach of a mark
     const marks = this.#steps.map((step) => this.#starts[step]);
     const reach = this.#duration * NEAR_A_MARK;
     return marks.find((mark) => Math.abs(mark - time) < reach) ?? time;

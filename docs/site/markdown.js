@@ -8,6 +8,9 @@ const REPOSITORY = "https://github.com/pnm4sfix/PoseR/blob/main/docs/";
 /** At the end of every caption. */
 const VERSION = /\s*PoseR \d\S*$/;
 
+// The library does not know PowerShell. The rules for Bash fit its comments and texts.
+hljs.registerAliases("powershell", { languageName: "bash" });
+
 /**
  * Write one page.
  *
@@ -17,7 +20,10 @@ const VERSION = /\s*PoseR \d\S*$/;
  *   has become an empty <div class="figure" data-name="pieces">.
  */
 export function writePage(page, pages) {
-  const article = make("article", { innerHTML: marked.parse(page.text) });
+  // In a document that is never shown. In this one, the browser would load the pictures
+  // of all pages while the search reads them.
+  const article = document.implementation.createHTMLDocument().createElement("article");
+  article.innerHTML = marked.parse(page.text);
   article.dataset.page = page.name;
   nameHeadings(article);
   article.querySelectorAll("a[href]").forEach((link) => pointLink(link, page, pages));
@@ -66,8 +72,8 @@ function pointLink(link, page, pages) {
 /** Load a picture from the folder of the page, and keep it together with its caption. */
 function framePicture(image, page) {
   const folder = new URL(page.path, document.baseURI);
-  image.src = new URL(image.getAttribute("src"), folder);
   image.loading = "lazy";
+  image.src = new URL(image.getAttribute("src"), folder);
   const paragraph = image.closest("p");
   const caption = paragraph?.querySelector(":scope > em:last-child");
   if (!caption) return;

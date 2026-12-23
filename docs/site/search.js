@@ -139,6 +139,8 @@ function moveByKey(event, list) {
     event.preventDefault();
     choose(list, next);
   } else if (event.key === "Enter") {
+    // The button that opened the search gets the focus back, and would open it again.
+    event.preventDefault();
     present?.click();
   }
 }

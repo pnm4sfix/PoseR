@@ -82,7 +82,9 @@ function findProblem(setting, settings) {
   // Such as: Used by T_method "window" only. Not larger than fps
   const [, user, method] = setting.meaning.match(/Used by (\w+) "(\w+)" only/) ?? [];
   const [words, limit] = setting.meaning.match(/Not larger than (\w+)/) ?? [];
-  const isTooLarge = limit && read(setting.name) > read(limit);
+  // A limit that is not allowed itself has a problem of its own, and no size.
+  if (!limit || read(limit) === REFUSED) return "";
+  const isTooLarge = read(setting.name) > read(limit);
   return isTooLarge && read(user) === method ? words : "";
 }
 

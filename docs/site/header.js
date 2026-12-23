@@ -1,5 +1,7 @@
 // The buttons in the header that belong to no page.
 
+import { showPresentLink } from "./menu.js";
+
 /** Let the button switch between light and dark, and remember the choice. */
 export function attachThemeButton() {
   const root = document.documentElement;
@@ -31,8 +33,11 @@ export function attachMenuButton() {
     menu.classList.toggle("open", isOpen);
     button.setAttribute("aria-expanded", isOpen);
     button.textContent = isOpen ? "Close" : "Menu";
+    if (isOpen) showPresentLink();
   };
   button.addEventListener("click", () => open(!menu.classList.contains("open")));
-  menu.addEventListener("click", (event) => event.target.closest("a") && open(false));
+  // Every way to another page closes it: its links, the name in the header, the search, Back.
+  addEventListener("click", (event) => event.target.closest("a") && open(false));
+  addEventListener("hashchange", () => open(false));
   addEventListener("keydown", (event) => event.key === "Escape" && open(false));
 }

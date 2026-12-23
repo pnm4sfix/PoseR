@@ -163,15 +163,12 @@ function markTogether(buttons, rows, words, signal) {
   });
 }
 
-/** Write what the row says below its number, on the side where there is more room. */
+/** Write what the row says below its number, but not over the edge of the picture. */
 function placeWords(words, button, row) {
   const [, name, ...rest] = [...row.cells].map((cell) => cell.textContent.trim());
   words.replaceChildren(make("strong", {}, name), ` ${rest.join(" ")}`);
-  const isLeft = button.offsetLeft < words.offsetParent.clientWidth / 2;
   const edge = button.offsetLeft - button.offsetWidth / 2;
-  words.style.left = isLeft ? `${edge}px` : "auto";
-  words.style.right = isLeft
-    ? "auto"
-    : `${words.offsetParent.clientWidth - edge - button.offsetWidth}px`;
+  const room = words.offsetParent.clientWidth - words.offsetWidth;
+  words.style.left = `${Math.min(edge, room)}px`;
   words.style.top = `${button.offsetTop + button.offsetHeight / 2 + 8}px`;
 }

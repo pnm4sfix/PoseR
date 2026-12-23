@@ -38,6 +38,13 @@
     <nav id="menu" aria-label="Pages"></nav>
     <main id="page" tabindex="-1"><p>Loading the pages…</p></main>
     <aside id="contents" aria-label="On this page"></aside>
+    <script>
+      // From a folder, a browser does not even load main.js.
+      if (location.protocol === "file:") {
+        document.getElementById("page").innerHTML =
+          "<p>A browser does not load the pages from a folder. Open a terminal in <code>docs</code>, type <code>python -m http.server</code> and go to <a href='http://localhost:8000'>localhost:8000</a>.</p>";
+      }
+    </script>
     <noscript
       >This page needs JavaScript. Without it, read the
       <a href="https://github.com/pnm4sfix/PoseR/blob/main/docs/index.md"

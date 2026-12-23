@@ -12,9 +12,13 @@ import { placeStart } from "./start.js";
 import { VIEWS } from "./views.js";
 import { explainWords } from "./words.js";
 
+/** After a jump, a heading lies so far below the top, as scroll-padding-top says. */
+const HEADING_TOP = 80;
+
 const main = document.querySelector("main");
 let pages = [];
 let present = new AbortController(); // ends everything that runs on the present page
+let jump = new AbortController(); // ends the last jump to a heading
 
 /** Follow the address to a page and a heading, and let the keyboard go on from there. */
 function followAddress() {
@@ -24,21 +28,34 @@ function followAddress() {
 }
 
 /**
- * Show the page that the address names, at its heading.
+ * Show the page that the address names, at its heading. Who comes back to it with the
+ * button of the browser gets to the place that was left.
  *
  * @returns {HTMLElement} Where a person reads now.
  */
 function showPage() {
   const { page, heading } = readAddress(location.hash, pages);
+  jump.abort();
+  jump = new AbortController();
   if (main.firstElementChild?.dataset.page !== page.name) {
     present.abort();
     present = new AbortController();
     writeWithAll(page, present.signal);
   }
-  const target = heading && document.getElementById(heading);
-  if (target) keepInView(target, present.signal);
+  const left = history.state; // written by rememberPlace, and empty after a link
+  const target = document.getElementById(left?.heading ?? heading);
+  if (target) keepInView(target, left?.below ?? 0);
   else scrollTo({ top: 0, behavior: "instant" });
   return target || main;
+}
+
+/** Write into the history which heading a reader has passed last, and how far. */
+function rememberPlace() {
+  const measure = (heading) => HEADING_TOP - heading.getBoundingClientRect().top;
+  const headings = [...main.querySelectorAll("h1, h2, h3")];
+  const passed = headings.findLast((heading) => measure(heading) > -1);
+  const place = passed && { heading: passed.id, below: measure(passed) };
+  history.replaceState(place ?? { heading: "" }, "");
 }
 
 /** Write a page, and attach everything that a reader can do on it. */
@@ -56,16 +73,21 @@ function writeWithAll(page, signal) {
   if (page === pages[0]) placeStart(article, signal);
 }
 
-/** Go to a heading, again and again while pictures load above it, until a person acts. */
-function keepInView(target, signal) {
-  const watcher = new ResizeObserver(() =>
-    target.scrollIntoView({ behavior: "instant" }),
-  );
+/**
+ * Go to a place so far below a heading, again and again while pictures load above it,
+ * until a person acts.
+ */
+function keepInView(target, below) {
+  const { signal } = jump;
+  const stop = () => jump.abort();
+  const watcher = new ResizeObserver(() => {
+    target.scrollIntoView({ behavior: "instant" });
+    scrollBy({ top: below, behavior: "instant" });
+  });
   watcher.observe(main);
-  const stop = () => watcher.disconnect();
-  signal.addEventListener("abort", stop);
+  signal.addEventListener("abort", () => watcher.disconnect());
   for (const act of ["wheel", "touchstart", "pointerdown", "keydown"]) {
-    addEventListener(act, stop, { once: true, passive: true });
+    addEventListener(act, stop, { passive: true, signal });
   }
 }
 
@@ -88,15 +110,26 @@ try {
   writeMenu(pages);
   showPage();
   addEventListener("hashchange", followAddress);
+  history.scrollRestoration = "manual";
+  let resting;
+  addEventListener("scroll", () => {
+    clearTimeout(resting);
+    resting = setTimeout(rememberPlace, 150); // browsers allow only some changes a second
+  });
   // A link to the present address changes nothing, but the reader has moved away from it.
   addEventListener("click", ({ target }) => {
-    if (target.closest("a[href^='#']")?.hash === location.hash) followAddress();
+    if (target.closest("a[href^='#']")?.hash !== location.hash) return;
+    history.replaceState(null, "");
+    followAddress();
+  });
+  // The address names the page, so this link must not change it.
+  document.querySelector(".skip").addEventListener("click", (event) => {
+    event.preventDefault();
+    main.focus();
   });
   attachSearch(pages);
 } catch (error) {
   console.error(error);
   main.innerHTML =
-    location.protocol === "file:"
-      ? "<p>A browser does not load the pages from a folder. Open a terminal in <code>docs</code>, type <code>python -m http.server</code> and go to <a href='http://localhost:8000'>localhost:8000</a>.</p>"
-      : "<p>The pages could not be loaded. Read them <a href='https://github.com/pnm4sfix/PoseR/blob/main/docs/index.md'>on GitHub</a>.</p>";
+    "<p>The pages could not be loaded. Read them <a href='https://github.com/pnm4sfix/PoseR/blob/main/docs/index.md'>on GitHub</a>.</p>";
 }

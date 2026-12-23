@@ -94,6 +94,7 @@
   position: relative; /* The handle lies above the marks. */
   display: block;
   appearance: none;
+  touch-action: pan-y; /* or else the browser takes a finger away from the handle */
   border-radius: 6px;
   background: linear-gradient(
       to right,
@@ -134,6 +135,12 @@
   }
   .film .now {
     margin-left: auto;
+  }
+}
+
+@media print {
+  .film .controls {
+    display: none;
   }
 }
 

@@ -122,11 +122,13 @@ function attachBox(article, signal) {
   box.addEventListener("pointerenter", () => clearTimeout(leaving));
   box.addEventListener("pointerleave", hideSoon);
   addEventListener("resize", hide, { signal });
-  const hideByKey = (event) => {
+  const pressKey = (event) => {
     if (event.key === "Escape") hide();
-    if (event.key === "Enter") show(event);
+    if (!["Enter", " "].includes(event.key) || !event.target.closest(".word")) return;
+    event.preventDefault(); // or else the space bar moves the page
+    show(event);
   };
-  addEventListener("keydown", hideByKey, { signal });
+  addEventListener("keydown", pressKey, { signal });
   signal.addEventListener("abort", () => box.remove());
 }
 

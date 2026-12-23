@@ -526,6 +526,17 @@ summary {
   }
 }
 @media print {
+  :root[data-theme] {
+    color-scheme: light; /* paper is white */
+  }
+  /* Browsers leave out backgrounds, but the figures are drawn with them. */
+  #start,
+  .figure {
+    print-color-adjust: exact;
+  }
+  .figure {
+    break-inside: avoid;
+  }
   header,
   #menu,
   #contents,

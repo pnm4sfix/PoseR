@@ -19,9 +19,19 @@ export function writeMenu(pages) {
 /** Mark the present page in the menu, and move its link into sight. */
 export function markInMenu(present) {
   for (const link of document.querySelectorAll("#menu a")) {
-    const isPresent = link.hash === makeAddress(present);
-    link.ariaCurrent = isPresent ? "page" : null;
-    if (isPresent) link.scrollIntoView({ block: "nearest" });
+    link.ariaCurrent = link.hash === makeAddress(present) ? "page" : null;
+  }
+  showPresentLink();
+}
+
+/** Scroll the menu to the link of the present page, if it is out of sight. */
+export function showPresentLink() {
+  const menu = document.getElementById("menu");
+  const { offsetTop, offsetHeight } = menu.querySelector("[aria-current]");
+  const end = offsetTop + offsetHeight - menu.clientHeight;
+  // After scrollIntoView, the first press of Tab in Chrome would start from this link.
+  if (menu.scrollTop > offsetTop || menu.scrollTop < end) {
+    menu.scrollTop = offsetTop - menu.clientHeight / 2;
   }
 }
 

@@ -60,9 +60,18 @@ export function makeAddress(page, heading = "") {
   return `#${page.name}${heading && `--${heading}`}`;
 }
 
+/** Read signs such as %C3%A9. An address with half of one, cut off in a mail, stays as it is. */
+function decode(address) {
+  try {
+    return decodeURIComponent(address);
+  } catch {
+    return address;
+  }
+}
+
 /** Find the page and the heading of an address. The start page answers for all others. */
 export function readAddress(address, pages) {
-  const [name, ...heading] = decodeURIComponent(address).replace(/^#/, "").split("--");
+  const [name, ...heading] = decode(address).replace(/^#/, "").split("--");
   const named = pages.find((page) => page.name === name);
   if (!named) return { page: pages[0], heading: "" };
   return { page: named, heading: heading.join("--") };
