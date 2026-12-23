@@ -23,7 +23,7 @@ First [predict the behaviours](predict-behaviours.md) of the recording with the 
 The score appears by itself as soon as all three are there.
 
 If you opened the **Metrics** panel before you predicted, also if you hid it then, it has the predictions and the names already. Only
-step 2 is left.
+step 2 is left, and step 3 for an older decoder without names.
 
 ## The panel
 

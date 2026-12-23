@@ -88,7 +88,7 @@ Does this work without a single name? For this page, the network searched for th
 *Left: one picture of every calf, chosen at random. Right: the most similar pictures from six other pieces. The name and the colour of a frame say which calf is really in it. PoseR 0.0.1b8.dev*
 
 46 of these 48 similar pictures show the same calf as the one on the left. In the whole recording it is 90 of 100. By chance it
-would be 12. These calves have clear coats. Animals that look more alike are harder, and then fewer of the similar pictures are
+would be 13. These calves have clear coats. Animals that look more alike are harder, and then fewer of the similar pictures are
 correct. So this step is only a beginning, and the next ones are needed.
 
 This step takes the longest. It needs no names, so it runs only once while the masks are open. When you press **Train and
@@ -156,7 +156,7 @@ a mistake. Then PoseR named the other pieces.
 |-|-|-|-|
 | [8 calves](https://huggingface.co/datasets/tonyFang04/8-calves), 12 minutes | Yes, every coat is different | 97 | 13 |
 | The same calves, the whole hour | Yes | 99.9 | 13 |
-| [6 pigs](https://zenodo.org/records/18155637), 5 minutes | Hardly, all are white without marks | 100 | 17 |
+| [6 pigs](https://zenodo.org/records/18155637), 5 minutes | With effort: all are white, some have grey spots | 100 | 17 |
 | [3 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 91 | 33 |
 | [7 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 44 | 14 |
 
@@ -164,7 +164,8 @@ a mistake. Then PoseR named the other pieces.
   short and difficult pieces are left for PoseR. So the share looks lower, although the same names are wrong.) After ten pieces and 14
   checked ones, no wrong name was left in the whole recording.
 - **An hour takes hardly longer than a few minutes.** For the whole hour of the calves, with 67,242 outlines, the training took 11
-  minutes on a Mac with an M4 Pro chip. For the first 12 minutes it took 8.
+  minutes on a Mac with an M4 Pro chip. For the first 12 minutes it took 8. (The one in the film took 13, because another
+  calculation used the graphics processor at the same time.)
 - **Animals that are always in sight are easier.** In the pen of the pigs, all six can be seen all the time. So where five have
   their names, only one name is left for the sixth. The looks alone gave 83 correct names of 100, the paths did the rest.
 - **Without any mark, the looks hardly help.** For the seven black mice, the network alone gave 23 correct names of 100. By chance it

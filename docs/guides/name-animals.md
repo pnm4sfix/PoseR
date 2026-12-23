@@ -148,8 +148,8 @@ scripts. In the **Data** panel it opens as three white dots for each animal, wit
 *The saved pose file over the video, from near ([how to see both](load-data.md#see-the-video-behind-the-points)). The dots were made larger for this picture. PoseR 0.0.1b8.dev*
 
 This Python script says how much of the time every animal was seen, and how far it went. Save it as `way.py` in the folder of your
-file, and write the name of your file into it. Then open a terminal in this folder and type `conda activate PoseR` and
-`python way.py`. It prints lines such as `Belt: seen in 100% of the frames, went 7,683 pixels`.
+file, and write the name of your file into it. Then open a terminal, on Windows the Anaconda Prompt, and go to this folder with the
+command `cd`, for example `cd Documents/calves`. Type `conda activate PoseR` and `python way.py`. It prints lines such as `Belt: seen in 100% of the frames, went 7,683 pixels`.
 
 ```python
 import numpy as np
