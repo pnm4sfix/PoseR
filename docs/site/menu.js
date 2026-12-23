@@ -4,7 +4,7 @@ import { make } from "./elements.js";
 import { makeAddress } from "./pages.js";
 
 /** People read in the upper part of the window, down to this part of its height. */
-const READING_LINE = 0.3;
+const READING_LINE = 0.4;
 
 /** Write the menu of all pages. */
 export function writeMenu(pages) {

@@ -53,6 +53,10 @@ a:hover {
   outline-offset: 2px;
   border-radius: 4px;
 }
+/* These get the focus only so that the keyboard goes on from there. */
+:is(main, h2, h3):focus-visible {
+  outline: none;
+}
 button {
   min-height: 44px;
   padding: 0 16px;
@@ -207,7 +211,6 @@ kbd {
 /* A page */
 main {
   padding: 34px var(--side) 90px;
-  outline: none;
 }
 article {
   max-width: 860px;
