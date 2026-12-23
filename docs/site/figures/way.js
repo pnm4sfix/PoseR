@@ -82,7 +82,7 @@ function makeStep(row, place) {
   const point = make("button", { id: `way-point-${place}`, role: "tab" }, dot, name);
   point.setAttribute("aria-controls", `way-panel-${place}`);
 
-  const image = picture.querySelector("img").cloneNode();
+  const image = picture.querySelector("img");
   const words = [...text.childNodes].map((node) => node.cloneNode(true));
   const panel = make(
     "div",

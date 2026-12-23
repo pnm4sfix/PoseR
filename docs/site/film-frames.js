@@ -32,11 +32,21 @@ export async function readSize(address, signal) {
   return { width: bytes.getUint16(6, true), height: bytes.getUint16(8, true) };
 }
 
-/** @returns {Promise<Frames>} */
-export async function loadFrames(address, signal) {
+/**
+ * Load a film. Its first frame is there long before the rest of the file.
+ *
+ * @param {(image: VideoFrame) => void} showFirst Closes the image.
+ * @returns {Promise<Frames>}
+ */
+export async function loadFrames(address, signal, showFirst) {
   const answer = await fetch(address, { signal });
   if (!answer.ok) throw new Error(`${address} cannot be read (${answer.status}).`);
-  return new Frames(await answer.arrayBuffer());
+  const [beginning, whole] = answer.body.tee();
+  const decoder = new ImageDecoder({ data: beginning, type: "image/gif" });
+  const { image } = await decoder.decode();
+  decoder.close();
+  showFirst(image);
+  return new Frames(await new Response(whole).arrayBuffer());
 }
 
 /**

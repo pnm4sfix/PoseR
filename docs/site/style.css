@@ -263,6 +263,15 @@ kbd {
 main {
   padding: 34px var(--side) 90px;
 }
+/* It appears only if no page does: without JavaScript, or in a very old browser. */
+.late {
+  animation: appear 0s 4s both;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
 article {
   max-width: 860px;
 }

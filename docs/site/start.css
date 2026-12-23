@@ -36,10 +36,10 @@
   text-wrap: pretty;
 }
 #start .text h1 + p {
-  max-width: 13em;
+  max-width: none;
   margin-bottom: 22px;
   color: var(--ink);
-  font: 700 clamp(33px, 4.1vw, 60px) / 1.1 var(--title);
+  font: 700 clamp(32px, 3.9vw, 56px) / 1.12 var(--title);
   text-wrap: balance;
 }
 /* The two links lead a new reader on, so they are buttons. */
@@ -84,6 +84,10 @@
 #start figure img {
   width: 100%;
   box-shadow: 0 0 0 1px var(--line);
+}
+/* The shape of the film, so that the text beside it keeps its place until its size is known. */
+#start :is(canvas, img):not([width]) {
+  aspect-ratio: 1000 / 892;
 }
 #start :is(figcaption, .tour > p) {
   max-width: none;

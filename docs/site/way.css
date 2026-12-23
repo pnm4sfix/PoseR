@@ -73,6 +73,10 @@
   .panel[hidden] {
     visibility: hidden;
   }
+  /* A picture is loaded when its step is chosen for the first time. */
+  .panel[hidden] img {
+    display: none;
+  }
   img {
     width: 100%;
     aspect-ratio: 720 / 456;
@@ -97,6 +101,11 @@
   [role="status"]:empty {
     margin: 0;
   }
+}
+
+/* The table with the same pictures is seen only if the figure cannot be drawn. */
+.figure[data-name="way"]:empty + .table img {
+  display: none;
 }
 
 @container (max-width: 600px) {

@@ -42,7 +42,10 @@ const PARTS = `
 export function attachFilms(article, signal) {
   const images = article.querySelectorAll('img[src$=".gif"]');
   if (!canReadFrames) {
-    images.forEach(addStopButton);
+    for (const image of images) {
+      addStopButton(image);
+      keepPlace(image, signal).catch(console.error);
+    }
     return;
   }
   for (const image of images) {
@@ -54,6 +57,11 @@ export function attachFilms(article, signal) {
       film.box.replaceWith(image);
     });
   }
+}
+
+/** Give a plain GIF its size before it is loaded, so that the text below stays in its place. */
+async function keepPlace(image, signal) {
+  Object.assign(image, await readSize(image.src, signal));
 }
 
 class Film {
@@ -91,8 +99,9 @@ class Film {
     this.#canvas.width = width;
     this.#canvas.height = height;
     await comesNear(this.box, this.#signal);
-    this.#frames = await loadFrames(this.#address, this.#signal);
-    await this.#draw(0);
+    this.#frames = await loadFrames(this.#address, this.#signal, (image) =>
+      this.#show(image),
+    );
     const { starts, steps, duration } = await this.#frames.survey(this.#signal);
     this.#starts = starts;
     this.#steps = steps;
@@ -248,12 +257,15 @@ class Film {
     this.#isDrawing = true;
     while (this.#drawn !== this.#wanted) {
       this.#drawn = this.#wanted;
-      const image = await this.#frames.read(this.#drawn);
-      this.#canvas.getContext("2d").drawImage(image, 0, 0);
-      image.close();
+      this.#show(await this.#frames.read(this.#drawn));
     }
     this.#isDrawing = false;
     if (!this.#isVisible) this.#frames.close();
+  }
+
+  #show(image) {
+    this.#canvas.getContext("2d").drawImage(image, 0, 0);
+    image.close();
   }
 
   #writeState() {
