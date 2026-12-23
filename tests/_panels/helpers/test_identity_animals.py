@@ -63,6 +63,13 @@ def test_the_keys_of_all_animals_are_in_sight(table, qtbot, count, letters):
     assert table._table.viewport().rect().contains(last)
 
 
+def test_the_table_does_not_make_the_panel_wider(table):
+    # It took 230 dots away from the video. Only the buttons need their width.
+    table.set_animals([f"calf {number}" for number in range(8)])
+
+    assert table.sizeHint().width() == table.minimumSizeHint().width()
+
+
 def test_only_the_person_changes_the_animals(table):
     # Showing another recording must not count as work on it.
     changed = []

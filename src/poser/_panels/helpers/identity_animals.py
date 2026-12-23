@@ -67,9 +67,10 @@ class AnimalTable(QWidget):
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         header.setSectionResizeMode(_NAME, QHeaderView.Stretch)
-        # As high as its rows: the keys of all animals are in sight, also of eight.
+        # As high as its rows, so that the keys of all animals are in sight. How wide it
+        # is depends on the panel.
         self._table.setSizeAdjustPolicy(QTableWidget.AdjustToContents)
-        self._table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self._table.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         layout.addWidget(self._table)
 
     @property
