@@ -1,0 +1,304 @@
+/* The recording explorer: the figures bouts and behaviours */
+.recording {
+  container-type: inline-size;
+  margin: 26px 0 34px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  line-height: 1.4;
+
+  .explorer {
+    display: grid;
+    grid-template: "timeline side" auto "line side" 1fr "controls controls" auto / 1fr 270px;
+    gap: 12px 22px;
+  }
+  .timeline {
+    grid-area: timeline;
+  }
+  .side {
+    grid-area: side;
+  }
+  .explorer .line {
+    grid-area: line;
+    min-height: 2.8em;
+    margin: 0;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .controls {
+    grid-area: controls;
+  }
+  .controls,
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .controls {
+    gap: 10px 26px;
+  }
+  .buttons span {
+    color: var(--soft);
+    font-size: 15px;
+  }
+  .buttons button {
+    min-width: 44px;
+    padding: 0 14px;
+  }
+  /* The word changes between Play and Stop, the width does not. */
+  .player button:nth-child(3) {
+    min-width: 72px;
+  }
+
+  /* The two strips */
+  .strip + .strip {
+    margin-top: 14px;
+  }
+  .surface {
+    position: relative;
+    border-radius: 8px;
+    background: var(--ice);
+    touch-action: pan-y;
+    cursor: ew-resize;
+  }
+  .surface input {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    background: none;
+    appearance: none;
+    pointer-events: none;
+  }
+  .surface input::-webkit-slider-thumb {
+    visibility: hidden;
+  }
+  .surface input::-moz-range-thumb {
+    visibility: hidden;
+  }
+  .cursor {
+    position: absolute;
+    inset: 0 auto;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ink);
+  }
+  .strip:first-child .cursor,
+  .strip:first-child .clip {
+    display: none;
+  }
+  .opening {
+    position: absolute;
+    inset: 0 auto;
+    border: 2px solid var(--violet);
+    border-radius: 5px;
+  }
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 3px;
+    color: var(--soft);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .row {
+    position: relative;
+    height: 22px;
+    overflow: hidden;
+  }
+  /* The words stay above the line of the present frame. */
+  .row,
+  .surface small {
+    z-index: 1;
+  }
+  .surface small {
+    position: relative;
+    width: fit-content;
+    background: var(--ice);
+  }
+  .row div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: absolute;
+    inset: 0 auto;
+    overflow: hidden;
+    border-radius: 3px;
+  }
+  /* A label that does not fit beside this moves to a second line, which is not visible. */
+  .row div::before {
+    content: "";
+    width: 4px;
+    height: 100%;
+  }
+  .row span {
+    padding-right: 4px;
+    font: 600 13px/22px var(--body);
+    white-space: nowrap;
+  }
+
+  /* The fish */
+  .side .buttons {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 12px;
+  }
+  .fish {
+    border-radius: 10px;
+    background: var(--ice);
+  }
+  .fish svg {
+    display: block;
+    width: 100%;
+  }
+  .fish path {
+    fill: none;
+    stroke: var(--blue);
+    stroke-width: 1.2;
+    stroke-linecap: round;
+  }
+  .fish .shadows {
+    opacity: 0.3;
+  }
+  .fish circle {
+    fill: var(--ink);
+  }
+  .fish .center {
+    r: 2.6px;
+    fill: var(--violet);
+  }
+
+  /* The figure of the bouts */
+  .threshold {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 14px;
+    font-size: 17px;
+  }
+  .threshold label::before {
+    content: "";
+    display: inline-block;
+    width: 4px;
+    height: 18px;
+    margin-right: 10px;
+    background: var(--violet);
+    vertical-align: -3px;
+  }
+  .threshold output,
+  .score {
+    font-weight: 700;
+  }
+  .hills {
+    position: relative;
+  }
+  .surface .hills small {
+    position: absolute;
+    inset: 6px auto auto 8px;
+    font-size: 13px;
+  }
+  .strip:first-child .hills small {
+    display: none;
+  }
+  .hills svg {
+    display: block;
+    width: 100%;
+    height: 52px;
+  }
+  .strip + .strip .hills svg {
+    height: 170px;
+  }
+  .hills path,
+  .hills line {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .hills line {
+    stroke: var(--soft);
+    stroke-width: 4;
+  }
+  .hills rect {
+    fill: none;
+  }
+  .hills rect.found {
+    fill: color-mix(in srgb, var(--violet) 22%, transparent);
+  }
+  .hills line.found {
+    stroke: var(--violet);
+  }
+  .strip:first-child .hills line {
+    display: none;
+  }
+  .numbers div {
+    background: var(--violet);
+    color: var(--paper);
+  }
+  .strip:first-child .numbers {
+    height: 8px;
+  }
+
+  /* The figure of the behaviours */
+  .score {
+    margin: 0 0 12px;
+  }
+  .answers {
+    padding: 6px 0;
+  }
+  .answers small {
+    display: block;
+    padding: 3px 8px 2px;
+    font-size: 13px;
+  }
+  .answers .row div {
+    justify-content: flex-start;
+  }
+  .clip div {
+    border: solid var(--soft);
+    border-width: 2px 2px 0;
+    border-radius: 3px 3px 0 0;
+  }
+  .difference {
+    margin-top: 3px;
+  }
+  .difference div {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .strip:first-child .difference {
+    height: 8px;
+  }
+  .answer div {
+    background: var(--line);
+  }
+  .answer :is([data-label="right"], [data-label="forward"], [data-label="left"]) {
+    color: #1b1230; /* readable on all three, also in the dark */
+  }
+  .answer [data-label="right"] {
+    background: #56b4e9;
+  }
+  .answer [data-label="forward"] {
+    background: #e69f00;
+  }
+  .answer [data-label="left"] {
+    background: #cc79a7;
+  }
+
+  @container (max-width: 600px) {
+    .explorer {
+      grid-template: "timeline" "side" "line" "controls" / 1fr;
+    }
+    .fish {
+      max-width: 270px;
+      margin: 0 auto;
+    }
+    .explorer .line {
+      min-height: 4.2em;
+    }
+    .controls .buttons:not(.player) span {
+      flex-basis: 100%;
+    }
+  }
+}

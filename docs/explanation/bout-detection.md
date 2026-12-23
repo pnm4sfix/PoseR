@@ -60,6 +60,8 @@ In the first row, only the end of the tail waves. In the second, the whole tail 
 50 degrees. In the third, the tail beats on and on, and the fish turns by almost 80. To see them move, find the bouts of the
 test recording with threshold 2. In the list, they are the bouts 30, 7 and 14.
 
+<!-- figure: bouts -->
+
 A higher threshold finds fewer bouts. This is how many PoseR finds in the whole test recording, with **FPS** 330 and **Center
 node index** 13 as in the quick start:
 

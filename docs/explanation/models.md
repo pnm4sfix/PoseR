@@ -60,6 +60,8 @@ A label begins before the movement and ends after it, because the clips around t
 the fish turns for about 80 frames, but the decoder says `right` for 246. That is why it still says `right` in step 6, when the
 fish already rests.
 
+<!-- figure: behaviours -->
+
 ## A network that knows the body
 
 This command shows what the network of a decoder takes in and gives out:
