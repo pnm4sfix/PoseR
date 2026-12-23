@@ -4,17 +4,14 @@ This page is for everyone who uses the [Identity panel](../guides/name-animals.m
 **Train and name**. You need no mathematics.
 
 ![PoseR follows a calf, cuts calves out of the video, learns their looks and names, and names all eight calves](../assets/demos/how-animals-are-told-apart.gif)
-*The five steps. The training is real, its thirteen minutes are shortened. PoseR does not show the cut-outs of step 2, they were opened in napari for this film. PoseR 0.0.1b8.dev*
+*The five steps. The training is real, the waiting is shortened. PoseR does not show the cut-outs of step 2, they were opened in napari for this film. PoseR 0.0.1b8.dev*
 
 Video: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines
 were made with SAM 2.
 
-The eight calves are named after their coats. **Belt** is white with a black belt, **Ring** is black with a thin white ring at
-the shoulders, **Spots** is white with many black spots, and **Star** has a small white star on its black back. **Rear** is black
-with a white rear end, **Patches** is black with two white patches, **Stripes** has broad black and white stripes, and **Black**
-is almost completely black. The dataset says which calf is which in every image. The examples on this page were taken from it,
-and PoseR's names were compared with it.
+The eight calves are [named after their coats](../guides/name-animals.md). The dataset says which calf is which in every image.
+The examples on this page were taken from it, and PoseR's names were compared with it.
 
 Five steps, one after the other:
 
@@ -74,7 +71,7 @@ other. Where some doubt remains, PoseR looks at the picture both ways round when
 
 This needs animals that run. These calves hardly do: they clearly walk in only 98 of 14,397 pictures, and in a fifth of these
 they walk backwards, for example out of the row at the fence. So the head is on the wrong side in about 3 of 10 pictures, and in
-the saved file head and tail are exchanged there. All the same, more than 99 of 100 names were correct.
+the saved file head and tail are exchanged there. All the same, almost all names were correct ([step 5](#5-join-the-pieces-to-paths)).
 
 PoseR never mirrors a picture. A mark on the left side would become a mark on the right side, and that can be another animal.
 
@@ -102,7 +99,7 @@ correct. So this step is only a beginning, and the next ones are needed.
 <!-- figure: looks -->
 
 This step takes the longest. It needs no names, so it runs only once while the masks are open. When you press **Train and
-name** again, PoseR goes on with step 4. After you close napari, everything has to run again.
+name** again, PoseR goes on with step 4.
 
 ## 4. Learn the names
 
@@ -149,14 +146,9 @@ two reasons: the network was not sure who it is, or the path chose another name 
 number is not the chance that the name is correct. In the picture of step 5, Star has only 0.09 on the left, and this name
 is correct.
 
-A name without a number is one that you gave.
-
 After a training, the list shows the pieces in which PoseR expects at least one wrong picture. The more it expects, the higher
 a piece stands. So a long piece with some doubt comes before a short piece with much doubt. In the picture of
 step 4, Rear with 0.95 and 200 pictures stands above Black with 0.35 and 9 pictures.
-
-A piece of a single picture that has a name is never in the list, however low its number is. So a wrong name can stay there
-unnoticed, for example while two animals touch.
 
 ## How well does it work?
 

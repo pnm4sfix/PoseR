@@ -23,7 +23,7 @@ Python opens `.npy` and `.h5` files. A spreadsheet program opens `.csv` files.
 | Training data | `*_pose.npy` with its `*_labels.npy`, `*_classification.h5`, `classification_frames.h5` | **Train** panel, `poser train`, Python; `*_pose.npy` also in `poser predict-npy` |
 | Labels and predictions | `*_labels.npy`, `*_predictions.npy` | **Ethogram** and **Metrics** panels |
 | Session | `.json`, see [below](#sessions) | **Data** panel, **Load Session** |
-| Masks, the outlines of animals | Images with numbers in their names, `.png` or `.tif`, one `.tif` that holds all images, or one `.npz` file per animal, see [below](#named-animals) | **Identity** panel |
+| Masks, the outlines of animals | `.png`, `.tif` or `.npz`, see [below](#named-animals) | **Identity** panel |
 | Settings | `decoder_config.yml`, see [Configuration](configuration.md) | **Train** panel, `poser train`, `poser batch`, Python |
 | Skeleton | `.yaml`, see [Skeletons](skeletons.md) | Next to `decoder_config.yml` |
 
@@ -174,16 +174,12 @@ table has one row per outline:
 |-|-|
 | `frame` | The frame of the video |
 | `animal` | The name, or nothing if the outline has no name |
-| `confidence` | From 0 to 1, and 1 for a name that you gave. A higher number means a surer name, but it is not the chance that the name is correct |
+| `confidence` | The number beside the name in the panel, from 0 to 1 ([what it means](../explanation/identity.md#what-the-number-beside-a-name-means)). It is 1 for a name that you gave |
 | `head_confidence` | From 0.5 to 1: how clear it is which end is the head |
 | `head_x`, `head_y`, `centre_x`, `centre_y`, `tail_x`, `tail_y` | The place in pixels of the video |
 
-The panel reads **masks** from PNG or TIFF images. Every mask image is a file of its own, and PoseR sorts them by their names, or one
-TIFF file holds all of them. In an image, every animal has its own number, and the background is 0. Images in which every animal has its
-own colour on black work, too. Save them without smooth edges, and never as JPEG: every shade would count as another animal, so PoseR
-refuses such images. The first image belongs to the first frame of the video, and the others follow at equal distances until the end.
-
-It also reads `.npz` files with these arrays, for one animal each:
+The panel reads **masks** from images ([how they must look](../guides/name-animals.md#what-you-need)) or from `.npz` files with
+these arrays, for one animal each:
 
 | Array | Content |
 |-|-|

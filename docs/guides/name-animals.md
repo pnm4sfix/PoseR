@@ -22,11 +22,13 @@ black.
 - **Masks**: the outline of every visible animal, about every 0.4 seconds. PoseR does not make masks. Another program has to,
   such as [SAM 2](https://github.com/facebookresearch/sam2). This is a job of its own, and nothing on this page works without
   it. If you do not write programs, ask a colleague for help and show them this list:
-  - The masks are PNG or TIFF images with numbers in their names, such as `mask_0001.png`, or one TIFF file that holds them all.
+  - The masks are PNG or TIFF images with numbers in their names, such as `mask_0001.png`, or one TIFF file that holds them all. PoseR
+    sorts the images by their names.
   - The first image belongs to the first frame of the video. The others follow at equal distances until the end, for example one
     every 8 frames. With one for every frame, PoseR uses two or three per second, and more if the animals run fast.
   - In an image, every animal has its own number and the background is 0. Or every animal has its own colour, and the background is
-    black. Never save masks as JPEG. Numbers and colours may change from image to image. The images may be smaller than the video if
+    black. Save the images without smooth edges and never as JPEG. Otherwise every shade would count as another animal, and PoseR
+    refuses the images. Numbers and colours may change from image to image. The images may be smaller than the video if
     they have the same shape.
   - Or there is one `.npz` file for each animal ([what is in them](../reference/file-formats.md#named-animals)).
 - **2 to 8 animals.** A graphics processor makes the training much faster.
@@ -91,8 +93,8 @@ lot. Animals that run more have shorter pieces. Fewer than ten can be enough: fo
 3. Now every outline has a name, and a dot where PoseR thinks the head is. The number beside a name says how well the
    looks of the animal fit this name. A name without a number is one that you gave.
 
-PoseR learns from animals that walk which end is the head. These calves mostly stand or lie, and in about 3 of 10 pictures the dot is at
-the wrong end.
+PoseR learns from animals that walk which end is the head. These calves mostly stand or lie, so the dot is often at the
+wrong end ([how often](../explanation/identity.md#2-cut-out-with-the-head-to-the-right)).
 
 These calves are easy to tell apart, because every coat is different. With animals that look more alike, expect lower numbers, a longer
 list in part 4 and more wrong names.
@@ -184,13 +186,13 @@ open the masks again and train once more, as long as the first time. So export b
 
 ## Good to know
 
-- The number beside a name goes from 0 to 1 and puts the pieces in order. It does not mean that a name with 0.6 is correct in
-  60% of the cases.
+- The number beside a name goes from 0 to 1 and puts the pieces in order. It is not the chance that the name is
+  correct ([what it means](../explanation/identity.md#what-the-number-beside-a-name-means)).
 - Between two masks, the positions lie on a straight line. While an animal is hidden they are empty. That is good enough for
   places and distances, but too coarse for the automatic bout detection of the **Analysis** panel.
 - A decoder reads only the body points that it learned from. So the **Inference** panel can decode the saved file only with a
   decoder that was trained on these three points.
-- PoseR learns every recording anew. The method is new: see [how well it works](../explanation/results.md#names-of-animals) with
+- The method is new: see [how well it works](../explanation/results.md#names-of-animals) with
   different animals, and check the names of your own before you rely on them.
 
 ## Next
