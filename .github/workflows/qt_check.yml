@@ -8,14 +8,13 @@ on:
 
 jobs:
   qt:
-    name: ${{ matrix.platform }}, sip ${{ matrix.sip }}, OpenGL helper ${{ matrix.opengl }}
-    runs-on: ${{ matrix.platform }}
+    name: PyQt5 ${{ matrix.pyqt5 }}, OpenGL helper ${{ matrix.opengl }}
+    runs-on: windows-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        platform: [windows-latest, windows-2022]
-        sip: ['12.20.1', '12.20.2']
+        pyqt5: ['5.15.11', '5.15.12']
         opengl: [true, false]
 
     steps:
@@ -42,7 +41,7 @@ jobs:
       - name: Install PoseR as the tests do
         run: |
           python -m tox run -e py310-windows --notest
-          .tox/py310-windows/Scripts/python -m pip install PyQt5-sip==${{ matrix.sip }} py-spy
+          .tox/py310-windows/Scripts/python -m pip install PyQt5==${{ matrix.pyqt5 }} py-spy
 
       - name: Create Qt applications
         run: python -m tox exec -e py310-windows --skip-pkg-install -- python .github/qt_check.py
