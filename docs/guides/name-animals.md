@@ -4,8 +4,16 @@ This guide is for people who filmed several animals together and want to know wh
 PoseR learns what each animal looks like and names all the others. At the end you have a table and a pose file that say
 where every animal was.
 
-![Mice in a cage. Each one has an outline in its own colour, and its name goes along with it](../assets/demos/name-animals-0-result.gif)
-*This is the goal: every animal has its name, in the whole video. PoseR found the names with a number. The mice on this page are drawn. PoseR 0.0.1b8.dev*
+![Calves in a barn. Each one has an outline in its own colour, and its name goes along with it](../assets/demos/name-animals-0-result.gif)
+*This is the goal: every animal has its name, in the whole video. PoseR found the names with a number. Before that, only two examples of each calf had been named. PoseR 0.0.1b8.dev*
+
+Video: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines were made with SAM 2.
+
+The eight calves are named after their coats. **Belt** is white with a black belt, **Ring** is black with a thin white ring at the
+shoulders, **Spots** is white with many black spots, and **Star** has a small white star on its black back. **Rear** is black with a white
+rear end, **Patches** is black with two white patches, **Stripes** has broad black and white stripes, and **Black** is almost completely
+black.
 
 ## What you need
 
@@ -16,9 +24,9 @@ where every animal was.
   it. If you do not write programs, ask a colleague for help and show them this list:
   - The masks are PNG or TIFF images with numbers in their names, such as `mask_0001.png`, or one TIFF file that holds them all.
   - The first image belongs to the first frame of the video. The others follow at equal distances until the end, for example one
-    every 8 frames. With one for every frame, PoseR uses every eighth.
-  - In an image, every animal has its own number and the background is 0. The number may change from image to image. The
-    images may be smaller than the video if they have the same shape.
+    every 8 frames. With one for every frame, PoseR uses two or three per second.
+  - In an image, every animal has its own number and the background is 0. Or every animal has its own colour, and the background is
+    black. Numbers and colours may change from image to image. The images may be smaller than the video if they have the same shape.
   - Or there is one `.npz` file for each animal ([what is in them](../reference/file-formats.md#named-animals)).
 - **2 to 8 animals.** A graphics processor makes the training much faster.
 
@@ -27,11 +35,11 @@ where every animal was.
 Open **Plugins → PoseR → PoseR — Data**, add the video and activate it. Close this panel with the cross in its title: the video
 stays open, and the next panel gets the room. Then open **Plugins → PoseR → PoseR — Identity**.
 
-![Opening the masks, typing the names and drawing a nest](../assets/demos/name-animals-1-masks.gif)
-*Outlines, names and a nest. PoseR 0.0.1b8.dev*
+![Opening the mask images, and typing the names of the eight calves](../assets/demos/name-animals-1-masks.gif)
+*Steps 1 and 2: outlines and names. This barn has no hiding place, so the film ends before step 3. PoseR 0.0.1b8.dev*
 
 1. Press **Open mask files…** and choose all your mask images at once: click one of them, and press Ctrl and A, on a Mac Command and A.
-   PoseR draws a thin line around every animal.
+   After some seconds, PoseR draws a thin line around every animal.
 2. Press **Add animal** until there is one row for each of yours. Double-click each name and type. The number of an animal is
    also its key.
 3. If the animals have hiding places, press **Draw nests**. Click the corners of each one and press **Esc**. When all are
@@ -52,8 +60,8 @@ PoseR names only animals that have an outline. An animal that hides in a nest, o
 PoseR has cut the video into **pieces**. In a piece it followed one animal without doubt, so one key press names many pictures.
 A **picture** is one outline: a piece of 14 pictures follows its animal through 14 mask images.
 
-![Naming animals with the number keys, seen from near](../assets/demos/name-animals-2-name.gif)
-*Naming pieces with the number keys. The longest pieces have their names already. PoseR 0.0.1b8.dev*
+![Naming calves with the number keys, seen from near](../assets/demos/name-animals-2-name.gif)
+*Naming the first pieces of the list. The first key press alone names a calf in 1,125 pictures, more than seven minutes of the video. PoseR 0.0.1b8.dev*
 
 1. Zoom in: put the pointer on the video and turn the wheel of your computer mouse.
 2. Choose the first piece in the list. The video goes to it, and the animal has a white line and a question mark.
@@ -61,7 +69,8 @@ A **picture** is one outline: a piece of 14 pictures follows its animal through 
 4. Or click an animal in the video and press its number. The view then stays where it is. **0** takes a name back.
 
 Go on until every animal has about ten pieces: ten lines with its name and a ✓. The longest ones are at the top of the list and
-help the most. The table counts pictures, not pieces: here, ten pieces are 216 to 309 pictures for each animal.
+help the most. The table counts pictures, not pieces: here, ten pieces are 1,335 to 1,784 pictures for each calf. Calves rest a
+lot. Animals that run more have shorter pieces. Fewer than ten can be enough: for the film at the top of this page, two of each calf were.
 
 > [!TIP]
 > - **The mark is out of sight:** press **▶** below the video, or move the slider a little. The small arrows at its ends go frame
@@ -72,8 +81,8 @@ help the most. The table counts pictures, not pieces: here, ten pieces are 216 t
 
 ## 3. Let PoseR name the others
 
-![After the training, the animals that had no name get one](../assets/demos/name-animals-3-train.gif)
-*From some examples to a name for every animal. This training took 8 minutes. PoseR 0.0.1b8.dev*
+![After the training, the calves that had no name get one, with a number](../assets/demos/name-animals-3-train.gif)
+*From ten pieces of each calf to a name for every outline. This training took 13 minutes. PoseR 0.0.1b8.dev*
 
 1. Press **Train and name**.
 2. Wait. With a graphics processor, the first training takes several minutes. Without one it can take an hour or longer. Later
@@ -81,8 +90,11 @@ help the most. The table counts pictures, not pieces: here, ten pieces are 216 t
 3. Now every outline has a name, and a dot where PoseR thinks the head is. The number beside a name says how well the
    looks of the animal fit this name. A name without a number is one that you gave.
 
-The drawn mice in these films are easy to tell apart. With real animals, expect lower numbers, a longer list in part 4 and some wrong
-names.
+PoseR learns from animals that walk which end is the head. These calves mostly stand or lie, and in about 3 of 10 pictures the dot is at
+the wrong end.
+
+These calves are easy to tell apart, because every coat is different. With animals that look more alike, expect lower numbers, a longer
+list in part 4 and more wrong names.
 
 ## 4. Check the doubtful names and save
 
@@ -90,7 +102,7 @@ The list now starts with the pieces in which PoseR expects the most wrong pictur
 much doubt. Is it empty? Then no piece looks doubtful, and you can go on with step 5.
 
 ![Checking doubtful names from near, training again and saving](../assets/demos/name-animals-4-check.gif)
-*Checking names. For this film the network learned only briefly and from two pieces for each animal, so that there is something to correct. PoseR 0.0.1b8.dev*
+*Checking the names of the training in part 3. In the first six seconds of the video, PoseR had mixed up Stripes and Star. After the second training every name is correct, also that of the calf that was left out. PoseR 0.0.1b8.dev*
 
 1. Zoom in, then choose the first piece in the list.
 2. Look for the mark of the animal, as in part 2. Is the name correct? Press **Enter**.
@@ -115,11 +127,15 @@ position in the video. The table from the film begins like this, with rounded nu
 
 ```text
 frame animal confidence head_confidence head_x head_y centre_x centre_y tail_x tail_y
-    0 Stripe       0.97            1.00    249    199      191      175    134    151
-    0 Dots         0.93            1.00    327    442      279      481    230    521
-    0 Patch        0.96            0.99    536    351      573      310    609    269
-    0 Plain        0.96            1.00    673    459      720      499    766    539
-    8 Dots         0.93            1.00    360    427      308      460    256    493
+    0 Patches      1.00            0.58    152    495      222      421    292    347
+    0 Stripes      1.00            0.90    519    426      645      496    772    566
+    0 Belt         1.00            0.54    374    349      275      442    176    535
+    0 Spots        0.82            1.00    414    181      336      222    259    263
+    0 Ring         1.00            0.95    336     40      282       95    228    149
+    0 Rear         1.00            0.79    591    195      567      148    544    102
+    0 Star         0.15            0.94    598    323      624      377    650    432
+    0 Black        1.00            0.97    502     34      443       39    384     43
+    8 Stripes      1.00            0.93    519    425      649      497    779    569
 ```
 
 If a wrong name is worse for you than a gap, leave out the rows with a low `confidence`.
@@ -127,18 +143,18 @@ If a wrong name is worse for you than a gap, leave out the rows with a low `conf
 **The pose file**, `<video>_identity_poser_coords.h5`, holds the head, the centre and the tail of every animal in every frame, for
 scripts. In the **Data** panel it opens as three white dots for each animal, without the names:
 
-<img src="../assets/ui/identity-tracks.png" width="800" alt="The saved pose file in the Data panel: three white dots on every mouse"><br>
-*The saved pose file over the video, from near ([how to see both](load-data.md#see-the-video-behind-the-points)). PoseR 0.0.1b8.dev*
+<img src="../assets/ui/identity-tracks.png" width="800" alt="The saved pose file in the Data panel: three white dots for every calf"><br>
+*The saved pose file over the video, from near ([how to see both](load-data.md#see-the-video-behind-the-points)). The dots were made larger for this picture. PoseR 0.0.1b8.dev*
 
 This Python script says how much of the time every animal was seen, and how far it went. Save it as `way.py` in the folder of your
 file, and write the name of your file into it. Then open a terminal in this folder and type `conda activate PoseR` and
-`python way.py`. It prints lines such as `Stripe: seen in 66% of the frames, went 7,080 pixels`.
+`python way.py`. It prints lines such as `Belt: seen in 100% of the frames, went 7,683 pixels`.
 
 ```python
 import numpy as np
 from poser.core.io import read_coords
 
-coords = read_coords("cage.mp4_identity_poser_coords.h5")
+coords = read_coords("calves.mp4_identity_poser_coords.h5")
 for animal, points in coords.items():
     # 0 is the head, 1 the centre, 2 the tail
     x, y = np.asarray(points["x"])[1], np.asarray(points["y"])[1]
@@ -158,7 +174,7 @@ open the masks again and train once more, as long as the first time. So export b
 |-|-|-|
 | 1 | **Open mask files…** | Opens the outlines from images or `.npz` files |
 | 2 | **Use selected layer** | Takes the outlines from a Labels layer that you selected in napari |
-| 3 | **Animals** | Key, name and named pictures of every animal |
+| 3 | **Animals** | Key, name and named pictures of every animal. **Add animal** makes a new row |
 | 4 | **Draw nests (optional)** | Lets you draw hiding places. An animal should come out of the nest in which it disappeared |
 | 5 | The list | First the pieces to name, after a training the doubtful ones |
 | 6 | **Train and name** | Learns from your names and names every other piece |
@@ -173,8 +189,8 @@ open the masks again and train once more, as long as the first time. So export b
   places and distances, but too coarse for the automatic bout detection of the **Analysis** panel.
 - A decoder reads only the body points that it learned from. So the **Inference** panel can decode the saved file only with a
   decoder that was trained on these three points.
-- PoseR learns every recording anew. The method is new and was tried on one real recording so far: check the names of your
-  own before you rely on them.
+- PoseR learns every recording anew. The method is new: see [how well it works](../explanation/identity.md#how-well-does-it-work) with
+  different animals, and check the names of your own before you rely on them.
 
 ## Next
 
