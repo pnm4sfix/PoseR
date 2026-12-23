@@ -48,9 +48,24 @@ def test_a_batch_has_as_many_pictures_however_many_animals_are_in_sight():
         assert len(sampler.pick_pictures(64, np.random.default_rng(0))) == 64
 
 
+def test_a_mask_on_every_frame_leaves_one_view(cage):
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
+    recording.frame_step = 1
+    config, number = IdentityConfig(), np.arange(len(recording))
+    pictures = CropBuilder(config, recording, number).build()
+    trainer = FingerprintTrainer(
+        config, recording.moment, number, number, pictures, torch.device("cpu")
+    )
+
+    views = trainer._pick_views(number, number, np.random.default_rng(0))
+
+    assert pictures.view_count == 1
+    assert (views == 0).all()
+
+
 def test_the_network_learns_to_tell_the_animals_apart(cage):
     config = replace(IdentityConfig(), fingerprint_steps=30, pictures_per_batch=24)
-    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
+    recording = Recording(Masks(cage.masks), cage.video_path, config)
     animal = np.tile([0, 1, 2], MOMENTS)
     pictures = CropBuilder(config, recording, animal).build()
     pictures.turn_heads_right((pictures.body_motion > 0).astype(float))

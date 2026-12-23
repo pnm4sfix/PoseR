@@ -11,6 +11,7 @@ from qtpy.QtWidgets import (
     QHeaderView,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -66,7 +67,9 @@ class AnimalTable(QWidget):
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         header.setSectionResizeMode(_NAME, QHeaderView.Stretch)
-        self._table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # As high as its rows: the keys of all animals are in sight, also of eight.
+        self._table.setSizeAdjustPolicy(QTableWidget.AdjustToContents)
+        self._table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         layout.addWidget(self._table)
 
     @property
@@ -91,10 +94,6 @@ class AnimalTable(QWidget):
             self._table.setItem(row, _NAME, QTableWidgetItem(name))
             self._table.setItem(row, _EXAMPLES, examples)
         self._table.blockSignals(False)
-        # All keys are in sight at once, also those of eight animals.
-        rows = sum(self._table.rowHeight(row) for row in range(len(animals)))
-        header = self._table.horizontalHeader().sizeHint().height()
-        self._table.setFixedHeight(header + rows + 2 * self._table.frameWidth())
         self._add_button.setEnabled(len(animals) < len(COLOURS))
         self._remove_button.setEnabled(len(animals) > 2)
 

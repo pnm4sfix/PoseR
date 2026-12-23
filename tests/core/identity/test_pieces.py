@@ -68,6 +68,33 @@ def test_two_outlines_that_merge_leave_doubt(cage):
     assert _track(cage, places) == [0, 1, 2]
 
 
+def test_a_scrap_that_disappears_in_a_large_outline_leaves_no_doubt(cage):
+    places = {0: [(30, 10, 55), (85, 10, 5)], 1: [(30, 10, 60)]}
+
+    assert _track(cage, places) == [0, 1, 0]
+
+
+def test_an_outline_that_falls_into_two_leaves_doubt(cage):
+    places = {0: [(30, 10, 40)], 1: [(30, 10, 30), (60, 10, 10)]}
+
+    assert _track(cage, places) == [0, 1, 2]
+
+
+def test_a_resting_animal_is_not_linked_a_second_time(cage):
+    # The first one rests, the second one hides, and a third one comes out below.
+    places = {0: [(50, 40), (50, 26)], 1: [(52, 40), (50, 54)]}
+
+    assert _track(cage, places) == [0, 1, 0, 2]
+
+
+def test_a_match_that_is_not_the_nearest_one_leaves_doubt(cage):
+    # The first one walks, the second one hides, and a third one comes out below. The
+    # first and the third were linked, and the second and the first.
+    places = {0: [(50, 40), (50, 26)], 1: [(58, 40), (50, 54)]}
+
+    assert _track(cage, places) == [0, 1, 2, 3]
+
+
 def test_two_candidates_at_almost_the_same_distance_leave_doubt(cage):
     # The animal of the first moment can be either of the two of the second one.
     places = {0: [(50, 40)], 1: [(50, 28), (50, 54)]}

@@ -71,10 +71,13 @@ class CropBuilder:
     ) -> None:
         self._recording = recording
         self._velocity = self._measure_velocity(motion_piece)
-        # The views are spread evenly around the moment, over half the way to the next
-        # and to the last one. Moments that follow closely have fewer video frames.
-        shares = np.arange(1, config.views_per_picture + 1) / config.views_per_picture
-        offsets = np.round((shares - 0.5) * recording.frame_step)
+        # The views are spread evenly around the moment. They stay close to it, because
+        # the outline is only right there. A long recording has fewer of each picture,
+        # but at least two to compare.
+        count = config.most_views // len(recording)
+        shares = np.linspace(0, 1, np.clip(count, 2, config.views_per_picture) + 1)[1:]
+        usual_step = config.seconds_per_moment * recording.frame_rate
+        offsets = np.round((shares - 0.5) * min(recording.frame_step, usual_step))
         self._offsets = np.unique(offsets.astype(int)).tolist()
         dot = recording.body_length / _BODY_LENGTH_IN_DOTS
         self._size = round(PICTURE_WIDTH * dot), round(PICTURE_HEIGHT * dot)
@@ -145,7 +148,10 @@ class CropBuilder:
         outline = self._recording.outline(picture).astype(np.uint8)
         scale, nearest = self._recording.pixel_scale, cv2.INTER_NEAREST
         large = cv2.resize(outline, None, fx=scale, fy=scale, interpolation=nearest)
-        center = self._recording.center[picture]
+        # Enlarged, a mask pixel fills a square. Its middle lies a bit to the right of
+        # and below the place in the video that the pixel stands for.
+        shift = (scale - 1) / 2 - self._recording.pixel_offset
+        center = self._recording.center[picture] + shift
         return self._turn_and_cut(large, picture, center, nearest) > 0
 
     def _turn_and_cut(

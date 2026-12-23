@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import cv2
 import numpy as np
 import pytest
@@ -49,16 +51,34 @@ def _mark_side(image: np.ndarray) -> tuple[bool, bool]:
     return bool(column > image.shape[1] / 2), bool(row < image.shape[0] / 2)
 
 
-@pytest.mark.parametrize(("step", "count"), [(8, 8), (30, 8), (2, 3), (1, 1)])
-def test_the_views_lie_between_two_moments(cage, step, count):
-    # In a slow film, 4 frames later is another scene and not another view.
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (8, [-3, -2, -1, 0, 1, 2, 3, 4]),
+        (2, [-1, 0, 1]),
+        (1, [0]),
+        # With one mask per second, most views showed the floor or another animal.
+        (20, [-3, -2, -1, 0, 1, 2, 3, 4]),
+    ],
+)
+def test_the_views_stay_close_to_the_moment(cage, step, expected):
     recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
     recording.frame_step = step
 
     builder = CropBuilder(IdentityConfig(), recording, np.arange(len(recording)))
 
-    assert len(builder._offsets) == count
-    assert -step / 2 <= min(builder._offsets) <= 0 <= max(builder._offsets) <= step / 2
+    assert builder._offsets == expected
+
+
+@pytest.mark.parametrize(("most_views", "expected"), [(400, 3), (10, 2)])
+def test_a_long_recording_has_fewer_views_of_each_picture(cage, most_views, expected):
+    # An hour with eight animals needed 14 GB of memory.
+    config = replace(IdentityConfig(), most_views=most_views)
+    recording = Recording(Masks(cage.masks), cage.video_path, config)  # 120 pictures
+
+    builder = CropBuilder(config, recording, np.arange(len(recording)))
+
+    assert len(builder._offsets) == expected
 
 
 @pytest.mark.parametrize("angle", [0, 40, 95, 170, 230, 300])
@@ -70,6 +90,20 @@ def test_a_mark_on_the_left_side_stays_on_the_left(tmp_path, angle):
 
     # Lying to the right, left is up. Lying to the left, front and left both swap.
     assert is_in_front == is_up
+
+
+def test_a_mask_that_was_made_smaller_lies_on_the_animal(tmp_path):
+    # It was half a mask pixel too far to the right and too low.
+    outline, path = _still_animal(tmp_path, angle=0, zoom=4)
+    recording = Recording(Masks(outline, FRAME_STEP), path, IdentityConfig())
+    builder = CropBuilder(IdentityConfig(), recording, np.zeros(1, int))
+    floor = 60
+
+    animal = builder._cut_animal(next(recording.iter_frames()), 0, 0) != floor
+    mask = builder._cut_mask(0)
+
+    middles = [np.argwhere(image).mean(axis=0) for image in (animal, mask)]
+    np.testing.assert_allclose(*middles, atol=1)
 
 
 def test_the_surroundings_are_zero_in_the_pictures_without_background(cage):

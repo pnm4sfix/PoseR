@@ -121,7 +121,10 @@ class FingerprintTrainer:
     def _pick_views(
         self, first: np.ndarray, partner: np.ndarray, random: np.random.Generator
     ) -> np.ndarray:
-        """Pick one view per picture; a picture paired with itself gets two views."""
+        """Pick one view per picture; a picture paired with itself gets two views.
+
+        If the video has no frames between two masks, there is only one view to pick.
+        """
         count = self._pictures.view_count
         views = random.integers(0, count, len(first))
         any_view = random.integers(0, count, len(first))

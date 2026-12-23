@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,17 @@ from .project import IdentityProject
 from .recording import find_shrink
 
 BODY_POINTS = ("head", "centre", "tail")
+_MOST = 50  # numbers in a mask image; more are smooth edges, or a photograph
+_SAMPLE = 20  # images that tell how large the animals are
+# What tifffile and Pillow raise for files that are damaged or something else.
+_UNREADABLE = (
+    OSError,
+    ValueError,
+    IndexError,
+    TypeError,
+    SyntaxError,
+    tifffile.TiffFileError,
+)
 
 
 def read_mask_files(paths: Iterable[Path]) -> Masks:
@@ -34,56 +46,116 @@ def read_mask_files(paths: Iterable[Path]) -> Masks:
     paths = [Path(path) for path in paths]
     if any(path.suffix.lower() == ".npz" for path in paths):
         return _read_animal_files(paths)
-    return Masks(_read_images(paths))
+    return _read_images(paths)
 
 
-def _read_images(paths: list[Path]) -> np.ndarray:
-    """Read mask images as (moments, H, W), in the order of their names.
+def _read_images(paths: list[Path]) -> Masks:
+    """Read mask images in the order of their names.
 
     Images of a sharp camera are made smaller at once, or they would fill the memory.
+    Images from the whole video decide how much, because the first one can be empty.
     """
-    images, size, shrink = [], None, 1
-    for path in sorted(paths, key=_split_numbers):
-        try:
-            if path.suffix.lower() in (".tif", ".tiff"):
-                image = tifffile.imread(path)
-            else:
-                with Image.open(path) as file:
-                    image = np.asarray(file)  # the numbers, if it has a colour table
-        except (OSError, ValueError, tifffile.TiffFileError) as exc:
-            raise IdentityError(
-                f"{path.name} is not a mask image that PoseR can read: {exc}"
-            ) from exc
-        if image.dtype == np.uint8 and image.ndim == 3 and image.shape[-1] in (3, 4):
-            image = _number_colours(image)
-        if image.dtype.kind not in "bui" or image.ndim < 2:
-            raise IdentityError(
-                f"{path.name} is not a mask image. In a mask image, every animal has its "
-                "own whole number or its own colour."
-            )
-        image = image.reshape(-1, *image.shape[-2:])
-        if size is None:
-            size, shrink = image.shape[1:], find_shrink(image)
-        if image.shape[1:] != size:
-            raise IdentityError(
-                f"{path.name} has another size than the first image. Open all mask "
-                "images of one video, and only those."
-            )
-        images.append(image[:, ::shrink, ::shrink].copy())
-    return np.concatenate(images)
+    paths = sorted(paths, key=_split_name)
+    some = paths[:: math.ceil(len(paths) / _SAMPLE)]
+    sample = [
+        number_animals(image, path.name)
+        for path in some
+        for image in _iter_images(path, math.ceil(_SAMPLE / len(some)))
+    ]
+    size, step = sample[0].shape, find_shrink(sample)
+    images = []
+    for path in paths:
+        for image in _iter_images(path):
+            if image.shape[:2] != size:
+                raise IdentityError(
+                    f"{path.name} has another size than the first image. Open all mask "
+                    "images of one video, and only those."
+                )
+            images.append(number_animals(image[::step, ::step], path.name))
+    return Masks(np.stack(images), full_size=size, pixel_step=step)
 
 
-def _number_colours(image: np.ndarray) -> np.ndarray:
-    """Give every colour of an (H, W, 3 or 4) image a number, and black the 0."""
-    red, green, blue = np.moveaxis(image[..., :3].astype(np.uint32), -1, 0)
-    colours = red << 16 | green << 8 | blue
-    numbers, _ = pd.factorize(colours.ravel(), sort=True)
-    return numbers.astype(np.uint16).reshape(colours.shape)
+def _iter_images(path: Path, count: int | None = None) -> Iterator[np.ndarray]:
+    """Read the images in a file one after the other, or only about count of them."""
+    try:
+        if path.suffix.lower() in (".tif", ".tiff"):
+            with tifffile.TiffFile(path) as file:
+                # OpenCV writes LZW, which tifffile cannot read alone, but Pillow can.
+                if file.pages[0].compression != tifffile.COMPRESSION.LZW:
+                    yield from _iter_tiff_images(file, count)
+                    return
+        with Image.open(path) as file:
+            for number in _spread(getattr(file, "n_frames", 1), count):
+                file.seek(number)
+                # The numbers in a file with colours can be in any order. They only
+                # count if the 0 is black.
+                has_order = file.mode != "P" or not any(file.getpalette()[:3])
+                yield np.asarray(file if has_order else file.convert("RGB"))
+    except _UNREADABLE as exc:
+        raise IdentityError(
+            f"{path.name} is not a mask image that PoseR can read: {exc}"
+        ) from exc
 
 
-def _split_numbers(path: Path) -> list[str | int]:
-    """Split a name so that mask_2 is sorted before mask_10."""
-    parts = re.split(r"(\d+)", path.name)
+def _iter_tiff_images(
+    file: tifffile.TiffFile, count: int | None
+) -> Iterator[np.ndarray]:
+    """Read the images in a TIFF file, also of a stack with only one entry for all."""
+    if len(file.pages) > 1:
+        for number in _spread(len(file.pages), count):
+            yield file.pages[number].asarray()
+    else:
+        stack = file.asarray().reshape(-1, *file.pages[0].shape)
+        yield from (stack[number] for number in _spread(len(stack), count))
+
+
+def _spread(length: int, count: int | None) -> range:
+    """Choose all places in a list, or about count of them from start to end."""
+    return range(0, length, 1 if count is None else max(1, length // count))
+
+
+def number_animals(image: np.ndarray, name: str) -> np.ndarray:
+    """Give the numbers or colours in an image the numbers 0, 1, 2 and so on, (H, W).
+
+    The smallest number and the darkest colour get the 0, which is the background.
+
+    Args:
+        image: Whole numbers, (H, W), or colours, (H, W, 3 or 4).
+        name: What to call the image in a message.
+
+    Raises:
+        IdentityError: If this cannot be a mask image.
+    """
+    if image.ndim == 3 and image.shape[-1] in (3, 4) and image.dtype.kind == "u":
+        red, green, blue = np.moveaxis(image[..., :3].astype(np.int64), -1, 0)
+        image = red << 32 | green << 16 | blue
+    # ImageJ also saves whole numbers as decimal ones.
+    is_whole = image.dtype.kind in "iu" or (
+        image.dtype.kind == "f" and (image == np.round(image)).all()
+    )
+    if image.ndim != 2 or not is_whole:
+        raise IdentityError(
+            f"{name} is not a mask image. In a mask image, every animal has its own "
+            "whole number or its own colour."
+        )
+    numbers, values = pd.factorize(image.astype(np.int64).ravel(), sort=True)
+    if len(values) > _MOST:
+        raise IdentityError(
+            f"{name} shows {len(values) - 1:,} animals. Save masks without smooth "
+            "edges, as PNG or TIFF files and never as JPEG, and check that you did not "
+            "choose pictures of the video."
+        )
+    if values[0] > 0:
+        raise IdentityError(
+            f"{name} has a background that is neither black nor the number 0. PoseR "
+            "would take it for an animal."
+        )
+    return numbers.astype(np.uint8).reshape(image.shape)
+
+
+def _split_name(path: Path) -> list[str | int]:
+    """Split a name so that mask_2 is sorted before mask_10, and mask before both."""
+    parts = re.split(r"(\d+)", path.stem.lower())
     return [int(part) if part.isdecimal() else part for part in parts]
 
 

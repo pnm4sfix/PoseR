@@ -11,25 +11,27 @@ import numpy as np
 class IdentityConfig:
     """The main numbers of the naming method, at the values they were tested with.
 
-    Distances are in body lengths. Times are in moments: the video frames that have a
-    mask image, about 0.4 seconds apart.
+    Distances are in body lengths, and overlaps are shares from 0 to 1. Times are in
+    moments: the video frames whose mask image is in use. In the tested recordings they
+    are 0.4 to 0.5 seconds apart.
     """
 
     # Moments
-    seconds_per_moment: float = 0.4  # skip mask images, but not to more than this apart
-    smallest_overlap: float = 0.5  # of an outline with itself, or the steps get smaller
+    seconds_per_moment: float = 0.4  # mask images that follow closer are left out ...
+    smallest_overlap: float = 0.7  # ... if the typical outline still lies on itself
 
     # Pieces
     max_step_distance: float = 0.8  # an animal cannot move further in one moment
     touching_distance: float = 0.05  # animals closer than this count as touching
-    same_place_overlap: float = 0.6  # an outline that hardly moved, touching or not
-    rival_overlap: float = 0.2  # more than this of another outline leaves doubt
+    same_place_overlap: float = 0.6  # the outline of an animal that rests
+    rival_overlap: float = 0.2  # a second outline with a larger share leaves doubt
     noise_distance: float = 0.08  # below this, distances are only noise
     doubt_ratio: float = 1.5  # doubt if the second-best match is within 1.5x the best
     motion_doubt_ratio: float = 3.0  # stricter, used only to measure movement
 
     # Pictures
-    views_per_picture: int = 8  # video frames between two moments that show it
+    views_per_picture: int = 8  # video frames around the moment, if there are so many
+    most_views: int = 200_000  # of all pictures together, which need 2 GB of memory
 
     # Head direction
     clear_motion: float = 0.1  # movement along the body that shows the head
@@ -76,10 +78,14 @@ class Masks:
         images: (moments, H, W). In each image every animal has its own number, and 0 is
             the background. An animal may have another number in the next image.
         frame_step: Video frames from one image to the next, or None if nobody knows.
+        full_size: Height and width before the images were made smaller, or None.
+        pixel_step: Rows and columns from one that was kept to the next.
     """
 
     images: np.ndarray
     frame_step: int | None = None
+    full_size: tuple[int, int] | None = None
+    pixel_step: int = 1
 
 
 @dataclass(frozen=True, slots=True)
