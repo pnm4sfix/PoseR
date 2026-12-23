@@ -48,6 +48,7 @@ class PoseEstimator:
         self._source = None  # video Path, an open zarr array, or a TIFF as dask array
         self._camera = 0
         self._n_frames = 0
+        self.frame_rate = 0.0  # of a video file; other inputs do not hold one
 
     def model_load(self, path: Path, device: torch.device) -> None:
         """Load a YOLO pose model onto device.
@@ -99,7 +100,7 @@ class PoseEstimator:
             ValueError: If the video cannot be opened, the zarr array or TIFF
                 has an unsupported shape, or camera is out of range.
         """
-        path = Path(path)
+        path, frame_rate = Path(path), 0.0
         if not path.exists():
             raise FileNotFoundError(f"Video not found: {path}")
         # TODO: not sure whether anybody is using zarr filetype for pose estimation download, so i will need to ask Pierce about that, probably that funcitonality are redundant
@@ -126,6 +127,7 @@ class PoseEstimator:
                 if not cap.isOpened():
                     raise ValueError(f"Could not open video: {path}")
                 n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                frame_rate = cap.get(cv2.CAP_PROP_FPS)
             finally:
                 cap.release()
             source = path
@@ -133,6 +135,7 @@ class PoseEstimator:
         self._source = source
         self._camera = camera
         self._n_frames = n_frames
+        self.frame_rate = frame_rate
         return n_frames
 
     # TODO: probably would be a good idea made a base iterator for this thing but not for now

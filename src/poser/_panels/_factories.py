@@ -17,6 +17,7 @@ from poser._panels.inference_panel import InferencePanel
 from poser._panels.train_panel import TrainPanel
 from poser._panels.ethogram_panel import EthogramPanel
 from poser._panels.metrics_panel import MetricsPanel
+from poser._panels.identity_panel import IdentityPanel
 from poser.core.session import get_session
 from poser.core.settings import resolve_output_dir, settings
 
@@ -31,6 +32,7 @@ _annotation_cache: dict = {}
 _ethogram_cache: dict = {}
 _inference_cache: dict = {}
 _metrics_cache: dict = {}
+_identity_cache: dict = {}
 
 # Pairs already connected, keyed by the two panel objects. Panels are rewired
 # on every factory call so open order cannot matter, and this stops a signal
@@ -121,9 +123,10 @@ def _wire_panels(viewer) -> None:
     ethogram = _ethogram_cache.get(key)
     inference = _inference_cache.get(key)
     metrics = _metrics_cache.get(key)
+    identity = _identity_cache.get(key)
     log.debug(
         "Panels open for viewer %s: annotation=%s ethogram=%s inference=%s metrics=%s "
-        "data=%s analysis=%s",
+        "data=%s analysis=%s identity=%s",
         key,
         annotation is not None,
         ethogram is not None,
@@ -131,6 +134,7 @@ def _wire_panels(viewer) -> None:
         metrics is not None,
         data is not None,
         analysis is not None,
+        identity is not None,
     )
 
     if annotation is not None and ethogram is not None:
@@ -189,6 +193,13 @@ def _wire_panels(viewer) -> None:
             data.active_entry_changed.connect(analysis.show_entry)
             _wired.add(pair)
             log.info("Connected the Data panel's active entry to the Analysis panel")
+
+    if data is not None and identity is not None:
+        pair = (id(data), id(identity), "identity_entry")
+        if pair not in _wired:
+            data.active_entry_changed.connect(identity.show_entry)
+            _wired.add(pair)
+            log.info("Connected the Data panel's active entry to the Identity panel")
 
     if analysis is not None and annotation is not None:
         pair = (id(analysis), id(annotation), "bouts")
@@ -289,4 +300,18 @@ def make_metrics_panel() -> MetricsPanel:
     panel.show_entry(session.active)
     _metrics_cache[id(v)] = panel
     _wire_panels(v)
+    return panel
+
+
+def make_identity_panel() -> IdentityPanel:
+    _configure_logging()
+    _enlarge_titlebar_buttons()
+    v = napari.current_viewer()
+    log.debug("Opening the identity panel for viewer %s", id(v))
+    panel = _identity_cache.get(id(v))
+    # A closed panel is opened again, because its training took minutes.
+    if panel is None:
+        panel = IdentityPanel(v, session=get_session(v))
+        _identity_cache[id(v)] = panel
+        _wire_panels(v)
     return panel

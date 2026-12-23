@@ -123,6 +123,7 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
             load_predictions=lambda predictions, checkpoint: None,
             show_entry=lambda entry: None,
         ),
+        "_identity_cache": SimpleNamespace(show_entry=lambda entry: None),
     }
     for cache, panel in panels.items():
         monkeypatch.setattr(_factories, cache, {id(viewer): panel})
@@ -145,6 +146,7 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         "Connected the Data panel's active entry to the Ethogram",
         "Connected the Data panel's active entry to the Metrics panel",
         "Connected the Data panel's active entry to the Analysis panel",
+        "Connected the Data panel's active entry to the Identity panel",
         "Connected the Analysis panel's bouts to the Annotation panel",
         "Connected the Inference panel's predictions to the Annotation panel",
     ]
@@ -156,6 +158,7 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         panels["_ethogram_cache"].show_entry,
         panels["_metrics_cache"].show_entry,
         panels["_analysis_cache"].show_entry,
+        panels["_identity_cache"].show_entry,
     ]
     assert panels["_analysis_cache"].bouts_changed.slots == [
         panels["_annotation_cache"].show_entry
@@ -369,3 +372,16 @@ def test_showing_a_recording_without_bouts_clears_the_ethograms_labels(
     assert shown.tolist() == [0, 0, 1, 1, 1, 0]  # no coords: up to the last bout end
     assert ethogram._annotations is None
     assert ethogram._ann_label.text() == "None"
+
+
+def test_a_closed_identity_panel_is_opened_again(monkeypatch, qtbot):
+    # Its training takes minutes and would be lost with a new panel.
+    viewer = ViewerModel()
+    monkeypatch.setattr(_factories.napari, "current_viewer", lambda: viewer)
+    monkeypatch.setattr(_factories, "_configure_logging", lambda: None)
+    monkeypatch.setattr(_factories, "_identity_cache", {})
+
+    panel = _factories.make_identity_panel()
+    qtbot.addWidget(panel)
+
+    assert _factories.make_identity_panel() is panel

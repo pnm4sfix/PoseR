@@ -27,6 +27,7 @@ entirely from the command line or a Python script.
    - [W10 — Cross-species transfer: adapt a zebrafish model to mouse](#w10--cross-species-transfer-adapt-a-zebrafish-model-to-mouse)
    - [W11 — Batch analysis: process a whole experimental cohort overnight](#w11--batch-analysis-process-a-whole-experimental-cohort-overnight)
    - [W12 — Python / notebook API (no GUI required)](#w12--python--notebook-api-no-gui-required)
+   - [Identity — I filmed several animals together and want to know who is who](guides/identity.md)
 4. [CLI Reference](#4-cli-reference)
 5. [Configuration Reference](#5-configuration-reference)
 6. [Defining Custom Skeletons](#6-defining-custom-skeletons)

@@ -21,6 +21,7 @@ _PANEL_CACHES = (
     "_ethogram_cache",
     "_inference_cache",
     "_metrics_cache",
+    "_identity_cache",
 )
 
 
