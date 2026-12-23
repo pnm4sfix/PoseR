@@ -5,8 +5,9 @@
 This page is for people who train a decoder and want to know what a line in `decoder_config.yml` does and which values
 it can have.
 
-`poser init` writes a first `decoder_config.yml` ([poser init](cli.md#poser-init)). [Train a decoder](../guides/train-a-model.md)
-shows how to use it. In Python, `TrainingConfig.from_yaml("decoder_config.yml")` reads the file.
+[`poser init`](cli.md#poser-init) writes a first `decoder_config.yml`, and any text editor can change it. To use it, choose it in the
+**Train** panel with **Browse config YAML…**, or give it to `poser train` with `--config`
+([Train a decoder](../guides/train-a-model.md)). In Python, `TrainingConfig.from_yaml("decoder_config.yml")` reads the file.
 
 <!-- figure: settings -->
 

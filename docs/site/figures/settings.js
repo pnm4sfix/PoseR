@@ -32,11 +32,13 @@ export async function draw(box) {
     file.show(settings, rows);
   };
   const rows = settings.map((setting) => makeRow(setting, update));
-  search.addEventListener("input", () => find(search.value.trim(), rows, count));
-
   const sections = new Set(settings.map((setting) => setting.section));
   const groups = [...sections].map((section) => makeSection(section, rows));
   const list = make("div", { className: "list" }, ...groups);
+  search.addEventListener("input", () => {
+    find(search.value.trim(), rows, count);
+    list.classList.toggle("searched", search.value.trim() !== "");
+  });
   box.append(search, count, list, file.element);
   update();
 }
@@ -88,7 +90,8 @@ function findProblem(setting, settings) {
 function makeRow(setting, update) {
   const id = `setting-${setting.name}`;
   const name = make("label", { htmlFor: id }, setting.name);
-  const meaning = make("p", { id: `${id}-meaning` }, setting.meaning);
+  const properties = { id: `${id}-meaning`, className: "meaning" };
+  const meaning = make("p", properties, setting.meaning);
   const problem = make("p", { id: `${id}-problem`, className: "problem" });
   const field = makeField(setting);
   field.input.id = id;
@@ -109,7 +112,7 @@ function makeRow(setting, update) {
   });
   reset.ariaLabel = `Default for ${setting.name}`;
 
-  const parts = [name, meaning, field.input, reset, problem];
+  const parts = [name, field.input, reset, meaning, problem];
   const element = make("div", { className: "setting" }, ...parts);
   const showProblem = (words) => {
     problem.textContent = words;
