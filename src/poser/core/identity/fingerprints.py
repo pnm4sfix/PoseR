@@ -29,8 +29,9 @@ class PairSampler:
         self._members_of_part = {n: np.flatnonzero(part == n) for n in np.unique(part)}
 
     def pick_pictures(self, count: int, random: np.random.Generator) -> np.ndarray:
-        """Pick random moments and return all pictures that belong to them."""
+        """Pick random moments with about so many pictures, and return all of them."""
         moments = np.unique(self._moment)
+        count = round(count * len(moments) / len(self._moment))
         chosen = random.choice(moments, min(count, len(moments)), replace=False)
         return np.concatenate([np.flatnonzero(self._moment == m) for m in chosen])
 
@@ -108,7 +109,7 @@ class FingerprintTrainer:
         self, random: np.random.Generator, chance_same_animal: float
     ) -> torch.Tensor:
         """Show one batch of pictures with their partners, and measure the error."""
-        first = self._sampler.pick_pictures(self._config.moments_per_batch, random)
+        first = self._sampler.pick_pictures(self._config.pictures_per_batch, random)
         partner = np.array([self._sampler.find_partner(p, random) for p in first])
         chosen = np.concatenate([first, partner])
         views = self._pick_views(first, partner, random)
@@ -121,10 +122,12 @@ class FingerprintTrainer:
         self, first: np.ndarray, partner: np.ndarray, random: np.random.Generator
     ) -> np.ndarray:
         """Pick one view per picture; a picture paired with itself gets two views."""
-        count = len(self._config.view_offsets)
+        count = self._pictures.view_count
         views = random.integers(0, count, len(first))
         any_view = random.integers(0, count, len(first))
-        other_view = (views + random.integers(1, count, len(first))) % count
+        other_view = (
+            views + random.integers(min(1, count - 1), count, len(first))
+        ) % count
         partner_views = np.where(partner == first, other_view, any_view)
         return np.concatenate([views, partner_views])
 

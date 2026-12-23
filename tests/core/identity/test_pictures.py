@@ -13,11 +13,11 @@ from poser.core.schemas.identity import IdentityConfig, Masks
 
 from ...conftest import FRAME_STEP
 
-SAME_VIEW = IdentityConfig().view_offsets.index(0)
+SAME_VIEW = 3  # the views go from 3 frames before the moment to 4 after it
 
 
 def _build(masks: np.ndarray, video_path) -> AnimalPictures:
-    recording = Recording(Masks(masks, FRAME_STEP), video_path, FRAME_STEP)
+    recording = Recording(Masks(masks, FRAME_STEP), video_path, IdentityConfig())
     piece = np.unique(recording.masks[recording.masks > 0])
     animal_of_picture = np.tile(piece, len(recording) // len(piece))
     return CropBuilder(IdentityConfig(), recording, animal_of_picture).build()
@@ -47,6 +47,18 @@ def _mark_side(image: np.ndarray) -> tuple[bool, bool]:
     smooth = cv2.blur(image.astype(np.float32), (5, 5))
     row, column = np.unravel_index(smooth.argmin(), smooth.shape)
     return bool(column > image.shape[1] / 2), bool(row < image.shape[0] / 2)
+
+
+@pytest.mark.parametrize(("step", "count"), [(8, 8), (30, 8), (2, 3), (1, 1)])
+def test_the_views_lie_between_two_moments(cage, step, count):
+    # In a slow film, 4 frames later is another scene and not another view.
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
+    recording.frame_step = step
+
+    builder = CropBuilder(IdentityConfig(), recording, np.arange(len(recording)))
+
+    assert len(builder._offsets) == count
+    assert -step / 2 <= min(builder._offsets) <= 0 <= max(builder._offsets) <= step / 2
 
 
 @pytest.mark.parametrize("angle", [0, 40, 95, 170, 230, 300])

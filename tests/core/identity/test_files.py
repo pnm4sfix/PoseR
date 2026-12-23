@@ -16,7 +16,7 @@ from poser.core.identity.pipeline import IdentityPipeline
 from poser.core.identity.project import IdentityProject
 from poser.core.identity.recording import Recording
 from poser.core.io import read_coords
-from poser.core.schemas.identity import Masks, PieceNames
+from poser.core.schemas.identity import IdentityConfig, Masks, PieceNames
 
 from ...conftest import FRAME_STEP, LENGTH, MOMENTS, SCALE
 
@@ -107,7 +107,7 @@ def test_a_picture_that_is_no_mask_is_named(tmp_path):
 def test_saved_names_open_as_a_pose_file_and_as_a_table(cage, tmp_path):
     masks = cage.masks.copy()
     masks[18:22] = 0
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     project = IdentityProject(IdentityPipeline(recording), ["A1", "A2", "A3"])
     found = PieceNames(np.array([0, 1, 2, 0, 1, -1]), np.full(6, 0.8))
     project.pipeline.names = found

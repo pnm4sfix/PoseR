@@ -130,7 +130,7 @@ class NameTrainer:
         partners = np.array([random.choice(members) for members in same_piece])
 
         chosen = np.concatenate([examples, hinted, partners])
-        views = random.integers(0, len(self._config.view_offsets), len(chosen))
+        views = random.integers(0, self._pictures.view_count, len(chosen))
         images = to_tensor(self._pictures.with_background[chosen, views], self._device)
         coverage = to_tensor(self._pictures.coverage[chosen], self._device)
         scores = model(self._augment(images, coverage))

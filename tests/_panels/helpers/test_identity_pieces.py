@@ -10,9 +10,8 @@ from poser._panels.helpers.identity_pieces import PieceList
 from poser.core.identity.pipeline import IdentityPipeline
 from poser.core.identity.project import IdentityProject
 from poser.core.identity.recording import Recording
-from poser.core.schemas.identity import Masks
+from poser.core.schemas.identity import IdentityConfig, Masks
 
-from ...conftest import FRAME_STEP
 
 
 @pytest.fixture
@@ -20,7 +19,7 @@ def project(cage) -> IdentityProject:
     masks = cage.masks.copy()
     masks[10:][masks[10:] == 1] = 0  # the first animal hides after 10 moments
     masks[30:][masks[30:] == 2] = 0
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     return IdentityProject(IdentityPipeline(recording), ["A1", "A2", "A3"])
 
 

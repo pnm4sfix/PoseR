@@ -9,7 +9,7 @@ from poser.core.identity.pieces import PieceTracker
 from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 
-from ...conftest import FRAME_STEP, HEIGHT, MOMENTS, WIDTH
+from ...conftest import HEIGHT, MOMENTS, WIDTH
 
 
 def _track(cage, places: dict[int, list[tuple]], ratio: float = 1.5) -> list:
@@ -21,14 +21,12 @@ def _track(cage, places: dict[int, list[tuple]], ratio: float = 1.5) -> list:
     for moment, corners in places.items():
         for number, (x, y, *width) in enumerate(corners, start=1):
             masks[moment, y : y + 10, x : x + (width or [20])[0]] = number
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     return PieceTracker(IdentityConfig(), recording).track(ratio).tolist()
 
 
 def test_animals_in_their_own_lanes_are_followed_to_the_end(cage):
-    recording = Recording(
-        Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP
-    )
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
 
     piece = PieceTracker(IdentityConfig(), recording).track(doubt_ratio=1.5)
 

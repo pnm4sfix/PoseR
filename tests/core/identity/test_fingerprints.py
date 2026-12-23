@@ -12,7 +12,7 @@ from poser.core.identity.pictures import CropBuilder, to_tensor
 from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 
-from ...conftest import FRAME_STEP, MOMENTS
+from ...conftest import MOMENTS
 
 
 def test_a_partner_shows_the_same_animal_at_another_time():
@@ -39,11 +39,18 @@ def test_a_short_recording_gives_all_its_moments():
     assert sorted(pictures) == [0, 1, 2, 3]
 
 
+def test_a_batch_has_as_many_pictures_however_many_animals_are_in_sight():
+    # Eight animals in every moment took four times as long as two.
+    for animals in (2, 8):
+        moment = np.repeat(np.arange(200), animals)
+        sampler = PairSampler(moment, part=np.arange(len(moment)))
+
+        assert len(sampler.pick_pictures(64, np.random.default_rng(0))) == 64
+
+
 def test_the_network_learns_to_tell_the_animals_apart(cage):
-    config = replace(IdentityConfig(), fingerprint_steps=30, moments_per_batch=8)
-    recording = Recording(
-        Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP
-    )
+    config = replace(IdentityConfig(), fingerprint_steps=30, pictures_per_batch=24)
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
     animal = np.tile([0, 1, 2], MOMENTS)
     pictures = CropBuilder(config, recording, animal).build()
     pictures.turn_heads_right((pictures.body_motion > 0).astype(float))

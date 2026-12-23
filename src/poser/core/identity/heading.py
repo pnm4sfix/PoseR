@@ -126,7 +126,7 @@ class HeadingEstimator:
             shuffled = random.permutation(chosen)
             for start in range(0, len(shuffled), _BATCH):
                 batch = shuffled[start : start + _BATCH]
-                views = random.integers(0, len(self._config.view_offsets), len(batch))
+                views = random.integers(0, self._pictures.view_count, len(batch))
                 answer = network(self._vary(self._collect_batch(batch, views)))
                 target = torch.from_numpy(head_on_right[batch]).to(self._device)
                 loss = F.binary_cross_entropy_with_logits(answer, target)
@@ -140,7 +140,7 @@ class HeadingEstimator:
     def _judge(self, network: HeadingNet, chosen: np.ndarray) -> np.ndarray:
         """Average the network's answers over all views."""
         network.eval()
-        view_count = len(self._config.view_offsets)
+        view_count = self._pictures.view_count
         total = np.zeros(len(chosen), np.float32)
         for view in range(view_count):
             for start in range(0, len(chosen), 512):

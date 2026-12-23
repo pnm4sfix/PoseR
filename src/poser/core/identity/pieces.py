@@ -7,7 +7,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..schemas.identity import IdentityConfig
-from .recording import Recording
+from .recording import Recording, compare_outlines
 
 _IMPOSSIBLE = 1e6
 
@@ -70,7 +70,8 @@ class PieceTracker:
         """
         if len(previous) == 0 or len(current) == 0:
             return {}
-        shared, before, after = self._recording.compare_outlines(moment)
+        masks = self._recording.masks
+        shared, before, after = compare_outlines(masks[moment - 1], masks[moment])
         same = shared / (before[:, None] + after - shared)
         rival = self._config.rival_overlap
         parts_before = (shared / before[:, None] > rival).sum(axis=1)

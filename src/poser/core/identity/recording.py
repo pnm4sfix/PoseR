@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 from collections.abc import Iterator
@@ -12,13 +13,41 @@ import numpy as np
 
 from ..exceptions import IdentityError
 from ..pose_estimation import PoseEstimator
-from ..schemas.identity import Masks
+from ..schemas.identity import IdentityConfig, Masks
 
 log = logging.getLogger(__name__)
 
 # Mask pixels along a body. The method was tested with this many, and more of them only
 # take time and memory.
 _ENOUGH_PIXELS = 38
+_USUAL_FRAME_RATE = 20  # for a TIFF stack or a zarr array, which do not hold one
+
+
+def compare_outlines(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Compare every outline of a mask image with every one of another image.
+
+    Returns:
+        The pixels that they share, (B, A) for B outlines before and A after, in the
+        order of their numbers, and the size of each one before, (B,), and after, (A,).
+    """
+    before, after = _renumber(before), _renumber(after)
+    shape = before.max() + 1, after.max() + 1  # with the background as the first
+    place = np.ravel_multi_index((before.ravel(), after.ravel()), shape)
+    shared = np.bincount(place, minlength=shape[0] * shape[1]).reshape(shape)
+    return shared[1:, 1:], shared[1:].sum(axis=1), shared[:, 1:].sum(axis=0)
+
+
+def measure_overlap(before: np.ndarray, after: np.ndarray) -> np.ndarray:
+    """Measure how much outlines of two images cover each other, 0 to 1, (B, A)."""
+    shared, size_before, size_after = compare_outlines(before, after)
+    return shared / (size_before[:, None] + size_after - shared)
+
+
+def _renumber(image: np.ndarray) -> np.ndarray:
+    """Give the outlines in a mask image the numbers 1, 2, 3 and so on."""
+    is_used = np.bincount(image.ravel()) > 0
+    is_used[0] = True  # the background keeps the 0
+    return (np.cumsum(is_used) - 1)[image]
 
 
 class Recording:
@@ -28,7 +57,7 @@ class Recording:
     moment. P pictures are sorted by moment. Lengths and places are in video pixels.
 
     Args:
-        frames_per_moment: At most so many video frames between two mask images in use.
+        config: How far apart the mask images in use may be.
 
     Attributes:
         masks: The mask images in use. Large ones are made smaller.
@@ -44,7 +73,7 @@ class Recording:
     """
 
     def __init__(
-        self, masks: Masks, video_path: str | Path, frames_per_moment: int
+        self, masks: Masks, video_path: str | Path, config: IdentityConfig
     ) -> None:
         self._video = PoseEstimator()
         self.frame_count = self._video.input_load(video_path)
@@ -52,7 +81,7 @@ class Recording:
         self._check_masks(masks.images)
         self.pixel_scale = self._find_pixel_scale(masks.images)
         self.pixel_offset = (self.pixel_scale - 1) / 2
-        skip = max(1, frames_per_moment // self.frame_step)
+        skip = self._find_skip(masks.images, config)
         shrink = self._find_shrink(masks.images)
         self.masks = masks.images[::skip, ::shrink, ::shrink]
         self.frame_step *= skip
@@ -111,35 +140,15 @@ class Recording:
         """Return the mask of one animal in one moment, (H, W)."""
         return self.masks[self.moment[picture]] == self._number[picture]
 
-    def compare_outlines(self, moment: int) -> tuple[np.ndarray, ...]:
-        """Compare the outlines of a moment with those of the moment before.
-
-        Returns:
-            The mask pixels that they share, (B, A) for B pictures before and A after,
-            and the size of each outline before, (B,), and after, (A,).
-        """
-        rows, columns = len(self.pictures_at(moment - 1)), len(self.pictures_at(moment))
-        before = self._paint_moment(moment - 1, np.arange(rows) + 1)
-        after = self._paint_moment(moment, np.arange(columns) + 1)
-        shape = rows + 1, columns + 1  # with the background as the first of both
-        place = np.ravel_multi_index((before.ravel(), after.ravel()), shape)
-        shared = np.bincount(place, minlength=shape[0] * shape[1]).reshape(shape)
-        return shared[1:, 1:], shared[1:].sum(axis=1), shared[:, 1:].sum(axis=0)
-
     def paint(self, values: np.ndarray) -> np.ndarray:
         """Fill every outline with the value of its picture, as (moments, H, W)."""
         painted = np.zeros(self.masks.shape, np.uint16)
-        for moment in range(self.moment_count):
+        for moment, mask in enumerate(self.masks):
             pictures = self.pictures_at(moment)
-            painted[moment] = self._paint_moment(moment, values[pictures])
+            value_of_number = np.zeros(int(mask.max()) + 1, np.uint16)
+            value_of_number[self._number[pictures]] = values[pictures]
+            painted[moment] = value_of_number[mask]
         return painted
-
-    def _paint_moment(self, moment: int, values: np.ndarray) -> np.ndarray:
-        """Fill the outlines of one moment with the values of its pictures, (H, W)."""
-        mask = self.masks[moment]
-        value_of_number = np.zeros(int(mask.max()) + 1, int)
-        value_of_number[self._number[self.pictures_at(moment)]] = values
-        return value_of_number[mask]
 
     def place_body_points(self, head_right: np.ndarray) -> np.ndarray:
         """Place the head, centre and tail on the long axis of each outline.
@@ -174,6 +183,23 @@ class Recording:
                 f"every {step} or every {step + 1} frames. Use a longer video."
             )
         return step
+
+    def _find_skip(self, images: np.ndarray, config: IdentityConfig) -> int:
+        """Work out how many mask images to go on at a time, which only saves time.
+
+        The frame rate in a file can be wrong, as in a time-lapse. So the steps get
+        smaller until the typical outline still covers enough of itself.
+        """
+        rate = self._video.frame_rate or _USUAL_FRAME_RATE
+        skip = max(1, int(config.seconds_per_moment * rate / self.frame_step))
+        while skip > 1:
+            pairs = zip(images[:-skip], images[skip:])
+            sample = itertools.islice(pairs, 0, None, max(1, len(images) // 100))
+            overlap = [measure_overlap(*pair).max(axis=1, initial=0) for pair in sample]
+            if np.median(np.concatenate(overlap)) >= config.smallest_overlap:
+                break
+            skip //= 2
+        return skip
 
     def _check_masks(self, images: np.ndarray) -> None:
         """Refuse masks that cannot belong to this video."""
