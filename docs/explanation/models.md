@@ -6,22 +6,14 @@ to know what it looks at. You need no mathematics.
 ![A decoder labels every frame of a recording. Then a fish turns and swims on, and the Ethogram shows the labels of a person and of the decoder](../assets/demos/how-a-behaviour-is-recognised.gif)
 *A published decoder and the test recording of a zebrafish larva. The prediction took more than two minutes and is shortened. The fish is slowed down. PoseR 0.0.1b8.dev*
 
-A decoder never sees the video. It sees the body points: where each one is in every frame, and how sure the
-[pose model](../guides/find-poses.md) was about it. In the film:
+A decoder never sees the video. It sees the body points: where each one is in every frame, and how sure the [pose
+model](../guides/find-poses.md) was about it. The one in the film knows three behaviours: `forward`, `left` and `right`. It gives
+every frame one of these labels.
 
-1. The video is hidden. The decoder gets only what is left: the body points.
-2. The decoder is loaded. It knows three behaviours: `forward`, `left` and `right`.
-3. It gives every frame of the recording one of these three labels.
-4. The video is back. The **Ethogram** shows the whole recording as two rows: the labels of a person above, those of the
-   decoder below.
-5. The fish turns to the right, and both say so. The last line of the **Ethogram** belongs to the frame that you see: `Ann` is
-   short for annotation, the label that the person gave, and `Pred` for prediction, the label of the decoder.
-6. The fish rests. In the upper row, everything outside a [bout](bout-detection.md) is `other`. The decoder does not know this
-   word, so it still has to choose one of its three labels.
-7. The fish swims on. Both say `forward`.
-
-The two rows have their own colours: red is `other` above and `forward` below. So compare the names, not the colours. Grey is a
-bout without a label.
+The last line of the **Ethogram** belongs to the frame that you see: `Ann` is short for annotation, the label that the person
+gave, and `Pred` for prediction, the label of the decoder. In the row of the person, everything outside a
+[bout](bout-detection.md) is `other`. The decoder does not know this word, so it has to choose one of its three labels also while
+the fish rests. Compare the names in the two rows, [not the colours](../guides/predict-behaviours.md#what-the-colours-mean).
 
 <details>
 <summary>How the film was made</summary>
@@ -57,8 +49,8 @@ together, the labels of the bouts stay the same. In a mirrored copy, 51 of the 5
 turns to the left.
 
 A label begins before the movement and ends after it, because the clips around these frames hold the movement too. In the film,
-the fish turns for about 80 frames, but the decoder says `right` for 246. That is why it still says `right` in step 6, when the
-fish already rests.
+the fish turns for about 80 frames, but the decoder says `right` for 246. That is why it still says `right` in step 6 of the film,
+when the fish already rests.
 
 <!-- figure: behaviours -->
 

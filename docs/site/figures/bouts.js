@@ -6,6 +6,7 @@ import { Explorer } from "../recording/explorer.js";
 import { placeInMiddle } from "../recording/places.js";
 import { findStretch, loadRecording, writeFrame } from "../recording/recording.js";
 import { makeRow } from "../recording/timeline.js";
+import { foldTable } from "../tables.js";
 
 const BOUTS_OF_THE_PAGE = [1, 7, 14, 30]; // their numbers with threshold 2
 const FIRST_FRAME = 6401; // in bout 14, which has the highest hill
@@ -13,7 +14,7 @@ const THRESHOLDS = { min: 2, max: 31, step: 0.5, value: 10 };
 const TOP = 1.12; // of the picture of the curve, in the unit of the curve
 const FISH_SIZE = { width: 150, height: 150 };
 
-export const title = "Move the threshold and see which bouts are left";
+export const title = "Move the threshold. A hill higher than its purple bar is a bout";
 
 /** Let the reader move the threshold and play the bouts. */
 export async function draw(box, signal) {
@@ -39,7 +40,7 @@ export async function draw(box, signal) {
     const play = () => explorer.play(bouts[number - 1]);
     return makeButton(number, play, { ariaLabel: `Play bout ${number}` });
   });
-  explorer.controls.append(makeGroup("Play bout", ...jumps));
+  explorer.controls.append(makeGroup("Play a bout of this page", ...jumps));
 
   const count = make("output");
   const chooser = makeThreshold(count, (value) => {
@@ -52,6 +53,7 @@ export async function draw(box, signal) {
   explorer.goTo(FIRST_FRAME);
   box.classList.add("recording");
   box.append(chooser, explorer.element);
+  foldTable(box);
 }
 
 /** Make the slider of the threshold, with the number of bouts beside it. */

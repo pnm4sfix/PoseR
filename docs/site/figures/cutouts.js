@@ -36,4 +36,6 @@ export async function draw(box) {
     ),
     make("div", { className: "tiles" }, ...tiles),
   );
+  // The picture above shows the same step. On GitHub it stands there alone.
+  box.previousElementSibling.remove();
 }

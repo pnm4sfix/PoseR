@@ -13,15 +13,7 @@ were made with SAM 2.
 The eight calves are [named after their coats](../guides/name-animals.md). The dataset says which calf is which in every image.
 The examples on this page were taken from it, and PoseR's names were compared with it.
 
-Five steps, one after the other:
-
-1. PoseR **follows** every animal for as long as there is no doubt.
-2. It **cuts out** every animal and turns it, so that its head points to the right.
-3. It **learns the looks**: which pictures show the same animal. It needs no names for that.
-4. It **learns the names** from your examples.
-5. It **joins** everything to one path for every animal.
-
-The first step happens when you open the outlines, the others after **Train and name**.
+PoseR works in five steps. The first one happens when you open the outlines, the others after **Train and name**.
 
 ## 1. Follow, and stop when in doubt
 
@@ -44,9 +36,9 @@ PoseR stops when it cannot be sure:
 
 <!-- figure: follow -->
 
-A stretch without doubt is a **piece**. PoseR prefers many short pieces to a few long ones, because you name a piece as a
-whole. So a piece must never hold two animals. The recording in the pictures lasts 12 minutes and has 310 pieces, and
-none of them holds two animals. The longest one lasts seven and a half minutes, and 141 have only one picture.
+A stretch without doubt is a **piece**. PoseR prefers many short pieces to a few long ones, because you name a piece as a whole.
+So a piece must never hold two animals. The recording on this page lasts 12 minutes and has 310 pieces, and none of them holds two
+animals. The longest one lasts seven and a half minutes, and 141 are only one outline long.
 
 <!-- figure: pieces -->
 
@@ -55,12 +47,12 @@ none of them holds two animals. The longest one lasts seven and a half minutes, 
 <img src="../assets/ui/identity-2-pictures.png" width="800" alt="On the left the video with four calves that look in four directions. On the right the same calves cut out, all with the head to the right"><br>
 *Left: the video. Right: four calves that PoseR cut out of this frame. The colours show which cut-out belongs to which calf. PoseR 0.0.1b8.dev*
 
+<!-- figure: cutouts -->
+
 The network should look at the animal, and not at where it is or which way it runs. So PoseR turns every animal along its
 body, brings all pictures of a recording to the same scale, and compares the brightness with the average of the animal's own
 fur. A large animal stays larger than a small one. Everything outside the outline is removed. The pictures are grey: PoseR
 does not use the colours of a video.
-
-<!-- figure: cutouts -->
 
 The video goes on between two mask images. So PoseR cuts the animal out of up to eight video frames around every mask image, and
 judges them together.
@@ -83,7 +75,8 @@ The network needs to know how many animals there are, but not who is who. The vi
 - Two animals **in one moment** are different ones.
 
 The network gets thousands of such pairs and learns to describe every picture with a list of 128 numbers, its **fingerprint**.
-Pictures of one animal get similar fingerprints. PoseR does not show them either, only a bar that says how far it is.
+Pictures of one animal get similar fingerprints. PoseR does not show the fingerprints, only a bar that says how far the training
+is.
 
 <!-- figure: layers -->
 
@@ -92,9 +85,9 @@ Does this work without a single name? For this page, the network searched for th
 <img src="../assets/ui/identity-3-looks.png" width="800" alt="Eight rows. In every row one picture of a calf, and beside it six similar pictures. Every picture has the real name of its calf inside its frame"><br>
 *Left: one picture of every calf, chosen at random. Right: the most similar pictures from six other pieces. The name and the colour of a frame say which calf is really in it. PoseR 0.0.1b8.dev*
 
-46 of these 48 similar pictures show the same calf as the one on the left. In the whole recording it is 90 of 100. By chance it
-would be 13. These calves have clear coats. Animals that look more alike are harder, and then fewer of the similar pictures are
-correct. So this step is only a beginning, and the next ones are needed.
+46 of these 48 similar pictures show the same calf as the one on the left. With six such pictures for every picture of the
+recording, it is 90 of 100. By chance it would be 13. These calves have clear coats. Animals that look more alike are harder,
+and then fewer of the similar pictures are correct. So this step is only a beginning, and the next ones are needed.
 
 <!-- figure: looks -->
 
@@ -115,7 +108,7 @@ The result is a chance for every name in every picture.
 ## 5. Join the pieces to paths
 
 <img src="../assets/ui/identity-5-paths.png" width="800" alt="Left, a calf stands at the wall and is seen from the side. Its name is Star 0.09, and another calf has the name Stripes 0.98. Right, the first calf has walked away from the wall, is seen from above, and its name is Star 0.98"><br>
-*Left: by its looks alone, the calf at the wall would be Stripes. But Stripes is in the same picture, so PoseR calls it Star, with a low number. Right: the same calf eight seconds later. Now its looks say Star, too. PoseR 0.0.1b8.dev*
+*Left: by its looks alone, the calf at the wall would be Stripes. But Stripes is visible at the same moment, so PoseR calls it Star, with a low number. Right: the same calf eight seconds later. Now its looks say Star, too. PoseR 0.0.1b8.dev*
 
 Looks alone are sometimes wrong, for example when an animal is half hidden or is seen from an unusual side. So PoseR looks at the
 whole video at once and searches for the best paths, one for every animal. You do not see this search, only the names that come
@@ -123,8 +116,8 @@ out of it.
 
 <!-- figure: names -->
 
-In this training, the network alone gives the correct name to 96 of 100 pictures that nobody had named. After this step it is more
-than 99.
+In this training, with two named pieces of each calf, the network alone gives the correct name to 96 of 100 pictures that nobody
+had named. After this step it is more than 99.
 
 The paths can be wrong, too. In the first six seconds of this video, PoseR exchanged the names of Star and Stripes. One of these
 pieces is in the list of step 4: Star 0.67, frames 0 to 96.
@@ -146,9 +139,9 @@ two reasons: the network was not sure who it is, or the path chose another name 
 number is not the chance that the name is correct. In the picture of step 5, Star has only 0.09 on the left, and this name
 is correct.
 
-After a training, the list shows the pieces in which PoseR expects at least one wrong picture. The more it expects, the higher
-a piece stands. So a long piece with some doubt comes before a short piece with much doubt. In the picture of
-step 4, Rear with 0.95 and 200 pictures stands above Black with 0.35 and 9 pictures.
+After a training, the list shows the pieces in which PoseR expects at least one wrong picture. The more it expects, the higher a
+piece stands. So a long piece with some doubt comes before a short piece with much doubt. In the list above, in step 4, Rear with
+0.95 and 200 pictures stands higher than Black with 0.35 and 9 pictures.
 
 ## How well does it work?
 
