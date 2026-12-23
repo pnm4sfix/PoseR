@@ -10,8 +10,10 @@ names all the others. At the end you have a pose file with one track per animal.
   for example through marks on the fur, ear tags or their coat.
 - **Masks**: the outline of every visible animal, about every 0.4 seconds. PoseR does not
   make masks. A tool such as SAM 2 can. PoseR reads them from
-  - a napari **Labels layer** with one image per moment, in which every animal has its own
-    number and the background is 0. An animal may have another number in the next image;
+  - **PNG or TIFF images**, one file for every mask image or one TIFF file that holds them
+    all. Every animal has its own number and the background is 0, or its own colour and the
+    background is black. An animal may have another number or colour in the next image;
+  - a napari **Labels layer** with one image per moment, with numbers as above;
   - or **.npz files**, one per animal, with `frame_ids`, `packed_masks` (from
     `np.packbits(..., bitorder="little")`), `mask_shape`, and `metadata_json` with
     `nframes`, the number of mask images, and `frame_stride`, the video frames from one
