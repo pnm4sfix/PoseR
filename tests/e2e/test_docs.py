@@ -1,10 +1,10 @@
-"""A person copies the recipes of the User Guide and the README, one section at a time.
+"""A person copies the recipes of the docs and the README, one section at a time.
 
-The recipes are read from the two documents while the tests run, so a new recipe is
-tested without a change here. Everything runs for real, except:
+The recipes are read from the pages while the tests run, so a new recipe is tested
+without a change here. Everything runs for real, except:
 
     poser install-torch  only prints what it would install (--dry-run)
-    trainings            stop after one epoch, use clips of 10 frames and no graphics card,
+    trainings            stop after one epoch and use clips of 10 frames and the processor,
                          which takes seconds instead of hours
     pose models          an untrained one stands in for the published ones, which are
                          downloaded; it finds an animal in every frame
@@ -44,9 +44,10 @@ from ultralytics.utils import checks
 from poser._panels import data_panel
 from poser.cli.main import app
 from poser.core.frame_export import save_frame_as_yolo
-from poser.core.io import save_to_h5
+from poser.core.io import save_coords_as, save_to_h5
 from poser.core.settings import settings
 from poser.models.registry import _registry
+from poser.skeletons.registry import get_skeleton
 from poser.training.config import TrainingConfig
 
 ROOT = Path(__file__).parents[2]
@@ -65,7 +66,7 @@ class Section:
 
 
 def read_sections(document: Path) -> dict[str, Section]:
-    """Return the sections of a document with code blocks, by their headings."""
+    """Return the sections of a page with code blocks, by their headings."""
     text = document.read_text(encoding="utf-8")
     sections: dict[str, Section] = {}
     heading = ""
@@ -87,7 +88,7 @@ def read_sections(document: Path) -> dict[str, Section]:
                 files = "listed1.h5 listed2.h5"
                 typed = re.sub(r"\(Get-Content \S+\)", files, command[0])
                 section.recipes.append((at, typed, False))
-    return {name: found for name, found in sections.items() if "Roadmap" not in name}
+    return sections
 
 
 def run_section(section: Section, config: dict, decoder: Path) -> dict[int, str]:
@@ -175,6 +176,10 @@ def _write_input_files(section: Section, config: dict, decoder: Path) -> None:
         Path(name).write_text(yaml.safe_dump(config))
         TrainingConfig.from_yaml(name)  # a value that PoseR refuses stops here
     nodes = config["model"].get("num_nodes", 9)
+    if species := re.search(r"--species (\w+)", recipes):
+        nodes = get_skeleton(species[1]).num_nodes
+    if keypoints := re.search(r"--keypoints (\d+)", recipes):
+        nodes = int(keypoints[1])
     behaviours = {0: "other", 1: "swim"}
     if "behaviour_schema" in config:
         behaviours = config["behaviour_schema"]["labels"]
@@ -192,11 +197,16 @@ def _write_input_files(section: Section, config: dict, decoder: Path) -> None:
             if path.suffix == ".mp4":
                 _write_video(path)
             elif path.suffix == ".pt":
-                _write_pose_model(path)
+                _write_pose_model(path, nodes)
             elif path.suffix == ".ckpt":
                 shutil.copy(decoder, path)
+            elif path.name.startswith("Zebtest"):
+                _write_published_clips(path.parent, nodes)
             elif path.suffix == ".npy":
                 _write_training_files(path, nodes, behaviours)
+            elif path.name.endswith("poser_coords.h5"):
+                x, y, ci = _swim(N_FRAMES, 3)  # head, centre and tail
+                save_coords_as({"animal1": {"x": x, "y": y, "ci": ci}}, path)
             elif name in trained_on:
                 _write_labelled_bouts(path, nodes, behaviours)
             else:
@@ -240,6 +250,13 @@ def _write_training_files(path: Path, nodes: int, behaviours: dict) -> None:
     path.with_name(f"{stem}_schema.json").write_text(json.dumps(schema))
 
 
+def _write_published_clips(folder: Path, nodes: int) -> None:
+    """Write a test set as the paper published it, (N, C, T, V, M), with its labels."""
+    clip = _swim(30, nodes).swapaxes(1, 2)[..., np.newaxis]
+    np.save(folder / "Zebtest.npy", np.stack([clip] * 4))
+    np.save(folder / "Zebtest_labels.npy", [0, 1, 2, 0])
+
+
 class _LabelTable(tables.IsDescription):
     number = tables.Int32Col()
     classification = tables.StringCol(16)
@@ -266,13 +283,15 @@ def _write_video(path: Path) -> None:
     video.release()
 
 
-def _write_pose_model(path: Path) -> None:
+def _write_pose_model(path: Path, nodes: int) -> None:
     layout = path.with_name("yolo11n-animal.yaml")
     layout.write_text(
-        yaml.safe_dump({**yaml_model_load("yolo11n-pose.yaml"), "kpt_shape": [9, 3]})
+        yaml.safe_dump(
+            {**yaml_model_load("yolo11n-pose.yaml"), "kpt_shape": [nodes, 3]}
+        )
     )
     yolo = YOLO(layout)
-    yolo.model.kpt_shape = [9, 3]  # training would set it
+    yolo.model.kpt_shape = [nodes, 3]  # training would set it
     with torch.no_grad():
         for branch in yolo.model.model[-1].cv3:
             branch[-1].bias.fill_(5)  # sees an animal everywhere
@@ -314,19 +333,31 @@ def project(tmp_path, data_dir, monkeypatch) -> Path:
     return tmp_path
 
 
-GUIDE = read_sections(ROOT / "docs" / "UserGuide.md")
-SECTIONS = {**GUIDE, **read_sections(ROOT / "README.md")}
-# The configuration reference shows every line that a decoder_config.yml can have.
-[CONFIG] = GUIDE["5. Configuration Reference"].configs
+DOCS = ROOT / "docs"
+PAGES = {
+    page.relative_to(ROOT).as_posix(): read_sections(page)
+    for page in [ROOT / "README.md", *sorted(DOCS.rglob("*.md"))]
+    if page.name != "roadmap.md"
+}
+# This page shows every line that a decoder_config.yml can have.
+[CONFIG] = [
+    config
+    for section in PAGES["docs/reference/configuration.md"].values()
+    for config in section.configs
+]
 
 
 @pytest.mark.parametrize(
-    "heading",
-    [name for name, section in SECTIONS.items() if section.recipes],
-    ids=lambda heading: heading.split()[0],
+    ("page", "heading"),
+    [
+        (page, heading)
+        for page, sections in PAGES.items()
+        for heading, section in sections.items()
+        if section.recipes
+    ],
 )
-def test_the_recipes_run_as_they_are_written(heading, project, decoder):
-    outcome = run_section(SECTIONS[heading], CONFIG, decoder)
+def test_the_recipes_run_as_they_are_written(page, heading, project, decoder):
+    outcome = run_section(PAGES[page][heading], CONFIG, decoder)
 
     failed = {f"line {line}": error for line, error in outcome.items() if error}
     assert not failed, "\n\n".join(f"{at}: {error}" for at, error in failed.items())
@@ -335,8 +366,8 @@ def test_the_recipes_run_as_they_are_written(heading, project, decoder):
 def test_labels_given_in_python_are_shown_in_napari(
     project, decoder, open_panel, monkeypatch
 ):
-    [heading] = [name for name in GUIDE if "Active learning" in name]
-    outcome = run_section(GUIDE[heading], CONFIG, decoder)
+    page = PAGES["docs/guides/annotate-behaviours.md"]
+    outcome = run_section(page["Let a decoder label first"], CONFIG, decoder)
     assert not any(outcome.values()), outcome
     [saved] = project.glob("*_session.json")
     monkeypatch.setattr(

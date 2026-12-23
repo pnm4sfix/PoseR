@@ -1,5 +1,7 @@
 # PoseR
 
+<img src="docs/assets/logo.png" width="360" alt="The logo of PoseR">
+
 [![License BSD-3](https://img.shields.io/pypi/l/PoseR.svg?color=green)](https://github.com/pnm4sfix/PoseR/raw/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/PoseR-napari.svg?color=green)](https://pypi.org/project/PoseR-napari)
 [![Python Version](https://img.shields.io/pypi/pyversions/PoseR-napari.svg?color=green)](https://python.org)
@@ -7,160 +9,71 @@
 [![codecov](https://codecov.io/gh/pnm4sfix/PoseR/branch/main/graph/badge.svg)](https://codecov.io/gh/pnm4sfix/PoseR)
 [![napari hub](https://img.shields.io/endpoint?url=https://api.napari-hub.org/shields/PoseR)](https://napari-hub.org/plugins/PoseR)
 
-A deep learning toolbox for decoding animal behaviour
+A deep learning toolbox for decoding animal behaviour, as a plugin for [napari](https://napari.org), a free program that shows
+videos and images.
 
-----------------------------------
+![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and eight calves with their names](docs/assets/demos/overview.gif)
+*What does the animal do, and which animal is it? The two coloured rows show a whole recording: above the labels of a person, grey where there is none, and below those of a trained decoder. The calves are named after their coats. A person named each of them in two pieces of the video, and PoseR named them in all others. PoseR 0.0.1b8.dev*
 
-This [napari] plugin was generated with [Cookiecutter] using [@napari]'s [cookiecutter-napari-plugin] template.
+Video of the calves: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines were made with SAM 2.
 
-<!--
-Don't miss the full getting started guide to set up your new package:
-https://github.com/napari/cookiecutter-napari-plugin#getting-started
+PoseR finds the body points of animals in videos, or reads them from DeepLabCut and SLEAP. You label some examples of a
+behaviour, PoseR learns them and finds them in all other recordings. In groups, it also learns which animal is which, if you
+have the outline of every animal from another tool.
 
-and review the napari docs for plugin developers:
-https://napari.org/stable/plugins/index.html
--->
-![alt text](https://github.com/pnm4sfix/PoseR/blob/add-functionality/docs/logo.png?raw=true)
-
-## Installation
-
-### 1. Create a conda environment
+## Install
 
 ```bash
 conda create -n PoseR python=3.10 -y
 conda activate PoseR
-```
-
-### 2. Install PyTorch with GPU support
-
-Install PyTorch **before** PoseR, otherwise pip may resolve a CPU-only build.
-Or skip this step and run `poser install-torch` after step 3: it finds your graphics card and installs the build that fits it.
-
-**GPU (CUDA 12.6 — most current NVIDIA drivers):**
-```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
-```
-
-**Other CUDA versions** — pick the matching tag from https://pytorch.org/get-started/locally/  
-e.g. `cu124`, `cu121`, `cu118`.
-
-**CPU only:**
-```bash
-pip install torch torchvision
-```
-
-### 3. Install PoseR
-
-**Latest version from GitHub (recommended):**
-```bash
 pip install "git+https://github.com/pnm4sfix/PoseR.git"
-```
-
-**Editable install (for development):**
-```bash
-git clone https://github.com/pnm4sfix/PoseR.git
-cd PoseR
-pip install -e .
-```
-
-> **Heads up:** Do **not** use `pip install --user` or run the install outside of your conda env — it puts packages in your user site-packages and they will leak into every Python 3.10 environment on your machine.
-
-### 4. Launch napari
-
-```bash
+poser install-torch
 napari
 ```
 
-Then open the PoseR panels from the **Plugins** menu.
+`poser install-torch` finds your graphics card and installs the PyTorch that fits it. The panels are in the menu
+**Plugins → PoseR**. The [install guide](docs/guides/install.md) explains every step.
 
+## Use it
 
-## Quick start
+Follow the [quick start](docs/tutorials/quickstart.md) with a small recording that is ready for you, or do it in Python:
 
-The [User Guide](https://github.com/pnm4sfix/PoseR/blob/main/docs/UserGuide.md) has a short recipe for every step, in napari, in the terminal and in Python.
+```python
+from poser import PoseR
 
-## Feature Status
+p = PoseR(config="decoder_config.yml")
 
-### Data Panel
-- [x] Add video files to session
-- [x] Add pose files to session (DLC `.h5`, DLC `.csv`, PoseR `.h5`, SLEAP `.h5`)
-- [x] Add a folder of pose files
-- [x] **Add zarr array store as video** (multi-camera: splits axis-1 into one layer per camera)
-- [x] Activate session entry — loads video and pose layers into napari
-- [x] Lazy video loading via pyav + dask (no RAM spike on open)
-- [x] Mark entry as done / remove entry
-- [x] Navigate to next pending entry
-- [x] Save / load session to JSON
-- [ ] Progress bar during video load
+# The body points, and the stretches in which something happens
+coords = p.load("fish01_DLC.h5")
+bouts = p.detect_bouts(coords)
 
-### Inference Panel
-- [x] Pose estimation mode (YOLO-based; zebrafish, fly and mouse models, downloaded on first use, + custom `.pt`)
-- [x] Run pose estimation on active session entry
-- [x] **Zarr video inference** — chunk-aligned decompression, predict and track modes
-- [x] Batch pose estimation across all session entries
-- [x] Behaviour decoding mode (ST-GCN skeleton-graph model)
-- [x] Run behaviour prediction on active session entry
-- [x] Batch behaviour prediction across all session entries
-- [x] Export predictions (NPY + CSV, JSON)
-- [ ] GPU device selector
+# The behaviour in every frame
+behaviours = p.predict(coords_data=coords, checkpoint="my_decoder.ckpt")
 
-### Annotation Panel
-- [x] Manage behaviour label set (add / remove)
-- [x] Navigate detected bouts (prev / next)
-- [x] Assign label to selected bout
-- [x] Bout-level statistics table
-- [x] Export annotations as training data (NPY + JSON)
-- [x] Auto-populate labels from active session entry on load
+for bout in bouts:
+    middle = (bout["start"] + bout["end"]) // 2
+    print(bout["start"], bout["end"], behaviours[middle])
+```
 
-### Analysis Panel
-- [x] Bout detection — orthogonal movement method
-- [x] Bout detection — egocentric movement method
-- [x] Per-individual analysis
-- [x] Configurable FPS, velocity threshold, and minimum bout length
-- [x] Manual bout marking (set start / end frame)
-- [x] Bout list with napari frame-jump on selection
-- [x] Export frame slices as images
-- [x] Ethogram visualisation (1-D time series viewer, in the Ethogram panel)
+## Documentation
 
-### Identity Panel
-- [x] Name every animal in a group video from a few examples ([guide](docs/guides/identity.md))
-
-### Training Panel
-- [x] Specify training data files manually
-- [x] Use labelled session entries as training data
-- [x] Configure model and hyperparameters via YAML config file
-- [x] Start / stop training subprocess
-- [x] Live training log stream in panel
-- [ ] Fine-tune from a pretrained checkpoint
-- [x] Evaluate a trained model against hand labels (in the Metrics panel)
+| | |
+|-|-|
+| [**Start here**](docs/index.md) | What PoseR can do, with a picture of every step |
+| [**Quick start**](docs/tutorials/quickstart.md) | From a recording to its behaviours |
+| **Guides** | [Load data](docs/guides/load-data.md) · [Find poses](docs/guides/find-poses.md) · [Find bouts](docs/guides/extract-bouts.md) · [Label](docs/guides/annotate-behaviours.md) · [Train](docs/guides/train-a-model.md) · [Predict](docs/guides/predict-behaviours.md) · [Check](docs/guides/check-a-decoder.md) · [Name animals](docs/guides/name-animals.md) · [Many recordings](docs/guides/batch-processing.md) |
+| **How it works** | [Bouts](docs/explanation/bout-detection.md) · [Behaviours](docs/explanation/models.md) · [Animals](docs/explanation/identity.md) |
+| **Reference** | [Commands](docs/reference/cli.md) · [Configuration](docs/reference/configuration.md) · [Files](docs/reference/file-formats.md) · [Python](docs/reference/python-api.md) · [Skeletons](docs/reference/skeletons.md) |
 
 ## Contributing
 
-Contributions are very welcome. Tests can be run with [tox], please ensure
-the coverage at least stays the same before you submit a pull request.
+Contributions are very welcome. Run the tests with [tox](https://tox.readthedocs.io/en/latest/), and please make sure that the
+coverage at least stays the same before you submit a pull request. [How the code is built](docs/explanation/architecture.md)
+shows where things are.
+
+If something does not work, please [file an issue](https://github.com/pnm4sfix/PoseR/issues) with a detailed description.
 
 ## License
 
-Distributed under the terms of the [BSD-3] license,
-"PoseR" is free and open source software
-
-## Issues
-
-If you encounter any problems, please [file an issue] along with a detailed description.
-
-[napari]: https://github.com/napari/napari
-[Cookiecutter]: https://github.com/audreyr/cookiecutter
-[@napari]: https://github.com/napari
-[MIT]: http://opensource.org/licenses/MIT
-[BSD-3]: http://opensource.org/licenses/BSD-3-Clause
-[GNU GPL v3.0]: http://www.gnu.org/licenses/gpl-3.0.txt
-[GNU LGPL v3.0]: http://www.gnu.org/licenses/lgpl-3.0.txt
-[Apache Software License 2.0]: http://www.apache.org/licenses/LICENSE-2.0
-[Mozilla Public License 2.0]: https://www.mozilla.org/media/MPL/2.0/index.txt
-[cookiecutter-napari-plugin]: https://github.com/napari/cookiecutter-napari-plugin
-
-[file an issue]: https://github.com/pnm4sfix/PoseR/issues
-
-[napari]: https://github.com/napari/napari
-[tox]: https://tox.readthedocs.io/en/latest/
-[pip]: https://pypi.org/project/pip/
-[PyPI]: https://pypi.org/
+PoseR is free and open source software under the terms of the [BSD-3](http://opensource.org/licenses/BSD-3-Clause) license.
