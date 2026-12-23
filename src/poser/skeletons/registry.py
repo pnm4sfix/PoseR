@@ -13,6 +13,7 @@ Usage::
 from __future__ import annotations
 
 import importlib.metadata
+import logging
 import os
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -23,6 +24,8 @@ from .base import BaseSkeletonSpec, YAMLSkeletonSpec
 
 _BUILTIN_DIR = Path(__file__).parent / "built_in"
 _ENTRY_POINT_GROUP = "poser.skeletons"
+
+log = logging.getLogger(__name__)
 
 
 class _SkeletonRegistry:
@@ -42,7 +45,7 @@ class _SkeletonRegistry:
     def _load_builtin_yamls(self) -> None:
         for yaml_file in _BUILTIN_DIR.glob("*.yaml"):
             try:
-                with open(yaml_file) as f:
+                with open(yaml_file, encoding="utf-8") as f:
                     data = yaml.safe_load(f)
                 spec = YAMLSkeletonSpec(data)
                 spec.validate()
@@ -82,12 +85,43 @@ class _SkeletonRegistry:
         BaseSkeletonSpec
             The registered spec.
         """
-        with open(yaml_path) as f:
+        with open(yaml_path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
         spec = YAMLSkeletonSpec(data)
         spec.validate()
         self._specs[spec.name] = spec
         return spec
+
+    def register_folder(self, folder: Path) -> None:
+        """Register the skeleton files (*.yaml) of a project folder.
+
+        A file that cannot be used is skipped with a warning. Built-in names keep
+        the built-in skeleton, because existing decoders and configs rely on it.
+        """
+        self._ensure_loaded()
+        built_in = {path.stem for path in _BUILTIN_DIR.glob("*.yaml")}
+        file_names = {}  # of the skeletons found in this folder
+        for path in sorted(folder.glob("*.yaml")):
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict) or not {"name", "num_nodes"} <= data.keys():
+                    continue  # another YAML file, for example the config
+                spec = YAMLSkeletonSpec(data)
+                if spec.name in file_names:
+                    raise ValueError(
+                        f"it has the same name as {file_names[spec.name]}. "
+                        "Give it another name."
+                    )
+                if spec.name not in built_in:
+                    self.register(spec)
+                    file_names[spec.name] = path.name
+                elif spec.to_dict() != self.get(spec.name).to_dict():
+                    raise ValueError(
+                        f"PoseR has its own skeleton {spec.name!r}. "
+                        "Give yours another name."
+                    )
+            except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
+                log.warning("%s is not used as a skeleton: %s", path, exc)
 
     def register(self, spec: BaseSkeletonSpec) -> None:
         """Register a :class:`BaseSkeletonSpec` instance directly."""
@@ -120,21 +154,19 @@ class _SkeletonRegistry:
         self._ensure_loaded()
         return sorted(self._specs.keys())
 
-    def validate_yaml(self, yaml_path: str) -> None:
-        """Validate a skeleton YAML file without registering it.
+    def validate_yaml(self, yaml_path: str) -> BaseSkeletonSpec:
+        """Return the skeleton in a YAML file without registering it.
 
-        Prints a summary on success, raises on failure.
+        Raises:
+            ValueError: If the skeleton is not consistent.
         """
-        with open(yaml_path) as f:
+        with open(yaml_path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
+        if not isinstance(data, dict) or not {"name", "num_nodes"} <= data.keys():
+            raise ValueError("A skeleton file needs the lines name and num_nodes.")
         spec = YAMLSkeletonSpec(data)
         spec.validate()
-        print(f"✓ Skeleton {spec.name!r} is valid.")
-        print(f"  Nodes: {spec.num_nodes}")
-        print(f"  Edges: {len(spec.edges)}")
-        print(f"  Center node: {spec.center_node}")
-        print(f"  Head node:   {spec.head_node}")
-        print(f"  Strategy:    {spec.partition_strategy}")
+        return spec
 
 
 # Singleton

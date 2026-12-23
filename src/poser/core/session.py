@@ -12,15 +12,12 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field, asdict
+from itertools import chain, count
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 log = logging.getLogger(__name__)
 
-
-# ---------------------------------------------------------------------------
-# Viewer-keyed singleton registry
-# ---------------------------------------------------------------------------
 
 _SESSION_REGISTRY: Dict[int, "SessionManager"] = {}
 
@@ -42,10 +39,6 @@ def get_session(viewer) -> "SessionManager":
     return _SESSION_REGISTRY[key]
 
 
-# ---------------------------------------------------------------------------
-# Data model
-# ---------------------------------------------------------------------------
-
 @dataclass
 class SessionEntry:
     """Everything associated with one (pose_file, video_file) pair.
@@ -57,13 +50,14 @@ class SessionEntry:
     video_path:
         Path to the paired video file.
     status:
-        One of ``"loaded"``, ``"annotating"``, ``"done"``.
+        "pending" or "done". The active entry is SessionManager.active, not a status.
     coords_data:
         Decoded pose data dict (populated after loading).
     classification_data:
         Annotation dict (populated during annotation).
     layer_names:
-        Set of napari layer names that belong to this entry.
+        Names of the napari layers that belong to this entry, set by
+        SessionManager.claim_layer_name. Not saved, as they are about one window.
     meta:
         Arbitrary extra metadata (fps, species, etc.).
     """
@@ -89,12 +83,28 @@ class SessionEntry:
     def layer_name(self, kind: str) -> str:
         """Return the napari layer name for this entry and layer kind.
 
+        Entries can have files of the same name, so ask
+        SessionManager.claim_layer_name for the name of a real layer.
+
+        A video layer is named after the video, so that its name stays the same when
+        a pose file is linked to the entry.
+
         Parameters
         ----------
         kind:
-            One of ``"video"``, ``"points"``, ``"tracks"``.
+            "points", "video", or "cam0" and so on for one camera of a zarr video.
         """
+        if kind != "points" and self.video_path:
+            return f"{Path(self.video_path).stem}_{kind}"
         return f"{self.stem}_{kind}"
+
+    def individual_of(self, bout: dict) -> str | None:
+        """Return the name of the bout's animal.
+
+        A bout stored without one, as in older session files, belongs to the first
+        animal; that is None while the pose data is not loaded.
+        """
+        return bout.get("individual") or next(iter(self.coords_data), None)
 
     def to_dict(self) -> dict:
         """Serialise to a JSON-safe dict (omits large arrays)."""
@@ -104,14 +114,14 @@ class SessionEntry:
             kept = {
                 key: int(bout[key]) for key in ("start", "end", "label") if key in bout
             }
-            if "label_source" in bout:
-                kept["label_source"] = str(bout["label_source"])
+            for key in ("label_source", "individual"):
+                if key in bout:
+                    kept[key] = str(bout[key])
             bouts.append(kept)
         return {
             "pose_path": self.pose_path,
             "video_path": self.video_path,
             "status": self.status,
-            "layer_names": self.layer_names,
             "bouts": bouts,
             "meta": self.meta,
         }
@@ -121,16 +131,12 @@ class SessionEntry:
         return cls(
             pose_path=d["pose_path"],
             video_path=d.get("video_path", ""),
-            status=d.get("status", "loaded"),
-            layer_names=d.get("layer_names", []),
+            # Older files also hold "active" and "loaded", which mean not done.
+            status="done" if d.get("status") == "done" else "pending",
             bouts=d.get("bouts", []),
             meta=d.get("meta", {}),
         )
 
-
-# ---------------------------------------------------------------------------
-# Session manager
-# ---------------------------------------------------------------------------
 
 class SessionManager:
     """Manages a queue of :class:`SessionEntry` objects.
@@ -156,16 +162,15 @@ class SessionManager:
         self.viewer = viewer
         self.entries: List[SessionEntry] = []
         self._active_idx: Optional[int] = None
+        # The file and kind each layer name was given to. Names of removed entries
+        # stay, because their layers stay in the viewer.
+        self._layer_files: dict[str, tuple[str, str]] = {}
         # Label 0 is also every frame outside a bout, so behaviours start at 1.
         self.behaviour_labels: dict[int, str] = {
             0: "other",
             1: "behaviour_1",
             2: "behaviour_2",
         }
-
-    # ------------------------------------------------------------------
-    # Entry management
-    # ------------------------------------------------------------------
 
     def add(self, pose_path: str, video_path: str = "", meta: Optional[Dict] = None) -> SessionEntry:
         """Add a new entry to the session queue."""
@@ -222,9 +227,33 @@ class SessionManager:
             len(self.entries),
         )
 
-    # ------------------------------------------------------------------
-    # Activation (single-active model)
-    # ------------------------------------------------------------------
+    def claim_layer_name(self, entry: SessionEntry, kind: str) -> str:
+        """Return the name of entry's layer of this kind and add it to layer_names.
+
+        It is entry.layer_name(kind) unless another entry or another file has that
+        name. Then the file's folder goes in front, and a number behind if needed.
+        A layer that already has a name keeps it.
+        """
+        file = entry.pose_path if kind == "points" else entry.video_path
+        layer = (file, kind)
+        for name in entry.layer_names:
+            if self._layer_files.get(name) == layer:
+                return name
+        taken = {name for e in self.entries if e is not entry for name in e.layer_names}
+        plain = entry.layer_name(kind)
+        longer = f"{Path(file).parent.name}_{plain}"
+        numbered = (f"{longer}_{n}" for n in count(2))
+        for name in chain((plain, longer), numbered):
+            if name not in taken and self._layer_files.get(name, layer) == layer:
+                break
+        self._layer_files[name] = layer
+        entry.layer_names.append(name)
+        return name
+
+    @property
+    def active_idx(self) -> int | None:
+        """The index of the active entry, or None."""
+        return self._active_idx
 
     @property
     def active(self) -> Optional[SessionEntry]:
@@ -249,7 +278,6 @@ class SessionManager:
             raise IndexError(f"No session entry at index {idx}")
         self._active_idx = idx
         entry = self.entries[idx]
-        entry.status = "active"
 
         if self.viewer is not None:
             # Collect all layer names belonging to other entries
@@ -294,13 +322,14 @@ class SessionManager:
         else:
             log.warning("Mark done: no index given and no active entry; nothing marked")
 
-    # ------------------------------------------------------------------
-    # Iteration helpers
-    # ------------------------------------------------------------------
-
     def next_pending(self) -> Optional[int]:
-        """Return the index of the next entry that is not ``"done"``."""
-        for i, e in enumerate(self.entries):
+        """Return the index of the next entry not done, or None.
+
+        Looks after the active entry and then from the top, the active entry last.
+        """
+        start = 0 if self._active_idx is None else self._active_idx + 1
+        for i in [*range(start, len(self.entries)), *range(start)]:
+            e = self.entries[i]
             if e.status != "done":
                 log.debug("Next pending entry: %d (%s, %s)", i, e.stem, e.status)
                 return i
@@ -314,10 +343,6 @@ class SessionManager:
             len(self.entries),
         )
         return all(e.status == "done" for e in self.entries)
-
-    # ------------------------------------------------------------------
-    # Persistence
-    # ------------------------------------------------------------------
 
     def save(self, path=None) -> None:
         """Write current session to *path* or ``session.json`` in project_dir."""
@@ -393,10 +418,6 @@ class SessionManager:
             sum(b.get("label", -1) >= 0 for b in bouts),
             self.behaviour_labels,
         )
-
-    # ------------------------------------------------------------------
-    # String representation
-    # ------------------------------------------------------------------
 
     def __repr__(self) -> str:
         lines = [f"SessionManager({len(self.entries)} entries):"]

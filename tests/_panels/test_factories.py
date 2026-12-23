@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from napari.components import ViewerModel
 
 from poser._panels import _factories
 from poser._panels.analysis_panel import AnalysisPanel
@@ -101,7 +102,9 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
     resent = []
     panels = {
         "_data_cache": SimpleNamespace(active_entry_changed=_Signal()),
-        "_analysis_cache": SimpleNamespace(bouts_changed=_Signal()),
+        "_analysis_cache": SimpleNamespace(
+            bouts_changed=_Signal(), show_entry=lambda entry: None
+        ),
         "_annotation_cache": SimpleNamespace(
             annotations_changed=_Signal(),
             labels_changed=_Signal(),
@@ -113,10 +116,12 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
             load_annotations=lambda labels: None,
             set_annotation_names=lambda names: None,
             load_predictions=lambda predictions, checkpoint: None,
+            show_entry=lambda entry: None,
         ),
         "_inference_cache": SimpleNamespace(predictions_ready=_Signal()),
         "_metrics_cache": SimpleNamespace(
-            load_predictions=lambda predictions, checkpoint: None
+            load_predictions=lambda predictions, checkpoint: None,
+            show_entry=lambda entry: None,
         ),
     }
     for cache, panel in panels.items():
@@ -137,6 +142,9 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         "Connected the Inference panel's predictions to the Ethogram",
         "Connected the Inference panel's predictions to the Metrics panel",
         "Connected the Data panel's active entry to the Annotation panel",
+        "Connected the Data panel's active entry to the Ethogram",
+        "Connected the Data panel's active entry to the Metrics panel",
+        "Connected the Data panel's active entry to the Analysis panel",
         "Connected the Analysis panel's bouts to the Annotation panel",
         "Connected the Inference panel's predictions to the Annotation panel",
     ]
@@ -144,7 +152,10 @@ def test_each_connection_between_panels_is_logged_once(monkeypatch, caplog):
         panels["_annotation_cache"].set_predictions
     )
     assert panels["_data_cache"].active_entry_changed.slots == [
-        panels["_annotation_cache"].show_entry
+        panels["_annotation_cache"].show_entry,
+        panels["_ethogram_cache"].show_entry,
+        panels["_metrics_cache"].show_entry,
+        panels["_analysis_cache"].show_entry,
     ]
     assert panels["_analysis_cache"].bouts_changed.slots == [
         panels["_annotation_cache"].show_entry
@@ -209,6 +220,25 @@ def test_an_annotation_panel_opened_after_detection_lists_the_bouts(
     assert panel._bout_list.currentRow() == 1  # the first unlabelled bout
 
 
+def test_an_analysis_panel_opened_after_a_file_lists_its_animals(monkeypatch, qtbot):
+    session = SessionManager()
+    session.add("rec_DLC.h5").coords_data = {"mother": {}, "pup": {}}
+    session.activate(0)
+    viewer = SimpleNamespace(dims=SimpleNamespace())
+    monkeypatch.setattr(_factories.napari, "current_viewer", lambda: viewer)
+    monkeypatch.setattr(_factories, "get_session", lambda viewer: session)
+    monkeypatch.setattr(_factories, "_configure_logging", lambda: None)
+    monkeypatch.setattr(_factories, "_enlarge_titlebar_buttons", lambda: None)
+    monkeypatch.setattr(_factories, "_analysis_cache", {})
+    monkeypatch.setattr(_factories, "_wired", set())
+
+    panel = _factories.make_analysis_panel()
+    qtbot.addWidget(panel)
+
+    combo = panel._individual_combo
+    assert [combo.itemText(i) for i in range(combo.count())] == ["mother", "pup"]
+
+
 def test_detected_bouts_are_listed_in_an_open_annotation_panel(
     tmp_path, monkeypatch, qtbot
 ):
@@ -217,7 +247,7 @@ def test_detected_bouts_are_listed_in_an_open_annotation_panel(
     monkeypatch.setattr(
         bout_detection,
         "orthogonal_variance",
-        lambda points, center_node, fps, n_nodes: (found, None, None, None),
+        lambda *args, **kwargs: (found, None, None, None),
     )
     session = SessionManager()
     session.add(tmp_path / "rec_DLC.h5")
@@ -254,7 +284,7 @@ def test_an_ethogram_opened_after_labelling_shows_the_labels_by_name(
     session.active.bouts = [{"start": 2, "end": 5}]
     viewer = SimpleNamespace(
         dims=SimpleNamespace(
-            current_step=(3,),
+            point=(3.0,),
             set_point=lambda axis, frame: None,
             events=SimpleNamespace(current_step=_Signal()),
         )
@@ -286,6 +316,27 @@ def test_an_ethogram_opened_after_labelling_shows_the_labels_by_name(
     ]
 
 
+@pytest.mark.parametrize("name", ["ethogram", "metrics"])
+def test_a_panel_opened_after_a_file_knows_which_file_it_shows(
+    name, monkeypatch, qtbot
+):
+    # Not knowing it, the panel would keep this file's results for the next file.
+    session = SessionManager()
+    session.add("fish1_DLC.h5")
+    session.activate(0)
+    monkeypatch.setattr(_factories.napari, "current_viewer", ViewerModel)
+    monkeypatch.setattr(_factories, "get_session", lambda viewer: session)
+    monkeypatch.setattr(_factories, "_configure_logging", lambda: None)
+    monkeypatch.setattr(_factories, "_enlarge_titlebar_buttons", lambda: None)
+    monkeypatch.setattr(_factories, f"_{name}_cache", {})
+    monkeypatch.setattr(_factories, "_wired", set())
+
+    panel = getattr(_factories, f"make_{name}_panel")()
+    qtbot.addWidget(panel)
+
+    assert panel._entry is session.active
+
+
 def test_showing_a_recording_without_bouts_clears_the_ethograms_labels(
     tmp_path, monkeypatch, qtbot
 ):
@@ -297,7 +348,7 @@ def test_showing_a_recording_without_bouts_clears_the_ethograms_labels(
     session.active.bouts = [{"start": 2, "end": 5, "label": 1}]
     viewer = SimpleNamespace(
         dims=SimpleNamespace(
-            current_step=(3,),
+            point=(3.0,),
             set_point=lambda axis, frame: None,
             events=SimpleNamespace(current_step=_Signal()),
         )

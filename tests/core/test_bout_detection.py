@@ -8,6 +8,7 @@ import pytest
 from poser.core.bout_detection import (
     check_behaviour_confidence,
     egocentric_variance,
+    manual_bout,
     orthogonal_variance,
 )
 
@@ -99,12 +100,6 @@ def moving_points() -> np.ndarray:
     )
 
 
-def test_egocentric_variance_no_longer_takes_amd_threshold(moving_points):
-    # It accepted the argument and then ignored it, hardcoding the prominence.
-    with pytest.raises(TypeError):
-        egocentric_variance(moving_points, 0, 25, V, amd_threshold=2.0)
-
-
 @pytest.mark.parametrize("fps", [60, 25, 9, 2, 1])
 def test_detectors_survive_low_frame_rates(moving_points, fps):
     # int(fps / 10) hits 0 below 10 fps, and gaussian_filter1d divides by
@@ -113,13 +108,38 @@ def test_detectors_survive_low_frame_rates(moving_points, fps):
     orthogonal_variance(moving_points, 0, fps, V)
 
 
-def test_raising_amd_threshold_detects_fewer_bouts(moving_points):
+@pytest.mark.parametrize("detect", [orthogonal_variance, egocentric_variance])
+def test_raising_amd_threshold_detects_fewer_bouts(moving_points, detect):
     counts = [
-        len(orthogonal_variance(moving_points, 0, 25, V, amd_threshold=a)[0])
+        len(detect(moving_points, 0, 25, V, amd_threshold=a)[0])
         for a in (0.5, 2.0, 8.0, 30.0)
     ]
     assert counts == sorted(counts, reverse=True)
     assert counts[0] > counts[-1]
+
+
+def test_egocentric_variance_uses_a_factor_of_7_unless_told_otherwise(moving_points):
+    default, *_ = egocentric_variance(moving_points, 0, 25, V)
+    assert default == egocentric_variance(moving_points, 0, 25, V, amd_threshold=7.0)[0]
+
+
+def test_egocentric_bouts_do_not_depend_on_the_first_frame():
+    # The threshold was the median rise above the first frame: about zero when the
+    # recording starts at rest, and negative when it starts during a movement.
+    rng = np.random.default_rng(0)
+    x, y = rng.normal(0, 0.05, (2, V, T))
+    beat = np.sin(np.arange(40) / 2) * np.arange(V)[:, None] * 6
+    for start in (0, 150, 300):
+        y[:, start : start + 40] += beat
+    found = []
+    for first in (0, 20, 60, 100):
+        points = np.column_stack(
+            [np.tile(np.arange(T - first), V), y[:, first:].ravel(), x[:, first:].ravel()]
+        )
+        bouts, *_ = egocentric_variance(points, 0, 25, V)
+        found.append([(s + first, e + first) for s, e in bouts if s + first > 100])
+
+    assert found == [[(128, 210), (278, 360)]] * 4
 
 
 def test_orthogonal_variance_returns_the_threshold_it_used(moving_points):
@@ -127,3 +147,24 @@ def test_orthogonal_variance_returns_the_threshold_it_used(moving_points):
         moving_points, 0, 25, V, amd_threshold=8.0
     )
     assert threshold > 0
+
+
+# --- manual_bout --------------------------------------------------------------
+
+
+def test_a_manual_bout_holds_frame_y_x_rows_and_a_stop_frame():
+    # It held x, y and confidence, so training took the confidence for x.
+    x = np.array([[10, 11, 12, 13], [20, 21, 22, 23]])  # 2 nodes, 4 frames
+    pose = {"ind1": {"x": x, "y": x + 100, "ci": x / 100}}
+
+    bout = manual_bout(1, 3, pose, "ind1")
+
+    assert (bout["start"], bout["end"], bout["stop"]) == (1, 3, 3)
+    # Frames count from the start of the bout, as in existing classification files.
+    assert bout["coords"].tolist() == [
+        [0, 111, 11],
+        [1, 112, 12],
+        [0, 121, 21],
+        [1, 122, 22],
+    ]
+    assert bout["ci"].tolist() == [0.11, 0.12, 0.21, 0.22]

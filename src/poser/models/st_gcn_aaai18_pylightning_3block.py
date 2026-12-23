@@ -17,6 +17,7 @@ r"""Copyright [@misc{mmskeleton2019,
  * limitations under the License.
  *
  * Modifications made by [Pierce Mullen] on [11-11-24]"""
+import math
 import os
 
 import numpy as np
@@ -52,6 +53,7 @@ except ImportError:
 # import sys
 # sys.path.insert(1, "../")
 from .._loader import ZebData
+from ..skeletons import get_skeleton, list_skeletons
 from . import ConvTemporalGraphical, Graph
 from .registry import describe_checkpoint, register_model
 
@@ -299,7 +301,6 @@ class ST_GCN_18(LightningModule):
                 if epoch < warmup_steps:
                     return (epoch + 1) / max(1, warmup_steps)
                 progress = (epoch - warmup_steps) / max(1, total_steps - warmup_steps)
-                import math
                 return 0.5 * (1.0 + math.cos(math.pi * progress))
 
             scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=_lr_lambda)
@@ -308,7 +309,17 @@ class ST_GCN_18(LightningModule):
                 "lr_scheduler": {"scheduler": scheduler, "interval": "epoch"},
             }
 
-        # ── Step / reduce-on-plateau fall-through ───────────────────
+        if ocfg.scheduler == "step":
+            # A tenth of the rate after one third of the epochs, a hundredth after two.
+            thirds = [math.ceil(self._max_epochs * part / 3) for part in (1, 2)]
+            scheduler = torch.optim.lr_scheduler.MultiStepLR(
+                optimizer, milestones=thirds, gamma=0.1
+            )
+            return {
+                "optimizer": optimizer,
+                "lr_scheduler": {"scheduler": scheduler, "interval": "epoch"},
+            }
+
         if ocfg.scheduler == "reduce_on_plateau":
             scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
                 optimizer, mode="min", patience=5, factor=0.5
@@ -344,28 +355,43 @@ class ST_GCN_18(LightningModule):
         mcfg = config.model
         ocfg = config.optimiser
         tcfg = config.trainer
+        weights = tcfg.class_weights
+        if weights is not None and len(weights) != mcfg.num_class:
+            raise ValueError(
+                f"The config gives {len(weights)} class_weights for {mcfg.num_class} "
+                "classes. Give one weight per class, or null for no weights."
+            )
 
+        strategy = "spatial"
+        if mcfg.layout in list_skeletons():
+            strategy = get_skeleton(mcfg.layout).partition_strategy
         graph_cfg = {
             "layout": mcfg.layout,
-            "strategy": "spatial",
+            "strategy": strategy,
             "center": dcfg.center_node,
             # Passed so 'auto' layout can build a graph of the right size.
             # For named layouts (zebrafish, rat, etc.) this is stored but ignored.
             "num_nodes_override": mcfg.num_nodes,
         }
+        if isinstance(mcfg.layout, list):
+            graph_cfg.update(layout="list", edge_list=mcfg.layout)
 
         data_cfg = {
             "data_dir": ".",
             "augment": False,          # augmentation is handled by PoseDataset
             "ideal_sample_no": dcfg.ideal_sample_no,
             "shift": False,
-            "transform": dcfg.transforms,
-            "labels_to_ignore": None,
-            "label_dict": None,
+            "transform": dcfg.steps,
+            "labels_to_ignore": dcfg.labels_to_ignore,
+            "label_dict": config.behaviour_schema.labels,  # so that scores have names
             "calc_class_weights": False,
             "regress": False,
+            "T": dcfg.T,
             "T2": dcfg.T2,
             "head": dcfg.head_node,
+            # Only when it was chosen: the default says nothing about the videos.
+            "fps": dcfg.fps if "fps" in dcfg.model_fields_set else None,
+            "mirror_y": True,          # prepare_dataset flips y in every format
             "softmax": False,
             "weighted_random_sampler": tcfg.weighted_random_sampler,
             "binary": False,
@@ -389,6 +415,12 @@ class ST_GCN_18(LightningModule):
         model._optimiser_config = ocfg
         model._max_epochs = tcfg.max_epochs
         model._external_dataloaders = True  # skip legacy setup() file loading
+        # A buffer follows the model to the GPU. This one is not saved with the decoder.
+        model.register_buffer(
+            "class_weights",
+            None if weights is None else torch.tensor(weights),
+            persistent=False,
+        )
         return model
 
     @classmethod
@@ -402,22 +434,13 @@ class ST_GCN_18(LightningModule):
                 decoders saved no hyper_parameters for Lightning to replay.
         """
         architecture = describe_checkpoint(path)
-        # Only the graph's size matters here: the adjacency is a buffer in the
-        # checkpoint and replaces whatever the layout builds. A node count with
-        # no named layout gets the fully connected "auto" graph of that size.
-        graph_cfg = {"layout": architecture["layout"]}
-        if architecture["layout"] is None:
-            graph_cfg = {
-                "layout": "auto",
-                "num_nodes_override": architecture["num_nodes"],
-            }
         return cls.load_from_checkpoint(
             str(path),
             map_location=map_location,
             weights_only=False,
             in_channels=architecture["in_channels"],
             num_class=architecture["num_class"],
-            graph_cfg=graph_cfg,
+            graph_cfg=architecture["graph_cfg"],
         )
 
     def training_step(self, batch, batch_idx):
@@ -443,10 +466,17 @@ class ST_GCN_18(LightningModule):
             preds = torch.sigmoid(output.flatten())
             acc = binary_accuracy(preds, y)
         else:
+            # Unlabelled frames (-1) count neither in the loss nor in the accuracy.
+            labelled = y >= 0
+            if not labelled.any():
+                return None  # the loss of no labelled frames is NaN
             loss = F.cross_entropy(output, y, weight=self.class_weights, ignore_index=-1)
             preds = torch.argmax(output, dim=1)
             acc = accuracy(
-                preds, y, task="multiclass", num_classes=self.num_classes
+                preds[labelled],
+                y[labelled],
+                task="multiclass",
+                num_classes=self.num_classes,
             )
         self.log(
             "train_loss",
@@ -488,6 +518,7 @@ class ST_GCN_18(LightningModule):
             else:
                 self.auprc.update(torch.softmax(output, dim=1), y.clamp(min=0))
                 self.acc.update(preds, y.clamp(min=0))
+                return  # the loss of no labelled frames is NaN
 
         self.log(
             "val_loss",
@@ -648,12 +679,8 @@ class ST_GCN_18(LightningModule):
     def setup(self, stage=None):
         print(f"STAGE IS {stage}")
         # When DataLoaders are provided externally (from_training_config path)
-        # skip all legacy file-based data loading, but still initialise every
-        # attribute that training_step / validation_step will reference.
+        # skip all legacy file-based data loading.
         if getattr(self, "_external_dataloaders", False):
-            # class_weights: always None in the external path (weighting is
-            # handled by WeightedRandomSampler in data_prep.py instead)
-            self.class_weights = None
             return
         elif stage == "validate":
             try: 

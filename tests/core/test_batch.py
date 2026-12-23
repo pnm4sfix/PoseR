@@ -13,15 +13,17 @@ import csv
 import sys
 
 import numpy as np
+import pytest
 
 from poser.core import batch
 from poser.core.batch import BatchJob
+from poser.core.settings import settings
 
 MANIFEST_COLUMNS = ["pose_file", "video_file", "output", "status", "error"]
 
 
 def _manifest_rows(output_dir) -> list[dict]:
-    with open(output_dir / "batch_manifest.csv", newline="") as f:
+    with open(output_dir / "batch_manifest.csv", newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
@@ -66,7 +68,8 @@ def test_failure_is_about_the_file_not_a_programming_error(tmp_path):
 
 
 def test_each_input_produces_one_manifest_row(tmp_path):
-    pose_files = [str(tmp_path / f"missing{i}.h5") for i in range(3)]
+    names = ("missing.h5", "fehlt.h5", "żaba.h5")  # Windows' own encoding has no ż
+    pose_files = [str(tmp_path / name) for name in names]
     results = BatchJob(pose_files=pose_files, output_dir=str(tmp_path)).run()
     rows = _manifest_rows(tmp_path)
     assert len(results) == 3
@@ -173,6 +176,26 @@ def test_pose_estimation_writes_coords_under_output_dir(tmp_path, monkeypatch):
     assert list(videos.iterdir()) == []
 
 
+def test_pose_estimation_runs_on_the_device_of_the_job(tmp_path, monkeypatch):
+    devices = []
+
+    class Estimator(_StubEstimator):
+        def model_load(self, path, device):
+            devices.append(device.type)
+
+    monkeypatch.setattr(batch, "PoseEstimator", Estimator)
+    monkeypatch.setattr(settings, "device", "cuda")
+
+    BatchJob(
+        video_files=["rec.avi"],
+        mode="pose_estimation",
+        output_dir=tmp_path,
+        device="cpu",
+    ).run()
+
+    assert devices == ["cpu"]
+
+
 def test_pose_estimation_writes_beside_the_video_without_output_dir(
     tmp_path, monkeypatch
 ):
@@ -196,3 +219,44 @@ def test_pose_estimation_does_not_overwrite_a_same_named_video(tmp_path, monkeyp
     ).run()
     assert [r.status for r in results] == ["ok", "error"]
     assert "rec.avi" in results[1].error
+
+
+@pytest.mark.parametrize(
+    ("second", "output_dir"),
+    [("b/rec.h5", "out"), ("b/Rec.h5", "out"), ("a/rec.csv", "out"), ("a/rec.csv", "")],
+)
+def test_behaviour_does_not_overwrite_a_same_named_recording(
+    tmp_path, monkeypatch, second, output_dir
+):
+    # Both give rec_bouts.csv in one folder, and the first one's was lost.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(batch, "decode_behaviours", lambda pose_path, *args: pose_path)
+
+    results = BatchJob(pose_files=["a/rec.h5", second], output_dir=output_dir).run()
+
+    assert [r.status for r in results] == ["ok", "error"]
+    assert f"The bouts of {second[2:]} would replace" in results[1].error
+
+
+@pytest.mark.parametrize("status", ["error", "ok"])
+def test_a_recording_without_a_result_does_not_block_a_same_named_one(
+    tmp_path, monkeypatch, status
+):
+    def decode(pose_path, *args):
+        if pose_path == "a/rec.h5" and status == "error":
+            raise ValueError("a/rec.h5 is damaged")
+        return "" if pose_path == "a/rec.h5" else "rec_bouts.csv"  # "": it has no bouts
+
+    monkeypatch.setattr(batch, "decode_behaviours", decode)
+
+    results = BatchJob(pose_files=["a/rec.h5", "b/rec.h5"], output_dir=tmp_path).run()
+
+    assert [r.status for r in results] == [status, "ok"]
+
+
+def test_same_named_recordings_can_be_decoded_beside_themselves(monkeypatch):
+    monkeypatch.setattr(batch, "decode_behaviours", lambda pose_path, *args: pose_path)
+
+    results = BatchJob(pose_files=["a/rec.h5", "b/rec.h5"]).run()
+
+    assert [r.status for r in results] == ["ok", "ok"]

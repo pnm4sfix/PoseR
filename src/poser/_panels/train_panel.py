@@ -12,10 +12,13 @@ import logging
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import List, Optional
 
 import napari
+from napari.qt.threading import thread_worker
 from qtpy.QtCore import Qt, Signal
 from qtpy.QtWidgets import (
     QCheckBox,
@@ -33,8 +36,14 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from poser.core.schemas.training import BehaviourSchema, TrainingConfig
 from poser.core.session import SessionManager
 from poser.core.settings import resolve_output_dir
+from poser.core.training_files import (
+    TrainingPlan,
+    plan_training_files,
+    save_planned_files,
+)
 
 log = logging.getLogger(__name__)
 
@@ -89,9 +98,9 @@ class TrainPanel(QWidget):
         btn_add_numpy.clicked.connect(self._on_add_numpy_folder)
         data_lay.addWidget(btn_add_numpy)
 
-        btn_use_session = QPushButton("Use session files (done only)")
-        btn_use_session.clicked.connect(self._on_use_session_files)
-        data_lay.addWidget(btn_use_session)
+        self._btn_use_session = QPushButton("Use session files (done only)")
+        self._btn_use_session.clicked.connect(self._on_use_session_files)
+        data_lay.addWidget(self._btn_use_session)
 
         self._file_list_label = QLabel("No files selected.")
         self._file_list_label.setStyleSheet("font-size: 10px; color: grey;")
@@ -217,41 +226,37 @@ class TrainPanel(QWidget):
             folder,
             ", ".join(pf.name for pf in paired),
         )
+        self._set_num_classes(paired)
 
-        # Auto-set num_class from schema if present
-        for pf in paired:
-            stem = pf.stem[: -len("_pose")]
-            schema_path = folder / f"{stem}_schema.json"
-            if schema_path.exists():
-                import json
-                try:
-                    schema = json.loads(schema_path.read_text())
-                    # A removed label leaves a gap, so classes run to the highest index.
-                    n = max((int(k) for k in schema), default=0) + 1
-                    log.debug(
-                        "%s lists %d class(es); highest index %d",
-                        schema_path,
-                        len(schema),
-                        n - 1,
-                    )
-                    if n >= 2:
-                        self._num_class_spin.setValue(n)
-                        self._log_signal.emit(
-                            f"[INFO] num_class set to {n} from {schema_path.name}"
-                        )
-                        log.info(
-                            "num_class set to %d from %s (schema lists %d)",
-                            self._num_class_spin.value(),
-                            schema_path,
-                            len(schema),
-                        )
-                except Exception:
-                    log.debug(
-                        "Could not read the class count from %s; num_class unchanged",
-                        schema_path,
-                        exc_info=True,
-                    )
-                break
+    def _set_num_classes(self, files: list[Path]) -> None:
+        """Count the behaviours of *_pose.npy files the way training numbers them.
+
+        Without names in the config or beside the files, the box stays as it is.
+        """
+        try:
+            schemas = [BehaviourSchema.from_recording(pf) for pf in files]
+            schemas = [schema for schema in schemas if schema is not None]
+            labels = BehaviourSchema.merge(schemas).labels if schemas else {}
+            if self._config_path:
+                config = TrainingConfig.from_yaml(self._config_path)
+                labels = config.behaviour_schema.labels or labels
+                ignored = config.data.labels_to_ignore
+                labels = {i: name for i, name in labels.items() if name not in ignored}
+        except Exception:
+            log.debug(
+                "Could not read the class count from %s; num_class unchanged",
+                files,
+                exc_info=True,
+            )
+            return
+        # A removed label leaves a gap, so classes run to the highest index.
+        n = max(labels, default=0) + 1
+        if n >= 2:
+            self._num_class_spin.setValue(n)
+            self._log_signal.emit(
+                f"[INFO] num_class set to {n}: {', '.join(labels.values())}"
+            )
+            log.info("num_class set to %d from the names of the files: %s", n, labels)
 
     def _on_add_files(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(
@@ -269,7 +274,7 @@ class TrainPanel(QWidget):
             )
 
     def _on_use_session_files(self) -> None:
-        done = [Path(e.pose_path) for e in self._session.entries if e.status == "done"]
+        done = [e for e in self._session.entries if e.status == "done"]
         log.debug(
             "Use session files clicked: %d of %d session files are marked done",
             len(done),
@@ -283,23 +288,115 @@ class TrainPanel(QWidget):
             QMessageBox.information(self, "No done files",
                                     "Mark files as 'done' in the Data panel first.")
             return
-        self._training_files = done
-        self._update_file_label()
-        log.info(
-            "Training files set to %d done session file(s): %s",
-            len(done),
-            ", ".join(str(p) for p in done),
+        self._run_worker(plan_training_files, done, then=self._on_files_planned)
+
+    def _on_files_planned(self, plan: TrainingPlan) -> None:
+        left_out = "".join(f"\n  {line}" for line in plan.left_out)
+        if not plan.animals:
+            log.warning("No done file has usable labels; training files unchanged")
+            QMessageBox.warning(
+                self,
+                "Nothing to train on",
+                f"None of the files marked done can be used:{left_out}\n\n"
+                "Label their bouts in the Annotation panel, and check that their pose "
+                "files are where they were.",
+            )
+            return
+        out = resolve_output_dir("training")
+        names = [f"{stem}_pose.npy" for stem in plan.animals]
+        taken = [name for name in names if (out / name).exists()]
+        if taken:
+            one = len(taken) == 1
+            reply = QMessageBox.question(
+                self,
+                "Replace files",
+                f"{', '.join(taken)} already {'exists' if one else 'exist'}. "
+                f"Replace {'it and its' if one else 'them and their'} labels?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if reply != QMessageBox.Yes:
+                log.debug("Use session files cancelled: %s exist", taken)
+                return
+        self._run_worker(
+            save_planned_files,
+            plan,
+            dict(self._session.behaviour_labels),
+            out,
+            then=partial(self._on_files_saved, left_out),
         )
+
+    def _on_files_saved(self, left_out: str, files: list[Path]) -> None:
+        self._training_files = files
+        self._update_file_label()
+        self._set_num_classes(files)
+        log.info(
+            "Training files set to %d animal(s) of done session files: %s",
+            len(files),
+            ", ".join(str(p) for p in files),
+        )
+        names = "".join(f"\n  {file.name}" for file in files)
+        QMessageBox.information(
+            self,
+            "Ready to train",
+            f"Saved the labelled poses to {files[0].parent}:{names}"
+            + (f"\n\nNot used:{left_out}" if left_out else ""),
+        )
+
+    def _run_worker(self, function: Callable, *args, then: Callable) -> None:
+        """Run function off the UI thread and pass what it returns to then."""
+
+        def finish(result: object) -> None:
+            self._btn_use_session.setEnabled(True)
+            then(result)  # may start the next worker, which disables the button again
+
+        self._btn_use_session.setEnabled(False)
+        worker = thread_worker(function)(*args)
+        worker.returned.connect(finish)
+        worker.errored.connect(self._on_worker_errored)
+        self._worker = worker
+        worker.start()
+
+    def _on_worker_errored(self, exc: Exception) -> None:
+        self._btn_use_session.setEnabled(True)
+        log.error("Could not save the session files for training", exc_info=exc)
+        QMessageBox.critical(self, "Export failed", str(exc))
 
     def _on_browse_config(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self, "Select config YAML", "", "YAML (*.yml *.yaml)"
         )
         log.debug("Config YAML dialog: %s", path or "cancelled")
-        if path:
-            self._config_path = Path(path)
-            self._cfg_label.setText(str(self._config_path))
-            log.info("Training config set to %s", self._config_path)
+        if not path:
+            return
+        try:
+            config = TrainingConfig.from_yaml(path)
+        except Exception as exc:
+            log.exception("Cannot read the training config %s", path)
+            QMessageBox.warning(
+                self, "Config not loaded",
+                f"{path} cannot be used, so nothing was changed. Correct the file "
+                f"or choose another one.\n\n{exc}",
+            )
+            return
+        self._config_path = Path(path)
+        self._cfg_label.setText(str(self._config_path))
+        # The boxes override the config, so they have to show its values. A value that
+        # the file leaves out stays as it is in the box.
+        if "max_epochs" in config.trainer.model_fields_set:
+            self._epochs_spin.setValue(config.trainer.max_epochs)
+        if "num_class" in config.model.model_fields_set:
+            self._num_class_spin.setValue(config.model.num_class)
+        elif config.behaviour_schema.labels:
+            self._set_num_classes(self._training_files)
+        if "run_name" in config.model_fields_set:
+            self._run_name_edit.setText(config.run_name)
+        log.info(
+            "Training config set to %s: %d epochs, %d classes, run name %s",
+            path,
+            self._epochs_spin.value(),
+            self._num_class_spin.value(),
+            self._run_name_edit.text(),
+        )
 
     def _on_start_training(self) -> None:
         log.debug(

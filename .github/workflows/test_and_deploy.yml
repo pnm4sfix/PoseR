@@ -20,6 +20,7 @@ jobs:
   test:
     name: ${{ matrix.platform }} py${{ matrix.python-version }}
     runs-on: ${{ matrix.platform }}
+    timeout-minutes: 120
     strategy:
       matrix:
         platform: [windows-latest] #ubuntu-latest, , macos-latest
@@ -56,7 +57,7 @@ jobs:
         run: |
             mkdir -p data  # Ensure the folder exists
             curl -L -o data/TestData.zip https://github.com/pnm4sfix/PoseR/releases/download/v0.0.1b4/TestData.zip
-            unzip data/TestData.zip -d data/
+            python -m zipfile -e data/TestData.zip data/
 
       # this runs the platform-specific tests declared in tox.ini
       - name: Test with tox

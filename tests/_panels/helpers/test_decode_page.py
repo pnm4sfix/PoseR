@@ -21,16 +21,21 @@ class _StubInference:
 
     n_frames = 2
 
-    def __init__(self) -> None:
+    def __init__(self, individuals: list[str]) -> None:
+        self.individuals = individuals
         self.saved: list[Path] = []
 
     def input_load(self, path, coords_data):
         return "stub pose"
 
+    def individual_select(self, name):
+        pass
+
     def input_adapt(self):
         return []
 
-    def iter_predictions(self):
+    def iter_predictions(self, batch_size=64):
+        self.batch_size = batch_size
         yield np.array([1, 1])
 
     def predictions_save(self, predictions, path):
@@ -50,9 +55,11 @@ def _page(session: SessionManager) -> SimpleNamespace:
     return page
 
 
-def _predict(entries, outputs) -> tuple[SimpleNamespace, list[_FileResult]]:
-    """Run the page's worker on a stub decoder and keep one result per file."""
-    page = SimpleNamespace(_inference=_StubInference())
+def _predict(
+    entries, outputs, individuals=("ind1",)
+) -> tuple[SimpleNamespace, list[_FileResult]]:
+    """Run the page's worker on a stub decoder and keep one result per animal."""
+    page = SimpleNamespace(_inference=_StubInference(list(individuals)))
     items = DecodePage._predict(page, entries, outputs)
     return page, [item for item in items if isinstance(item, _FileResult)]
 
@@ -121,6 +128,19 @@ def test_predictions_are_saved_where_the_user_chose(tmp_path):
     assert page._inference.saved == [output]
 
 
+def test_predict_decodes_as_many_windows_at_once_as_the_settings_say(
+    tmp_path, monkeypatch
+):
+    # Always 64, so a user whose GPU ran out of memory could not lower it.
+    monkeypatch.setattr(settings, "inference_batch_size", 4)
+    session = SessionManager()
+    session.add(tmp_path / "rec_DLC.h5")
+
+    page, _ = _predict(session.entries, [tmp_path / "fish1.npy"])
+
+    assert page._inference.batch_size == 4
+
+
 def test_second_file_with_the_same_predictions_name_is_refused(tmp_path):
     # Pose files called rec_DLC.h5 in two folders map to one predictions file
     # in the chosen folder, so the second would silently replace the first.
@@ -134,6 +154,62 @@ def test_second_file_with_the_same_predictions_name_is_refused(tmp_path):
     assert first.error is None
     assert "rec_DLC_predictions.npy" in str(second.error)
     assert page._inference.saved == [output]
+
+
+def test_each_animal_of_a_file_gets_its_own_predictions_file(tmp_path):
+    session = SessionManager()
+    session.add(tmp_path / "rec.h5")
+    output = tmp_path / "rec_predictions.npy"
+
+    # DeepLabCut lets an animal have a name that no file can have.
+    page, results = _predict(session.entries, [output], individuals=("fish1", "fish/2"))
+
+    assert page._inference.saved == [
+        tmp_path / "rec_fish1_predictions.npy",
+        tmp_path / "rec_fish_2_predictions.npy",
+    ]
+    assert [result.prefix for result in results] == ["rec.h5, fish1", "rec.h5, fish/2"]
+
+
+def test_an_animal_does_not_replace_the_predictions_of_another_file(tmp_path):
+    # rec.h5 with animals "a" and "b" writes rec_a_predictions.npy, as rec_a.h5 does.
+    session = SessionManager()
+    session.add(tmp_path / "rec_a.h5")
+    session.add(tmp_path / "rec.h5")
+    outputs = [tmp_path / "rec_a_predictions.npy", tmp_path / "rec_predictions.npy"]
+    page = SimpleNamespace(_inference=_StubInference(["ind1"]))
+    items = DecodePage._predict(page, session.entries, outputs)
+
+    results = []
+    for item in items:
+        if isinstance(item, _FileResult):
+            results.append(item)
+            page._inference.individuals = ["a", "b"]  # of the second file
+
+    assert "rec_a_predictions.npy" in str(results[-1].error)
+    assert page._inference.saved == outputs[:1]
+
+
+def test_the_other_panels_get_the_first_animal(tmp_path):
+    session = SessionManager()
+    session.add(tmp_path / "rec.h5")
+    session.activate(0)
+    sent = []
+    page, results = _predict(
+        session.entries, [tmp_path / "rec.npy"], individuals=("fish1", "fish2")
+    )
+    page._session = session
+    page._checkpoint = Path("decoder.ckpt")
+    status = []
+    page._status = SimpleNamespace(append=status.append)
+    page.predictions_ready = SimpleNamespace(emit=lambda *args: sent.append(args))
+
+    for result in results:
+        DecodePage._show_file_result(page, result)
+
+    assert len(sent) == 1
+    assert page._shown is results[0]
+    assert "panels show fish1, the first animal" in "\n".join(status)
 
 
 def test_saved_predictions_are_logged_with_their_full_path(tmp_path, caplog):

@@ -38,6 +38,7 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
+from poser.core.io import animal_file_stem
 from poser.core.scoring import (
     bout_classes,
     class_names_from_checkpoint,
@@ -45,8 +46,18 @@ from poser.core.scoring import (
 )
 from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import resolve_output_dir
+from poser.core.training_files import save_training_files
 
 log = logging.getLogger(__name__)
+
+
+def _read_checkpoint(path: Path | None) -> dict:
+    """Read a decoder checkpoint; without one, return an empty dict."""
+    if path is None:
+        return {}
+    import torch  # lazy: torch is slow to import
+
+    return torch.load(str(path), map_location="cpu", weights_only=False)
 
 
 class AnnotationPanel(QWidget):
@@ -79,6 +90,8 @@ class AnnotationPanel(QWidget):
         self._session = session or SessionManager(viewer=viewer)
         self._entry: SessionEntry | None = None
         self._current_bouts: List[dict] = []
+        # The animal whose labels were sent last: those of the selected bout.
+        self._sent_individual: str | None = None
         # A decoder's per-frame predictions for the shown entry, and its checkpoint.
         self._predictions: np.ndarray | None = None
         self._checkpoint: Path | None = None
@@ -267,8 +280,9 @@ class AnnotationPanel(QWidget):
     def load_bouts(self, bouts: List[dict]) -> None:
         """Populate the bout list from detected bouts and select one.
 
-        Selects the bout selected before if one with its start and end is listed,
-        else the first unlabelled bout, else the first; the viewer does not move.
+        Selects the bout selected before if one with its start, end and animal is
+        listed, else the first unlabelled bout, else the first; the viewer does not
+        move.
         """
         selected = self._bout_list.currentItem()
         data = selected.data(Qt.UserRole) if selected is not None else None
@@ -287,10 +301,8 @@ class AnnotationPanel(QWidget):
             label_name = self._session.behaviour_labels.get(label_idx, "unlabelled")
             if b.get("label_source") == "decoder":
                 label_name += ", decoder"
-            item = QListWidgetItem(
-                f"Bout {i+1:03d}  frames {b['start']}–{b['end']}  [{label_name}]"
-            )
-            item.setData(Qt.UserRole, (b["start"], b["end"]))
+            item = QListWidgetItem(self._bout_text(i, label_name))
+            item.setData(Qt.UserRole, (b["start"], b["end"], self._individual_of(b)))
             self._bout_list.addItem(item)
         self._update_stats()
         labelled = sum(1 for b in bouts if b.get("label", -1) >= 0)
@@ -309,7 +321,7 @@ class AnnotationPanel(QWidget):
                 unknown,
                 self._session.behaviour_labels,
             )
-        spans = [(b["start"], b["end"]) for b in bouts]
+        spans = [(b["start"], b["end"], self._individual_of(b)) for b in bouts]
         if previous in spans:
             row = spans.index(previous)
         else:
@@ -484,6 +496,10 @@ class AnnotationPanel(QWidget):
             seek,
         )
         self._current_label_display.setText(f"Current: [{label_idx}] {label_name}")
+        # The Ethogram shows one animal at a time. load_bouts, which does not seek,
+        # sends the labels itself.
+        if seek and self._individual_of(bout) != self._sent_individual:
+            self._emit_annotations()
 
     def _on_prev_bout(self) -> None:
         row = self._bout_list.currentRow()
@@ -533,7 +549,7 @@ class AnnotationPanel(QWidget):
         self._current_bouts[row]["label_source"] = "hand"
         item = self._bout_list.item(row)
         b = self._current_bouts[row]
-        item.setText(f"Bout {row+1:03d}  frames {b['start']}–{b['end']}  [{label_name}]")
+        item.setText(self._bout_text(row, label_name))
 
         self._current_label_display.setText(f"Assigned: [{label_idx}] {label_name}")
         log.info(
@@ -564,30 +580,30 @@ class AnnotationPanel(QWidget):
             log.warning("No bouts labelled from predictions: no bouts are listed")
             self._current_label_display.setText("No bouts to label")
             return
-        classes = None
-        if self._checkpoint is not None:
-            try:
-                import torch  # lazy: torch is slow to import
-
-                raw = torch.load(
-                    str(self._checkpoint), map_location="cpu", weights_only=False
-                )
-            except Exception as exc:
-                log.exception(
-                    "No bouts labelled from predictions: cannot read %s",
-                    self._checkpoint,
-                )
-                QMessageBox.warning(
-                    self,
-                    "Cannot read the decoder",
-                    f"No bouts labelled: cannot read {self._checkpoint}.\n{exc}",
-                )
-                return
-            classes = class_names_from_checkpoint(raw)
+        # The Inference panel decodes the first animal of the file.
+        first = next(iter(self._entry.coords_data), None)
+        bouts = [b for b in bouts if self._individual_of(b) == first]
+        if not bouts:
+            log.warning("No bouts labelled from predictions: none is of %s", first)
+            self._current_label_display.setText(
+                f"The predictions are for {first}, which has no bouts"
+                if first
+                else "Activate this file in the Data panel first"
+            )
+            return
+        try:
+            checkpoint = _read_checkpoint(self._checkpoint)
+        except Exception as exc:
+            log.exception(
+                "No bouts labelled from predictions: cannot read %s", self._checkpoint
+            )
+            text = f"No bouts labelled: cannot read {self._checkpoint}.\n{exc}"
+            QMessageBox.warning(self, "Cannot read the decoder", text)
+            return
+        classes = class_names_from_checkpoint(checkpoint)
+        names = classes.names if classes is not None else None
         votes = bout_classes(self._predictions, bouts)
-        to_label = self._map_classes_to_labels(
-            classes.names if classes is not None else None, votes
-        )
+        to_label = self._map_classes_to_labels(names, votes)
         labelled = hand = 0
         for bout, cls in zip(bouts, votes, strict=True):
             # A label of no known source may be the user's, so it is kept too.
@@ -607,7 +623,7 @@ class AnnotationPanel(QWidget):
             hand,
             len(bouts) - labelled - hand,
         )
-        self.load_bouts(bouts)
+        self.load_bouts(self._current_bouts)
         self._current_label_display.setText(
             f"Labelled {labelled} bouts from predictions; kept {hand} hand labels"
         )
@@ -642,20 +658,24 @@ class AnnotationPanel(QWidget):
     # ------------------------------------------------------------------
 
     def _bouts_to_labels(self) -> Optional[np.ndarray]:
-        """Convert current bouts to a dense per-frame label array.
+        """Convert the bouts of the selected bout's animal to per-frame labels.
 
-        Returns ``None`` if there are no bouts.  Frames not covered by any
-        bout are assigned label 0 (background / other).
+        Returns None if there are no bouts. Frames not covered by any bout are
+        assigned label 0 (background / other).
         """
         if not self._current_bouts:
             log.debug("No bouts loaded; no per-frame label array")
             return None
+        individual = self._individual_of(
+            self._current_bouts[self._bout_list.currentRow()]
+        )
+        self._sent_individual = individual
+        bouts = [b for b in self._current_bouts if self._individual_of(b) == individual]
         # Try to get total frame count from the session entry first
         T: Optional[int] = None
         entry = self._entry
         if entry is not None and entry.coords_data:
             try:
-                individual = next(iter(entry.coords_data))
                 x_data = entry.coords_data[individual]["x"]
                 T = np.asarray(x_data).shape[-1]  # x is (V, T), a DataFrame or array
                 log.debug(
@@ -674,14 +694,14 @@ class AnnotationPanel(QWidget):
                     exc_info=True,
                 )
         if T is None:
-            T = max(int(b["end"]) for b in self._current_bouts) + 1
+            T = max(int(b["end"]) for b in bouts) + 1
             log.debug("Label array length T=%d from the last bout end", T)
         labels = np.zeros(T, dtype=np.int64)
-        for b in self._current_bouts:
+        for b in bouts:
             lbl = b.get("label", -1)
             # -1 means detected but not yet labelled — drawn as gray in ethogram
             labels[max(0, int(b["start"])) : min(T, int(b["end"]))] = lbl
-        last_end = max(int(b["end"]) for b in self._current_bouts)
+        last_end = max(int(b["end"]) for b in bouts)
         if last_end > T:
             log.warning(
                 "Label array has %d frames, shorter than the last bout end %d; "
@@ -714,7 +734,44 @@ class AnnotationPanel(QWidget):
             QMessageBox.warning(self, "No bouts", "No bouts to export.")
             return
 
-        unlabelled = [b for b in self._current_bouts if b.get("label", -1) < 0]
+        entry = self._entry
+        if entry is None or not entry.coords_data:
+            log.warning(
+                "Training data not exported: no pose data on the shown entry (%s)",
+                entry.pose_path if entry else None,
+            )
+            QMessageBox.warning(self, "No pose data", "No pose data on the active entry.")
+            return
+
+        labelled = [b for b in self._current_bouts if b.get("label", -1) >= 0]
+        # Animals without a labelled bout are left out, unless no bout is labelled.
+        individuals = list(
+            dict.fromkeys(
+                self._individual_of(b) for b in labelled or self._current_bouts
+            )
+        )
+        missing = [name for name in individuals if name not in entry.coords_data]
+        if missing:
+            log.warning(
+                "Bouts of %s not exported: the pose data holds only %s",
+                missing,
+                list(entry.coords_data),
+            )
+            names = ", ".join(missing)
+            QMessageBox.warning(
+                self, "Animal not in the poses",
+                f"The bouts of {names} are not saved, because the current poses hold "
+                f"only {', '.join(entry.coords_data)}.\n\nTo train on them, open the "
+                f"pose file that has {names} and label the bouts there.",
+            )
+            individuals = [name for name in individuals if name not in missing]
+            if not individuals:
+                return
+        unlabelled = [
+            b
+            for b in self._current_bouts
+            if b.get("label", -1) < 0 and self._individual_of(b) in individuals
+        ]
         if unlabelled:
             log.debug(
                 "%d of %d bouts are unlabelled; asking whether to export anyway",
@@ -735,15 +792,6 @@ class AnnotationPanel(QWidget):
                 )
                 return
 
-        entry = self._entry
-        if entry is None or not entry.coords_data:
-            log.warning(
-                "Training data not exported: no pose data on the shown entry (%s)",
-                entry.pose_path if entry else None,
-            )
-            QMessageBox.warning(self, "No pose data", "No pose data on the active entry.")
-            return
-
         stem = Path(entry.pose_path).stem if entry.pose_path else "recording"
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -759,95 +807,73 @@ class AnnotationPanel(QWidget):
         out = Path(path).parent
         stem = Path(path).name.removesuffix(".npy").removesuffix("_pose")
         log.debug("Training data file chosen: %s; saving as %s_*", path, out / stem)
+        stems = [stem]
+        if len(individuals) > 1:
+            stems = [animal_file_stem(stem, individual) for individual in individuals]
+            # The save dialog asked only about the name chosen there.
+            taken = [f"{s}_pose.npy" for s in stems if (out / f"{s}_pose.npy").exists()]
+            if taken:
+                one = len(taken) == 1
+                reply = QMessageBox.question(
+                    self,
+                    "Replace files",
+                    f"{', '.join(taken)} already {'exists' if one else 'exist'}. "
+                    f"Replace {'it and its' if one else 'them and their'} labels?",
+                    QMessageBox.Yes | QMessageBox.No,
+                )
+                if reply != QMessageBox.Yes:
+                    log.debug("Training data export cancelled: %s exist", taken)
+                    return
 
         try:
-            import json
-            import numpy as np
-
-            individual = list(entry.coords_data.keys())[0]
-            ind_data = entry.coords_data[individual]
-
-            # Build CTVM array: C=3 (x, y, ci), T=frames, V=nodes, M=1
-            x = np.array(ind_data["x"])   # (V, T)
-            y = np.array(ind_data["y"])   # (V, T)
-            ci = np.array(ind_data["ci"]) # (V, T)
-            V, T = x.shape
-
-            # Stack to (C, T, V, M=1)
-            pose = np.stack([x, y, ci], axis=0)  # (3, V, T)
-            pose = pose.transpose(0, 2, 1)        # (3, T, V)
-            pose = pose[:, :, :, np.newaxis]       # (3, T, V, 1) = (C, T, V, M)
-
-            # Build per-frame label array
-            # -1 = detected but unlabelled (ignored during training)
-            #  0 = other (not in any bout, or in a bout labelled other)
-            # >0 = class label
-            labels = np.zeros(T, dtype=np.int64)
-            for b in self._current_bouts:
-                lbl = b.get("label", -1)
-                start = max(0, int(b["start"]))
-                end = min(T, int(b["end"]))
-                labels[start:end] = lbl  # -1 preserved for unlabelled bouts
-
-            schema = dict(self._session.behaviour_labels)  # label 0 is always "other"
-
-            np.save(str(out / f"{stem}_pose.npy"), pose)
-            np.save(str(out / f"{stem}_labels.npy"), labels)
-            with open(out / f"{stem}_schema.json", "w") as fh:
-                json.dump({str(k): v for k, v in schema.items()}, fh, indent=2)
-
+            saved = [
+                save_training_files(
+                    entry,
+                    individual,
+                    self._current_bouts,
+                    self._session.behaviour_labels,
+                    out,
+                    name,
+                )
+                for name, individual in zip(stems, individuals, strict=True)
+            ]
         except Exception as exc:
             log.exception("Training data export to %s failed", out / stem)
             QMessageBox.critical(self, "Export failed", str(exc))
             return
 
-        labelled_frames = int((labels > 0).sum())
-        unlabelled_frames = int((labels == -1).sum())
-        last_end = max(int(b["end"]) for b in self._current_bouts)
-        if last_end > T:
-            log.warning(
-                "Training labels have %d frames, shorter than the last bout end %d; "
-                "bout frames from %d on are not saved",
-                T,
-                last_end,
-                T,
-            )
-        log.info(
-            "Saved training data from %s (individual %s) to %s_pose.npy, "
-            "%s_labels.npy and %s_schema.json: pose %s (C, T, V, M), %d/%d frames "
-            "labelled, %d unlabelled (-1), schema %s",
-            entry.pose_path,
-            individual,
-            out / stem,
-            out / stem,
-            out / stem,
-            pose.shape,
-            labelled_frames,
-            T,
-            unlabelled_frames,
-            schema,
-        )
-        values, counts = np.unique(labels, return_counts=True)
-        log.debug(
-            "Saved frames per label: %s", dict(zip(values.tolist(), counts.tolist()))
-        )
         QMessageBox.information(
             self, "Saved",
-            f"Saved to: {out}\n\n"
-            f"  {stem}_pose.npy    \u2014 shape {pose.shape}  (C, T, V, M)\n"
-            f"  {stem}_labels.npy  \u2014 {labelled_frames}/{T} frames labelled"
-            + (f", {unlabelled_frames} unlabelled (-1)" if unlabelled_frames else "") + "\n"
-            f"  {stem}_schema.json \u2014 {len(schema)} classes\n\n"
+            f"Saved the training data of {', '.join(individuals)} to: {out}\n\n"
+            + "\n".join(saved) + "\n"
             f"Unlabelled frames (-1) are ignored by the trainer.\n"
             f"Load for training with:\n"
-            f"  PoseDataset(data_file='{stem}_pose.npy',\n"
-            f"              label_file='{stem}_labels.npy',\n"
+            f"  PoseDataset(data=np.load('{stems[0]}_pose.npy'),\n"
+            f"              labels=np.load('{stems[0]}_labels.npy'),\n"
             f"              preprocess_frame=True, window_size=12)"
         )
 
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _individual_of(self, bout: dict) -> str | None:
+        """Return the name of the bout's animal, None when it is not known."""
+        return self._entry.individual_of(bout) if self._entry is not None else None
+
+    def _bout_text(self, row: int, label_name: str) -> str:
+        """Return the bout's line in the list, with its animal if there are several."""
+        bout = self._current_bouts[row]
+        # New poses can lack the bout's animal, so that one counts too.
+        several = (
+            self._entry is not None
+            and len({*self._entry.coords_data, self._individual_of(bout)}) > 1
+        )
+        animal = f"{self._individual_of(bout)}  " if several else ""
+        return (
+            f"Bout {row+1:03d}  {animal}frames {bout['start']}–{bout['end']}  "
+            f"[{label_name}]"
+        )
 
     def _update_stats(self) -> None:
         total = len(self._current_bouts)

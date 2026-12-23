@@ -6,6 +6,8 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
+from napari.components import ViewerModel
 
 from poser._panels.helpers import pose_page
 from poser._panels.helpers.pose_page import PosePage, _VideoResult
@@ -123,6 +125,34 @@ def test_second_video_with_the_same_file_name_is_refused(tmp_path):
     assert "rec.avi_poser_coords.h5" in str(second.error)
 
 
+def test_a_model_that_does_not_load_is_reported_and_unlocks_the_buttons(
+    tmp_path, monkeypatch, qtbot
+):
+    # napari ends a generator worker without any signal on a RuntimeError, so the
+    # buttons stayed off and nothing was said.
+    def model_load(path, device):
+        raise RuntimeError("file in archive is not in a subdirectory")
+
+    session = SessionManager()
+    session.add("", tmp_path / "rec.avi")
+    page = PosePage(None, session)
+    qtbot.addWidget(page)
+    monkeypatch.setattr(page._estimator, "model_load", model_load)
+
+    # napari raises a worker's error again in the main thread, to show it as well.
+    with qtbot.capture_exceptions() as raised:
+        page._run(session.entries, [tmp_path / "fish1.h5"])
+        assert not page._run_active_button.isEnabled()
+        qtbot.waitUntil(page._run_active_button.isEnabled)
+
+    assert [str(error) for _, error, _ in raised] == [
+        "Could not load the pose model zeb.pt: file in archive is not in a subdirectory"
+    ]
+    text = page._status.toPlainText()
+    assert "ERROR: Could not load the pose model zeb.pt" in text
+    assert "RuntimeError: file in archive is not in a subdirectory" in text  # its cause
+
+
 def _messages(caplog, level: int) -> list[str]:
     """What pose_page logged at level, in order."""
     return [
@@ -182,3 +212,31 @@ def test_the_worker_logs_the_model_it_loaded_and_the_end_of_the_run(tmp_path, ca
     loaded, finished = _messages(caplog, logging.INFO)
     assert "model.pt" in loaded
     assert "finished on 1 video" in finished
+
+
+@pytest.mark.parametrize(
+    "found, owners",
+    [
+        (["ind1"], ["ind1", "ind1", "ind2"]),
+        (["ind1", "ind2"], ["individual1", None, "ind2"]),
+    ],
+)
+def test_bouts_follow_a_single_animal_into_its_new_poses(tmp_path, found, owners):
+    # A DeepLabCut animal is called individual1 and becomes ind1, so its labels
+    # belonged to nobody. With several animals nobody can tell which one it is.
+    animal = {key: np.ones((3, 10)) for key in ("x", "y", "ci")}
+    session = SessionManager()
+    entry = session.add(tmp_path / "rec_DLC.h5", tmp_path / "rec.avi")
+    entry.coords_data = {"individual1": animal}
+    entry.bouts = [
+        {"start": 1, "end": 3, "label": 1, "individual": "individual1"},
+        {"start": 4, "end": 6},  # from an older session file: the first animal
+        {"start": 7, "end": 9, "label": 1, "individual": "ind2"},  # of an earlier run
+    ]
+    page = SimpleNamespace(_viewer=ViewerModel(), _session=session)
+
+    PosePage._add_points_layer(
+        page, entry, str(tmp_path / "rec.h5"), {name: animal for name in found}
+    )
+
+    assert [b.get("individual") for b in entry.bouts] == owners

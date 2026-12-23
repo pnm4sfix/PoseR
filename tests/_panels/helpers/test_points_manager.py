@@ -3,23 +3,12 @@
 from __future__ import annotations
 
 import logging
-from types import SimpleNamespace
 
+import numpy as np
 import pytest
+from napari.components import ViewerModel
 
 from poser._panels.helpers.points_manager import PointsLayerManager
-
-
-class _Viewer:
-    """Stands in for napari.Viewer, keeping its points layers in a plain list."""
-
-    def __init__(self) -> None:
-        self.layers: list[SimpleNamespace] = []
-
-    def add_points(self, data, name, **style) -> SimpleNamespace:
-        layer = SimpleNamespace(data=data, name=name)
-        self.layers.append(layer)
-        return layer
 
 
 def _records(caplog) -> list[logging.LogRecord]:
@@ -31,9 +20,22 @@ def _records(caplog) -> list[logging.LogRecord]:
     ]
 
 
+def test_flushed_frames_become_points_of_the_napari_layer():
+    # napari refused edge_width, and then these points in a layer made for [y, x] only.
+    manager = PointsLayerManager(ViewerModel())
+    layer = manager.add_individual("ind1", n_nodes=2, size=4, edge_width=0.5)
+
+    manager.update_frame("ind1", 7, np.array([[10, 20], [30, 40]]))
+    manager.flush()
+
+    assert layer.data.tolist() == [[7, 20, 10], [7, 40, 30]]
+    assert layer.size.tolist() == [4, 4]
+    assert layer.border_width.tolist() == [0.5, 0.5]
+
+
 def test_adding_an_individual_logs_its_new_layer(caplog):
     caplog.set_level(logging.DEBUG, logger="poser")
-    manager = PointsLayerManager(_Viewer())
+    manager = PointsLayerManager(ViewerModel())
 
     manager.add_individual("ind1", n_nodes=9)
 
@@ -45,7 +47,7 @@ def test_adding_an_individual_logs_its_new_layer(caplog):
 @pytest.mark.parametrize("method", ["flush", "clear_buffer"])
 def test_flushing_or_clearing_an_unknown_individual_logs_a_warning(caplog, method):
     caplog.set_level(logging.DEBUG, logger="poser")
-    manager = PointsLayerManager(_Viewer())
+    manager = PointsLayerManager(ViewerModel())
     manager.add_individual("ind1", n_nodes=9)
 
     getattr(manager, method)("ind2")
@@ -59,7 +61,7 @@ def test_flushing_or_clearing_an_unknown_individual_logs_a_warning(caplog, metho
 
 def test_a_layer_already_deleted_in_napari_is_logged_with_the_error(caplog):
     caplog.set_level(logging.DEBUG, logger="poser")
-    viewer = _Viewer()
+    viewer = ViewerModel()
     manager = PointsLayerManager(viewer)
     manager.add_individual("ind1", n_nodes=9)
     viewer.layers.clear()  # the user deleted the layer from napari's layer list

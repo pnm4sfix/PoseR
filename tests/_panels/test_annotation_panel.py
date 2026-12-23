@@ -14,6 +14,7 @@ from qtpy.QtWidgets import QApplication, QPushButton, QShortcut
 
 from poser._panels import annotation_panel
 from poser._panels.annotation_panel import AnnotationPanel
+from poser.core.dataset import PoseDataset
 from poser.core.session import SessionManager
 from poser.core.settings import settings
 
@@ -28,12 +29,16 @@ def _panel(tmp_path) -> SimpleNamespace:
     session.behaviour_labels = {0: "other", 1: "swim"}
     zeros = np.zeros((3, 10))  # (V, T)
     session.active.coords_data = {"ind1": {"x": zeros, "y": zeros, "ci": zeros}}
-    return SimpleNamespace(
+    panel = SimpleNamespace(
         _session=session,
         _entry=session.active,
         _current_bouts=[{"start": 2, "end": 5, "label": 1}],
+        _bout_list=SimpleNamespace(currentRow=lambda: 0),
         labels_changed=SimpleNamespace(emit=lambda names: None),
     )
+    panel._individual_of = lambda bout: AnnotationPanel._individual_of(panel, bout)
+    panel._bout_text = lambda row, name: AnnotationPanel._bout_text(panel, row, name)
+    return panel
 
 
 def test_training_data_is_saved_under_the_chosen_name(tmp_path, monkeypatch):
@@ -60,6 +65,233 @@ def test_training_data_is_saved_under_the_chosen_name(tmp_path, monkeypatch):
     assert labels.tolist() == [0, 0, 1, 1, 1, 0, 0, 0, 0, 0]
     schema = json.loads((tmp_path / "fish1_schema.json").read_text())
     assert schema == {"0": "other", "1": "swim"}
+
+
+def test_the_code_shown_after_saving_loads_the_labels_as_they_were_saved(
+    tmp_path, monkeypatch
+):
+    # The code numbered the labels anew, so unlabelled frames became class 0.
+    dialogs = Dialogs(answer=str(tmp_path / "fish1_pose.npy"))
+    monkeypatch.setattr(annotation_panel, "QFileDialog", dialogs)
+    shown = []
+    monkeypatch.setattr(
+        annotation_panel,
+        "QMessageBox",
+        SimpleNamespace(
+            Yes=1,
+            No=2,
+            question=lambda *args: 1,
+            information=lambda *args: shown.append(args[-1]),
+        ),
+    )
+    panel = _panel(tmp_path)
+    panel._current_bouts.append({"start": 6, "end": 8})  # still unlabelled
+
+    AnnotationPanel._on_export(panel)
+    monkeypatch.chdir(tmp_path)
+    code = shown[-1].split("Load for training with:")[1]
+    dataset = eval(code.strip(), {"np": np, "PoseDataset": PoseDataset})
+
+    labels = [int(label) for _, label in dataset]
+    assert labels == [0, 0, 1, 1, 1, 0, -1, -1, 0, 0]
+
+
+def _two_animals(tmp_path) -> SimpleNamespace:
+    """The stand-in panel on a recording where all of ind1 is at 1 and ind2 at 2."""
+    panel = _panel(tmp_path)
+    panel._entry.coords_data = {
+        name: {key: np.full((3, 10), at) for key in ("x", "y", "ci")}  # (V, T)
+        for name, at in (("ind1", 1.0), ("ind2", 2.0))
+    }
+    return panel
+
+
+def test_training_data_holds_the_pose_of_the_labelled_animal(tmp_path, monkeypatch):
+    # It always held the first animal's pose, whoever the labels were for.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        annotation_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "fish"))
+    )
+    shown = []
+    monkeypatch.setattr(
+        annotation_panel,
+        "QMessageBox",
+        SimpleNamespace(information=lambda *args: shown.append(args[-1])),
+    )
+    panel = _two_animals(tmp_path)
+    panel._current_bouts = [{"start": 2, "end": 5, "label": 1, "individual": "ind2"}]
+
+    AnnotationPanel._on_export(panel)
+
+    assert np.unique(np.load(tmp_path / "fish_pose.npy")).tolist() == [2.0]
+    assert "training data of ind2 " in shown[0]
+
+
+def test_each_labelled_animal_gets_its_own_training_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        annotation_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "fish"))
+    )
+    asked, shown = [], []
+    monkeypatch.setattr(
+        annotation_panel,
+        "QMessageBox",
+        SimpleNamespace(
+            Yes=1,
+            No=2,
+            question=lambda *args: asked.append(args[2]) or 1,
+            information=lambda *args: shown.append(args[-1]),
+        ),
+    )
+    panel = _two_animals(tmp_path)
+    poses = panel._entry.coords_data
+    poses["ind3"] = poses["ind1"]
+    poses["ind/2"] = poses.pop("ind2")  # DeepLabCut allows a name that no file can have
+    panel._current_bouts = [
+        {"start": 2, "end": 5, "label": 1},  # from an older session file: ind1
+        {"start": 4, "end": 6, "label": 0, "individual": "ind/2"},
+        {"start": 6, "end": 8, "individual": "ind/2"},
+        {"start": 7, "end": 9, "individual": "ind3"},  # nothing labelled, not saved
+    ]
+
+    AnnotationPanel._on_export(panel)
+
+    assert sorted(path.name for path in tmp_path.glob("fish*")) == [
+        "fish_ind1_labels.npy",
+        "fish_ind1_pose.npy",
+        "fish_ind1_schema.json",
+        "fish_ind_2_labels.npy",
+        "fish_ind_2_pose.npy",
+        "fish_ind_2_schema.json",
+    ]
+    for name, at, frames in (
+        ("ind1", 1.0, [0, 0, 1, 1, 1, 0, 0, 0, 0, 0]),
+        ("ind_2", 2.0, [0, 0, 0, 0, 0, 0, -1, -1, 0, 0]),
+    ):
+        assert np.unique(np.load(tmp_path / f"fish_{name}_pose.npy")).tolist() == [at]
+        assert np.load(tmp_path / f"fish_{name}_labels.npy").tolist() == frames
+    assert [text[:29] for text in asked] == ["1 bout is still unlabelled. I"]
+    assert "training data of ind1, ind/2 " in shown[0]
+
+
+def test_files_of_several_animals_are_replaced_only_after_a_question(
+    tmp_path, monkeypatch
+):
+    # The save dialog asks only about the name chosen in it, not about these files.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        annotation_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "fish"))
+    )
+    asked = []
+    monkeypatch.setattr(
+        annotation_panel,
+        "QMessageBox",
+        SimpleNamespace(
+            Yes=1, No=2, question=lambda *args: asked.append(args[2]) or 2
+        ),
+    )
+    (tmp_path / "fish_ind2_pose.npy").write_text("saved before")
+    panel = _two_animals(tmp_path)
+    panel._current_bouts = [
+        {"start": 2, "end": 5, "label": 1, "individual": "ind1"},
+        {"start": 2, "end": 5, "label": 1, "individual": "ind2"},
+    ]
+
+    AnnotationPanel._on_export(panel)
+
+    assert asked == ["fish_ind2_pose.npy already exists. Replace it and its labels?"]
+    assert (tmp_path / "fish_ind2_pose.npy").read_text() == "saved before"
+    assert not (tmp_path / "fish_ind1_pose.npy").exists()
+
+
+def test_an_animal_missing_from_the_poses_does_not_stop_the_export(
+    tmp_path, monkeypatch
+):
+    # Pose estimation can be run again and find fewer animals. The export then stopped
+    # with the bare name of the missing one, and nothing was saved.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        annotation_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "fish"))
+    )
+    shown = []
+    boxes = SimpleNamespace(
+        warning=lambda *args: shown.append(args[-1]),
+        information=lambda *args: shown.append(args[-1]),
+    )
+    monkeypatch.setattr(annotation_panel, "QMessageBox", boxes)
+    panel = _panel(tmp_path)  # its poses hold only ind1
+    panel._current_bouts = [
+        {"start": 0, "end": 2, "individual": "ind2"},
+        {"start": 2, "end": 5, "label": 1, "individual": "ind1"},
+        {"start": 6, "end": 8, "label": 1, "individual": "ind2"},
+    ]
+
+    assert "ind2" in AnnotationPanel._bout_text(panel, 2, "swim")
+    AnnotationPanel._on_export(panel)
+
+    assert "bouts of ind2 are not saved" in shown[0]
+    assert "training data of ind1 " in shown[1]
+    labels = np.load(tmp_path / "fish_labels.npy")
+    assert labels.tolist() == [0, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+
+    del panel._current_bouts[1]
+    AnnotationPanel._on_export(panel)
+
+    assert "bouts of ind2 are not saved" in shown[2]
+    assert len(shown) == 3
+
+
+def test_the_ethogram_gets_the_labels_of_the_selected_bouts_animal(tmp_path, qtbot):
+    # Bouts of two animals at the same time overwrote each other in one row.
+    viewer = SimpleNamespace(dims=SimpleNamespace(set_point=lambda axis, frame: None))
+    entry = _two_animals(tmp_path)._entry
+    entry.bouts = [
+        {"start": 2, "end": 5, "label": 1, "individual": "ind1"},
+        {"start": 2, "end": 5, "label": 2, "individual": "ind2"},
+        {"start": 7, "end": 9, "label": 2, "individual": "ind2"},
+    ]
+    panel = AnnotationPanel(viewer, session=SessionManager())
+    qtbot.addWidget(panel)
+    sent = []
+    panel.annotations_changed.connect(lambda labels: sent.append(labels.tolist()))
+
+    panel.show_entry(entry)
+    panel._bout_list.setCurrentRow(1)
+    panel._bout_list.setCurrentRow(2)  # the same animal, so nothing new to draw
+
+    assert sent == [[0, 0, 1, 1, 1, 0, 0, 0, 0, 0], [0, 0, 2, 2, 2, 0, 0, 2, 2, 0]]
+    assert [panel._bout_list.item(row).text() for row in range(3)] == [
+        "Bout 001  ind1  frames 2–5  [behaviour_1]",
+        "Bout 002  ind2  frames 2–5  [behaviour_2]",
+        "Bout 003  ind2  frames 7–9  [behaviour_2]",
+    ]
+    # Listing the bouts again must not select the other animal's bout at 2-5.
+    panel._bout_list.setCurrentRow(1)
+    panel.show_entry(entry)
+    assert panel._bout_list.currentRow() == 1
+
+
+def test_training_data_holds_zeros_where_the_animal_was_not_found(
+    tmp_path, monkeypatch
+):
+    # They were saved as NaN, which ruined every decoder trained on the file.
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    monkeypatch.setattr(
+        annotation_panel, "QFileDialog", Dialogs(answer=str(tmp_path / "fish1"))
+    )
+    monkeypatch.setattr(
+        annotation_panel, "QMessageBox", SimpleNamespace(information=lambda *a: None)
+    )
+    panel = _panel(tmp_path)
+    found = np.ones((3, 10))
+    found[:, 4] = np.nan
+    panel._entry.coords_data = {"ind1": {"x": found, "y": found, "ci": found}}
+
+    AnnotationPanel._on_export(panel)
+
+    pose = np.load(tmp_path / "fish1_pose.npy")
+    assert pose[0, :, 0, 0].tolist() == [1, 1, 1, 1, 0, 1, 1, 1, 1, 1]
+    assert not np.isnan(pose).any()
 
 
 def test_name_without_the_pose_suffix_still_pairs_for_training(tmp_path, monkeypatch):
@@ -433,6 +665,7 @@ def test_loaded_bouts_are_logged_with_their_label_counts(
         addItem=lambda item: None,
         blockSignals=lambda block: None,
         setCurrentRow=lambda row: None,
+        currentRow=lambda: 0,
     )
     panel._on_bout_selected = lambda row, seek: None
     panel._update_stats = lambda: None
@@ -670,6 +903,27 @@ def test_bouts_without_a_hand_label_are_labelled_from_the_predictions(tmp_path):
         bouts,
         "Labelled 3 bouts from predictions; kept 2 hand labels",
     ]
+
+
+def test_predictions_label_only_the_first_animals_bouts(tmp_path):
+    # The Inference panel decodes the first animal, but every bout took its classes.
+    bouts = [
+        {"start": 0, "end": 4, "individual": "ind1"},
+        {"start": 0, "end": 4, "individual": "ind2"},
+    ]
+    panel = _predicted_panel(tmp_path, bouts, np.ones(10, dtype=int), None)
+    panel._entry.coords_data["ind2"] = panel._entry.coords_data["ind1"]
+
+    AnnotationPanel._on_label_from_predictions(panel)
+
+    assert [bout.get("label") for bout in bouts] == [1, None]
+    panel._current_bouts = bouts[1:]
+    AnnotationPanel._on_label_from_predictions(panel)
+    assert panel.calls[-1] == "The predictions are for ind1, which has no bouts"
+    panel._entry.coords_data = {}  # a loaded session whose file is not activated yet
+    AnnotationPanel._on_label_from_predictions(panel)
+    assert panel.calls[-1] == "Activate this file in the Data panel first"
+    assert "label" not in bouts[1]
 
 
 def test_without_class_names_decoder_class_c_gives_label_c(tmp_path):

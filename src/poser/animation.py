@@ -101,7 +101,7 @@ class Animation:
 
             self.pose_to_graph(self.skeleton, self.V, 0)
             self.plot_graph()
-            return (self.nodes,)
+        return (self.nodes,)
 
     def normalise_bhv(self):
         self.bhv[0] = (
@@ -166,7 +166,7 @@ class Animation:
             self.bhv_type = self.dataset.data[self.dataset.labels == label]
 
             self.plot_kde(0)
-            return (self.ax.get_children()[0],)
+        return [ax.get_children()[0] for ax in self.axes]
 
     def update_kde(self, frame):
         for n, label in enumerate(np.unique(self.dataset.labels)):
@@ -174,13 +174,14 @@ class Animation:
             self.bhv_type = self.dataset.data[self.dataset.labels == label]
 
             self.plot_kde(frame)
-            return (self.ax.get_children()[0],)
+        return [ax.get_children()[0] for ax in self.axes]
 
     def animate(self, repeat=False):
         self.behaviours, self.labels = next(iter(self.dataloader))
-        self.fig, self.axes = plt.subplots(
-            ncols=self.dataloader.batch_size, figsize=(20, 10)
+        self.fig, axes = plt.subplots(
+            ncols=self.dataloader.batch_size, figsize=(20, 10), squeeze=False
         )
+        self.axes = axes[0]
         self.ani = FuncAnimation(
             self.fig,
             self.update,
@@ -193,9 +194,12 @@ class Animation:
         # display(HTML(self.ani.to_jshtml()))
 
     def animate_kde(self):
-        self.fig, self.axes = plt.subplots(
-            ncols=np.unique(self.dataset.labels).shape[0], figsize=(40, 10)
+        self.fig, axes = plt.subplots(
+            ncols=np.unique(self.dataset.labels).shape[0],
+            figsize=(40, 10),
+            squeeze=False,
         )
+        self.axes = axes[0]
         self.ani = FuncAnimation(
             self.fig,
             self.update_kde,

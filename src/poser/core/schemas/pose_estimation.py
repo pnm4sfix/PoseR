@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from enum import Enum
 import numpy as np
 
+# The ID of an animal that the tracker has found but not given an ID yet.
+NO_ID = -1
+
 
 class InferenceMode(str, Enum):
     """How YOLO runs over a video's frames.
@@ -35,4 +38,4 @@ class FrameKeypoints:
     frame: int  # index of the frame in the video, from 0
     xy: np.ndarray  # (P, K, 2) float32, x and y in pixels
     conf: np.ndarray  # (P, K) float32, from 0 to 1
-    ids: np.ndarray  # (P,) int64, tracker IDs in track mode, else 0 to P-1
+    ids: np.ndarray  # (P,) int64, tracker IDs or NO_ID in track mode, else 0 to P-1

@@ -14,6 +14,14 @@ import numpy as np
 from .augmentation import _pad_to_length
 
 
+def fill_missing(pose: np.ndarray) -> np.ndarray:
+    """Replace missing detections, which pose files hold as NaN, by 0.
+
+    One NaN is enough to turn the output and every weight of a network into NaN.
+    """
+    return np.nan_to_num(pose)
+
+
 def center_all(bout: np.ndarray, center_node: int) -> np.ndarray:
     """Subtract centre-node xy from all nodes at every frame."""
     ref = bout[0:2, :, center_node]
@@ -81,6 +89,7 @@ def preprocess_bouts(
     denominator: float = 8.0,
     T_method: str = "window",
     head_node: int = 0,
+    align_data: bool = True,
     return_raw: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Convert egocentric poses + bout list into ``(N, C, T2, V, M)`` arrays.
@@ -99,6 +108,8 @@ def preprocess_bouts(
         Matching ``config_data`` fields.
     head_node:
         Node index used for ``align()``.
+    align_data:
+        Whether to turn each bout so that the head points up.
     return_raw:
         If True, also return the un-padded ``(N, C, T, V, M)`` array.
 
@@ -179,7 +190,8 @@ def preprocess_bouts(
             bhv[:2, frame] = (bhv[:2, frame].T @ y_mirror).T
 
         # align to heading
-        bhv = align(bhv, head_node)
+        if align_data:
+            bhv = align(bhv, head_node)
 
         # A recording shorter than the window leaves fewer frames than
         # bouts_raw reserves, so tile them to length first.

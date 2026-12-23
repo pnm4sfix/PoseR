@@ -28,6 +28,8 @@ from .augmentation import (
     dynamic_augmentation,
     _pad_to_length,
 )
+from .preprocessing import fill_missing
+from .schemas import AugmentationConfig
 
 
 class PoseDataset(torch.utils.data.Dataset):
@@ -93,7 +95,7 @@ class PoseDataset(torch.utils.data.Dataset):
         # --- in-memory constructors (used by data_prep.py) ---
         data: Optional[np.ndarray] = None,
         labels: Optional[np.ndarray] = None,
-        augmentation: Optional[dict] = None,
+        augmentation: Optional[AugmentationConfig] = None,
         num_class: Optional[int] = None,
         C: Optional[int] = None,
     ):
@@ -104,9 +106,9 @@ class PoseDataset(torch.utils.data.Dataset):
         self.head_node = head_node
         self.T = T
         self.num_class = num_class
-        # augmentation dict → augment flag
         if augmentation is not None:
-            augment = any(augmentation.values())
+            a = augmentation
+            augment = a.rotate or a.jitter or a.scale or a.shear or a.roll or a.fragment
         self.augment = augment
         self.augmentation = augmentation
         self.preprocess_frame = preprocess_frame
@@ -195,6 +197,7 @@ class PoseDataset(torch.utils.data.Dataset):
             behaviour = self.preprocess_frames(idx, self.window_size)
         else:
             behaviour = self.data[idx].copy()
+        behaviour = fill_missing(behaviour)
         label = self.labels[idx]
 
         if self.transform is not None:
@@ -211,15 +214,19 @@ class PoseDataset(torch.utils.data.Dataset):
             if self.augment and self.augmentation is None:
                 behaviour = random_augmentation(behaviour)
             elif self.augment:
-                # roll and fragment have never been part of this online path.
-                if self.augmentation.get("rotate"):
-                    behaviour = rotate_transform(behaviour, 1)[0]
-                if self.augmentation.get("jitter"):
-                    behaviour = jitter_transform(behaviour, 1)[0]
-                if self.augmentation.get("scale"):
-                    behaviour = scale_transform(behaviour, 1)[0]
-                if self.augmentation.get("shear"):
-                    behaviour = shear_transform(behaviour, 1)[0]
+                chosen = self.augmentation
+                if chosen.rotate:
+                    behaviour = rotate_transform(behaviour, 1, chosen.rotate_max_deg)[0]
+                if chosen.jitter:
+                    behaviour = jitter_transform(behaviour, 1, chosen.jitter_sigma)[0]
+                if chosen.scale:
+                    behaviour = scale_transform(behaviour, 1, chosen.scale_range)[0]
+                if chosen.shear:
+                    behaviour = shear_transform(behaviour, 1, chosen.shear_max)[0]
+                if chosen.roll:
+                    behaviour = roll_transform(behaviour, 1)[0]
+                if chosen.fragment:
+                    behaviour = fragment_transform(behaviour, 1)[0]
             if self.transform == "heatmap":
                 behaviour = self._to_heatmap(behaviour)
 

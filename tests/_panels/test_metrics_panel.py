@@ -6,10 +6,12 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import torch
 
 from poser._panels import metrics_panel
 from poser._panels.metrics_panel import MetricsPanel
 from poser.core.schemas.scoring import ClassNames, DecoderScore, LabelledBout
+from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import settings
 
 from .conftest import Dialogs
@@ -107,6 +109,75 @@ def test_a_score_is_logged_and_bouts_of_unknown_classes_are_flagged(
         "Scored 2 bouts: accuracy 1.000, balanced accuracy 1.000 "
         "(0 ignored, 1 skipped)"
     ]
+
+
+def test_another_recording_drops_the_inputs_and_scores_of_the_one_before(qtbot):
+    # The next recording's predictions were scored against these hand labels.
+    fish1, fish2 = SessionEntry("fish1.h5"), SessionEntry("fish2.h5")
+    panel = MetricsPanel(None, SessionManager())
+    qtbot.addWidget(panel)
+    panel._bouts = [LabelledBout(0, 2, "swim"), LabelledBout(2, 4, "turn")]
+    panel._classes = ClassNames({0: "swim", 1: "turn"}, frozenset())
+
+    panel.show_entry(fish1)  # the labels were loaded before any recording was open
+    panel.load_predictions(np.array([0, 0, 1, 1]))
+    panel.show_entry(fish1)
+    assert "accuracy 1.000" in panel._summary.text()
+
+    panel.show_entry(fish2)
+    assert panel._summary.text() == "Load predictions, hand labels and class names."
+    assert panel._table.rowCount() == 0
+    assert not panel._export_button.isEnabled()
+    assert "None yet for this file" in panel._predictions_label.text()
+    assert "None yet for this file" in panel._labels_label.text()
+    assert "Another file is active" in panel._status.toPlainText()
+
+    panel.load_predictions(np.array([1, 1, 1, 1]))
+    assert panel._score is None
+    assert panel._classes is not None  # they belong to the decoder
+
+
+def test_a_decoder_without_names_does_not_get_those_of_the_one_before(qtbot, tmp_path):
+    # Its predictions were scored with the names of another decoder.
+    stored = {"data_cfg": {"label_dict": {0: "swim", 1: "turn"}}}
+    torch.save({"hyper_parameters": stored}, tmp_path / "new.ckpt")
+    torch.save({"hyper_parameters": {}}, tmp_path / "old.ckpt")
+    panel = MetricsPanel(None, SessionManager())
+    qtbot.addWidget(panel)
+    panel._bouts = [LabelledBout(0, 2, "swim"), LabelledBout(2, 4, "turn")]
+
+    panel.load_predictions(np.array([0, 0, 1, 1]), tmp_path / "new.ckpt")
+    assert "accuracy 1.000" in panel._summary.text()
+
+    panel.load_predictions(np.array([1, 1, 0, 0]), tmp_path / "old.ckpt")
+    assert panel._summary.text() == "Load predictions, hand labels and class names."
+    assert panel._table.rowCount() == 0
+    assert "None yet" in panel._names_label.text()
+
+
+def test_labels_saved_for_training_are_hand_labels(qtbot, tmp_path, monkeypatch):
+    # Only the *_classification.h5 of the old widget was accepted.
+    np.save(tmp_path / "fish_labels.npy", [0, 1, 1, 0, 2, 2, -1])
+    schema = '{"0": "other", "1": "swim", "2": "turn"}'
+    (tmp_path / "fish_schema.json").write_text(schema)
+    (tmp_path / "fish_pose.npy").write_bytes(b"")
+    panel = MetricsPanel(None, SessionManager())
+    qtbot.addWidget(panel)
+
+    def browse(name: str) -> None:
+        answer = SimpleNamespace(
+            getOpenFileName=lambda *args: (str(tmp_path / name), "")
+        )
+        monkeypatch.setattr(metrics_panel, "QFileDialog", answer)
+        panel._on_labels_clicked()
+
+    browse("fish_pose.npy")
+    assert "<name>_labels.npy" in panel._status.toPlainText()
+    assert panel._bouts is None
+
+    browse("fish_labels.npy")
+    assert panel._bouts == [LabelledBout(1, 3, "swim"), LabelledBout(4, 6, "turn")]
+    assert panel._labels_label.text() == "fish_labels.npy: 2 bouts."
 
 
 def test_scoring_before_every_input_is_loaded_logs_what_is_missing(caplog):

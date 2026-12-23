@@ -12,8 +12,10 @@ from __future__ import annotations
 import numpy as np
 
 
-def rotate_transform(behaviour: np.ndarray, num_angles: int) -> np.ndarray:
-    """Rotate a pose by a random angle in [-30, 30) degrees.
+def rotate_transform(
+    behaviour: np.ndarray, num_angles: int, max_degrees: float = 30.0
+) -> np.ndarray:
+    """Rotate a pose by a random angle of at most max_degrees to either side.
 
     Training augmentation: each copy gets its own independent angle. Only x and
     y are rotated, the confidence channel is carried through untouched.
@@ -32,7 +34,7 @@ def rotate_transform(behaviour: np.ndarray, num_angles: int) -> np.ndarray:
     """
     rotated = np.zeros((num_angles, *behaviour.shape))
     for i in range(num_angles):
-        angle = np.radians((np.random.random() * 60) - 30)
+        angle = np.radians((np.random.random() * 2 * max_degrees) - max_degrees)
         c, s = np.cos(angle), np.sin(angle)
         R = np.array([[c, s], [-s, c]])  # clockwise
         transformed = np.dot(R, behaviour[:2].reshape(2, -1)).reshape(
@@ -43,8 +45,10 @@ def rotate_transform(behaviour: np.ndarray, num_angles: int) -> np.ndarray:
     return rotated
 
 
-def jitter_transform(behaviour: np.ndarray, num_jitter: int) -> np.ndarray:
-    """Add uniform noise in [-2, 2) pixels to the x and y coordinates.
+def jitter_transform(
+    behaviour: np.ndarray, num_jitter: int, max_shift: float = 2.0
+) -> np.ndarray:
+    """Add uniform noise of at most max_shift pixels to the x and y coordinates.
 
     Training augmentation: every coordinate gets its own independent offset,
     and each copy its own noise field. The confidence channel is carried
@@ -63,14 +67,18 @@ def jitter_transform(behaviour: np.ndarray, num_jitter: int) -> np.ndarray:
     """
     jittered = np.zeros((num_jitter, *behaviour.shape))
     for i in range(num_jitter):
-        jitter = (np.random.random(behaviour[:2].shape) * 4) - 2
+        jitter = (np.random.random(behaviour[:2].shape) * 2 * max_shift) - max_shift
         jittered[i] = behaviour.copy()
         jittered[i, :2] = behaviour[:2] + jitter
     return jittered
 
 
-def scale_transform(behaviour: np.ndarray, num_scales: int) -> np.ndarray:
-    """Scale the x and y coordinates by a random factor in [0, 3).
+def scale_transform(
+    behaviour: np.ndarray,
+    num_scales: int,
+    scale_range: tuple[float, float] = (0.0, 3.0),
+) -> np.ndarray:
+    """Scale the x and y coordinates by a random factor from scale_range.
 
     Training augmentation: one factor per copy, applied to every coordinate.
     The confidence channel is carried through untouched.
@@ -83,24 +91,27 @@ def scale_transform(behaviour: np.ndarray, num_scales: int) -> np.ndarray:
         Shape (num_scales, C, T, V, M).
 
     Note:
-        The range reaches down to zero, so some copies collapse the pose
+        The default range reaches down to zero, so some copies collapse the pose
         towards a point. Draws from the global numpy random state, so seed
         np.random to make a run reproducible.
     """
+    smallest, largest = scale_range
     scaled = np.zeros((num_scales, *behaviour.shape))
     for i in range(num_scales):
-        scale = np.random.random() * 3
+        scale = smallest + np.random.random() * (largest - smallest)
         scaled[i] = behaviour.copy()
         scaled[i, :2] = behaviour[:2] * scale
     return scaled
 
 
-def shear_transform(behaviour: np.ndarray, num_shears: int) -> np.ndarray:
+def shear_transform(
+    behaviour: np.ndarray, num_shears: int, max_shear: float = 1.0
+) -> np.ndarray:
     """Shear the x and y coordinates by random factors.
 
-    Training augmentation: the x factor is drawn from [-1, 1) and the y factor
-    from [0, 1), so the shear is asymmetric. The confidence channel is carried
-    through untouched.
+    Training augmentation: the x factor is drawn from [-max_shear, max_shear) and
+    the y factor from [0, max_shear), so the shear is asymmetric. The confidence
+    channel is carried through untouched.
 
     Args:
         behaviour: One pose sample, shape (C, T, V, M).
@@ -115,8 +126,8 @@ def shear_transform(behaviour: np.ndarray, num_shears: int) -> np.ndarray:
     """
     sheared = np.zeros((num_shears, *behaviour.shape))
     for i in range(num_shears):
-        shear_x = (np.random.random() * 2) - 1
-        shear_y = np.random.random()
+        shear_x = (np.random.random() * 2 * max_shear) - max_shear
+        shear_y = np.random.random() * max_shear
         shear_matrix = np.array([[1, shear_x], [shear_y, 1]])
         transformed = np.dot(shear_matrix, behaviour[:2].reshape(2, -1)).reshape(
             behaviour[:2].shape

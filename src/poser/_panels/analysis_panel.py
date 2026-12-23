@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 import napari
 import numpy as np
+from napari.layers import Points
 from qtpy.QtCore import Qt, Signal
 from qtpy.QtWidgets import (
     QCheckBox,
@@ -37,10 +38,13 @@ from qtpy.QtWidgets import (
 )
 
 from poser.core.bout_detection import manual_bout
-from poser.core.session import SessionManager
+from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import resolve_output_dir
 
 log = logging.getLogger(__name__)
+
+# The defaults of the detectors in poser.core.bout_detection.
+_DEFAULT_THRESHOLDS = {"orthogonal": 2.0, "egocentric": 7.0}
 
 
 class AnalysisPanel(QWidget):
@@ -84,7 +88,8 @@ class AnalysisPanel(QWidget):
         method_row = QHBoxLayout()
         method_row.addWidget(QLabel("Method:"))
         self._method_combo = QComboBox()
-        self._method_combo.addItems(["orthogonal", "egocentric"])
+        self._method_combo.addItems(list(_DEFAULT_THRESHOLDS))
+        self._method_combo.currentTextChanged.connect(self._on_method_changed)
         method_row.addWidget(self._method_combo)
         params_lay.addLayout(method_row)
 
@@ -101,7 +106,6 @@ class AnalysisPanel(QWidget):
         ind_row = QHBoxLayout()
         ind_row.addWidget(QLabel("Individual:"))
         self._individual_combo = QComboBox()
-        self._individual_combo.addItem("ind1")
         ind_row.addWidget(self._individual_combo)
         params_lay.addLayout(ind_row)
 
@@ -124,8 +128,13 @@ class AnalysisPanel(QWidget):
         self._thresh_spin = QDoubleSpinBox()
         self._thresh_spin.setRange(0.0, 1000.0)
         self._thresh_spin.setSingleStep(0.5)
-        self._thresh_spin.setValue(5.0)
         self._thresh_spin.setDecimals(2)
+        self._thresh_spin.setToolTip(
+            "How far a movement must stand out from the rest of the recording to "
+            "count as a bout.\nA higher value finds fewer, stronger bouts. "
+            "Each method starts at its own value."
+        )
+        self._on_method_changed(self._method_combo.currentText())
         thresh_row.addWidget(self._thresh_spin)
         params_lay.addLayout(thresh_row)
 
@@ -214,9 +223,12 @@ class AnalysisPanel(QWidget):
     # Slots
     # ------------------------------------------------------------------
 
+    def _on_method_changed(self, method: str) -> None:
+        self._thresh_spin.setValue(_DEFAULT_THRESHOLDS[method])
+
     def _on_frame_changed(self, event=None) -> None:
         try:
-            frame = int(self._viewer.dims.current_step[0])
+            frame = round(self._viewer.dims.point[0])
             self._frame_label.setText(f"Current frame: {frame}")
         except Exception:
             log.debug(
@@ -226,7 +238,7 @@ class AnalysisPanel(QWidget):
 
     def _on_set_start(self) -> None:
         try:
-            self._manual_start = int(self._viewer.dims.current_step[0])
+            self._manual_start = round(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Cannot read the current frame; the manual bout starts at 0",
@@ -239,7 +251,7 @@ class AnalysisPanel(QWidget):
 
     def _on_set_end(self) -> None:
         try:
-            end_frame = int(self._viewer.dims.current_step[0])
+            end_frame = round(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Cannot read the current frame; using the start frame as the end",
@@ -275,27 +287,8 @@ class AnalysisPanel(QWidget):
             QMessageBox.warning(self, "No data", "Load a pose file first.")
             return
 
-        # Sync combo with actual keys in coords_data (DLC uses 'individual1' etc.)
-        available = list(coords_data.keys())
+        self.show_entry(entry)
         individual = self._individual_combo.currentText()
-        if set(available) != {self._individual_combo.itemText(i)
-                               for i in range(self._individual_combo.count())}:
-            self._individual_combo.blockSignals(True)
-            self._individual_combo.clear()
-            self._individual_combo.addItems(available)
-            if individual in available:
-                self._individual_combo.setCurrentText(individual)
-            self._individual_combo.blockSignals(False)
-        individual = self._individual_combo.currentText()
-        if individual not in coords_data:
-            log.debug(
-                "Individual %s is not in the pose data %s; using the first one",
-                individual,
-                available,
-            )
-            individual = available[0]
-            self._individual_combo.setCurrentText(individual)
-
         bout = manual_bout(
             start=self._manual_start,
             end=end_frame,
@@ -342,28 +335,8 @@ class AnalysisPanel(QWidget):
 
         coords_data = entry.coords_data
 
-        # Keep the combo in sync with whatever individuals are in coords_data
-        available = list(coords_data.keys())
-        current = self._individual_combo.currentText()
-        if set(available) != {self._individual_combo.itemText(i)
-                               for i in range(self._individual_combo.count())}:
-            self._individual_combo.blockSignals(True)
-            self._individual_combo.clear()
-            self._individual_combo.addItems(available)
-            if current in available:
-                self._individual_combo.setCurrentText(current)
-            self._individual_combo.blockSignals(False)
-
+        self.show_entry(entry)
         individual = self._individual_combo.currentText()
-        if individual not in coords_data:
-            log.debug(
-                "Individual %s is not in the pose data %s; using the first one",
-                individual,
-                available,
-            )
-            individual = available[0]
-            self._individual_combo.setCurrentText(individual)
-
         ind = coords_data[individual]
         x = np.array(ind["x"]).astype(float)   # (n_nodes, n_frames)
         y = np.array(ind["y"]).astype(float)
@@ -378,10 +351,11 @@ class AnalysisPanel(QWidget):
         fps = self._fps_spin.value()
         method = self._method_combo.currentText()
         center_node = min(self._center_node_spin.value(), n_nodes - 1)
+        threshold = self._thresh_spin.value()
         log.debug(
             "Detecting bouts on %s: individual %s, %d nodes x %d frames "
-            "(%d NaN coordinates set to 0), method %s, fps %d, centre node %d; "
-            "the Threshold box (%.2f) is not passed to the detector",
+            "(%d NaN coordinates set to 0), method %s, fps %d, centre node %d, "
+            "threshold %.2f",
             entry.pose_path,
             individual,
             n_nodes,
@@ -390,17 +364,25 @@ class AnalysisPanel(QWidget):
             method,
             fps,
             center_node,
-            self._thresh_spin.value(),
+            threshold,
         )
 
         try:
             if method == "egocentric":
                 bouts, *_ = egocentric_variance(
-                    points, center_node=center_node, fps=fps, n_nodes=n_nodes
+                    points,
+                    center_node=center_node,
+                    fps=fps,
+                    n_nodes=n_nodes,
+                    amd_threshold=threshold,
                 )
             else:
                 bouts, *_ = orthogonal_variance(
-                    points, center_node=center_node, fps=fps, n_nodes=n_nodes
+                    points,
+                    center_node=center_node,
+                    fps=fps,
+                    n_nodes=n_nodes,
+                    amd_threshold=threshold,
                 )
         except Exception as exc:
             log.exception(
@@ -413,8 +395,8 @@ class AnalysisPanel(QWidget):
 
         # Detection functions return (start, end) tuples — convert to dicts
         bouts = [
-            b if isinstance(b, dict) else {"start": int(b[0]), "end": int(b[1])}
-            for b in bouts
+            {"start": int(start), "end": int(end), "individual": individual}
+            for start, end in bouts
         ]
         log.debug(
             "The %s method found %d bouts before the length filter", method, len(bouts)
@@ -437,7 +419,7 @@ class AnalysisPanel(QWidget):
             max_f,
         )
 
-        kept = self._save_bouts_to_session(bouts)
+        kept = self._save_bouts_to_session(bouts, individual)
         self._update_bout_count(kept)
         log.debug(
             "Emitting bouts_changed for %s (%d bouts)",
@@ -446,42 +428,53 @@ class AnalysisPanel(QWidget):
         )
         self.bouts_changed.emit(entry)
 
-    def _save_bouts_to_session(self, bouts: list) -> int:
-        """Store detected bouts on the active entry, keeping its labelled bouts."""
+    def _save_bouts_to_session(self, bouts: list, individual: str) -> int:
+        """Store the bouts detected on individual, keeping its labelled bouts."""
         entry = self._session.active
         if entry is None:
             return 0
+        others = [
+            b
+            for b in entry.bouts
+            if entry.individual_of(b) != individual
+            # New poses can lack an animal; of its bouts only the labelled ones stay.
+            and (entry.individual_of(b) in entry.coords_data or b.get("label", -1) >= 0)
+        ]
+        own = [b for b in entry.bouts if entry.individual_of(b) == individual]
         # Labelled bouts stay as they are, so a detected bout that shares a frame
         # with one (end frames are exclusive) is dropped.
-        kept = [b for b in entry.bouts if b.get("label", -1) >= 0]
+        kept = [b for b in own if b.get("label", -1) >= 0]
         added = [
             b
             for b in bouts
             if not any(b["start"] < k["end"] and k["start"] < b["end"] for k in kept)
         ]
-        replaced = len(entry.bouts) - len(kept)
-        entry.bouts = sorted(kept + added, key=lambda b: b["start"])
+        entry.bouts = sorted(others + kept + added, key=lambda b: b["start"])
         log.debug(
             "Stored %d bouts on session entry %s: kept its %d labelled bouts, "
             "replaced its %d unlabelled bouts, added %d detected bouts and dropped "
-            "%d that overlap a labelled bout",
+            "%d that overlap a labelled bout; left the %d bouts of other individuals "
+            "than %s",
             len(entry.bouts),
             entry.pose_path,
             len(kept),
-            replaced,
+            len(own) - len(kept),
             len(added),
             len(bouts) - len(added),
+            len(others),
+            individual,
         )
         return len(kept)
 
     def _on_export_frame(self) -> None:
         try:
-            frame_idx = int(self._viewer.dims.current_step[0])
+            frame_idx = round(self._viewer.dims.point[0])
         except Exception:
             log.debug("Cannot read the current frame; exporting frame 0", exc_info=True)
             frame_idx = 0
 
         entry = self._session.active
+        self.show_entry(entry)
         export_type = self._export_type_combo.currentText()
         individual = self._individual_combo.currentText()
         log.debug(
@@ -511,14 +504,12 @@ class AnalysisPanel(QWidget):
                 QMessageBox.warning(self, "No image", "No image layer found in viewer.")
                 return
 
-            # Prefer reading keypoints directly from the visible Points layer
-            # (already filtered, NaN-free) then fall back to coords_data
-            keypoints = self._get_keypoints_from_layer(frame_idx, individual)
-            if keypoints is None:
-                log.debug(
-                    "No keypoints on a visible Points layer; trying the pose data"
-                )
-                keypoints = self._get_keypoints(frame_idx, individual, entry)
+            try:
+                keypoints = self._find_keypoints(frame_idx, individual, entry)
+            except ValueError as exc:
+                log.warning("YOLO frame export skipped: %s", exc)
+                QMessageBox.warning(self, "Two points for one body point", str(exc))
+                return
             if keypoints is None:
                 log.warning(
                     "YOLO frame export skipped: no keypoints for %s at frame %d",
@@ -531,6 +522,29 @@ class AnalysisPanel(QWidget):
                     f"at frame {frame_idx}.\n\n"
                     "Make sure a pose file is loaded and the correct "
                     "individual is selected."
+                )
+                return
+
+            empty = np.isnan(keypoints[:, :2]).all()
+            found = []
+            for name in entry.coords_data if empty else ():
+                other = self._find_keypoints(frame_idx, name, entry)
+                # None: the pose data of that animal ends before this frame.
+                if other is not None and not np.isnan(other[:, :2]).all():
+                    found.append(name)
+            if found:
+                # Saved without a label, the other animal would count as background.
+                log.warning(
+                    "YOLO frame export skipped: %s is not in frame %d, but %s",
+                    individual,
+                    frame_idx,
+                    found,
+                )
+                QMessageBox.warning(
+                    self, "Animal not found",
+                    f"{individual} was not found in frame {frame_idx}, but "
+                    f"{', '.join(found)} was.\n\nChoose another animal in the "
+                    "Individual box, or go to another frame."
                 )
                 return
 
@@ -549,7 +563,10 @@ class AnalysisPanel(QWidget):
                 img_path,
                 label_path,
             )
-            QMessageBox.information(self, "Saved", f"Image: {img_path}\nLabel: {label_path}")
+            message = f"Image: {img_path}\nLabel: {label_path}"
+            if empty:
+                message = f"Saved as an example without an animal.\n{message}"
+            QMessageBox.information(self, "Saved", message)
 
         else:  # Classification
             # Frames are appended, so an existing file is no reason to warn.
@@ -565,7 +582,7 @@ class AnalysisPanel(QWidget):
                 return
             log.debug("Classification frame file chosen: %s", path)
 
-            if entry is None or entry.coords_data is None:
+            if entry is None or not entry.coords_data:
                 log.warning(
                     "Classification frame export skipped: no pose data loaded "
                     "(active entry: %s)",
@@ -638,62 +655,94 @@ class AnalysisPanel(QWidget):
             )
             return None
 
-    def _get_keypoints_from_layer(self, frame_idx: int, individual: str) -> Optional[np.ndarray]:
-        """Read (V, 3) keypoints for *frame_idx* from the visible napari Points layer.
+    def _find_keypoints(
+        self, frame_idx: int, individual: str, entry: SessionEntry | None
+    ) -> Optional[np.ndarray]:
+        """Read keypoints from the Points layer, or from the pose data without one."""
+        # The layer comes first: it holds points corrected by hand.
+        keypoints = self._get_keypoints_from_layer(frame_idx, individual, entry)
+        if keypoints is None:
+            log.debug("No keypoints on a visible Points layer; trying the pose data")
+            keypoints = self._get_keypoints(frame_idx, individual, entry)
+        return keypoints
 
-        Returns array of shape (V, 3) with columns x, y, confidence, or None.
+    def _find_points_layer(self, entry: SessionEntry | None) -> Points | None:
+        """Return the visible Points layer of entry (any, if entry is None), or None."""
+        layers = [lyr for lyr in self._viewer.layers if isinstance(lyr, Points)]
+        if entry is not None:
+            taken = {name for e in self._session.entries for name in e.layer_names}
+            layers = [lyr for lyr in layers if lyr.name in entry.layer_names] or [
+                # Renamed in napari, or drawn by hand on a video without pose data.
+                lyr
+                for lyr in layers
+                if lyr.name not in taken
+                and ("node" in lyr.properties or not entry.coords_data)
+            ]
+        return next((lyr for lyr in layers if lyr.visible), None)
+
+    def _get_keypoints_from_layer(
+        self, frame_idx: int, individual: str, entry: SessionEntry | None
+    ) -> Optional[np.ndarray]:
+        """Read (V, 3) keypoints for frame_idx from the entry's visible Points layer.
+
+        Returns:
+            Columns x, y, confidence, with NaN for a body point that has no point in
+            the layer. Without pose data, the points in the order they were added.
+            None if the entry has no such layer or no such frame.
+
+        Raises:
+            ValueError: If a body point has two points in the frame.
         """
-        import napari.layers
-        visible_pts = [
-            lyr for lyr in self._viewer.layers
-            if isinstance(lyr, napari.layers.Points) and lyr.visible
-        ]
-        if not visible_pts:
+        poses = entry.coords_data if entry is not None else {}
+        layer = self._find_points_layer(entry)
+        if layer is None:
             log.debug("No visible Points layer to read keypoints from")
             return None
-        layer = visible_pts[0]
         pts = layer.data          # (N, 3): frame, y, x
         props = layer.properties
 
+        n_nodes, n_frames = poses[individual]["x"].shape if poses else (0, 0)
         frame_mask = pts[:, 0].astype(int) == frame_idx
-        if not frame_mask.any():
+        if not frame_mask.any() and frame_idx >= n_frames:
             log.debug(
-                "Points layer %s has no points at frame %d", layer.name, frame_idx
+                "Points layer %s ends before frame %d", layer.name, frame_idx
             )
             return None
 
         xs = pts[frame_mask, 2]
         ys = pts[frame_mask, 1]
-        confs = props.get("confidence", np.ones(len(xs)))[frame_mask]
-        inds  = props.get("ind",        np.zeros(len(xs), dtype=int))[frame_mask]
+        confs = props.get("confidence", np.ones(len(pts)))[frame_mask]
+        inds  = props.get("ind",        np.zeros(len(pts), dtype=int))[frame_mask]
+        if not poses:
+            return np.stack([xs, ys, confs], axis=-1)[inds == inds.min()]
 
-        # map individual name to index
-        ind_names = sorted(set(inds))
-        try:
-            ind_idx = int(individual.replace("ind", "")) - 1
-        except Exception:
-            log.debug(
-                "No individual number in %s; using individual 0 of the Points layer",
-                individual,
-                exc_info=True,
-            )
-            ind_idx = 0
+        # The layer leaves out missing points, so node says which ones are there.
+        nodes = props["node"][frame_mask]
+        for place, name in enumerate(poses):
+            own, counts = np.unique(nodes[inds == place], return_counts=True)
+            # napari numbers every point added by hand like the last one in the layer.
+            if len(own) == 1 and counts[0] == n_nodes:
+                nodes[inds == place] = np.arange(n_nodes)  # all added, in their order
+            elif (counts > 1).any():
+                raise ValueError(
+                    f"Body point {own[counts > 1][0]} of {name} has two points in "
+                    f"frame {frame_idx}, so nothing was saved. Delete the point that "
+                    "you added. A missing body point is saved as not visible, and a "
+                    "wrong one can be moved."
+                )
 
-        ind_mask = inds == ind_idx
-        if not ind_mask.any():
-            # fallback: just use all points at this frame
-            log.debug(
-                "No points of individual %d at frame %d; using all %d points",
-                ind_idx,
-                frame_idx,
-                len(xs),
-            )
-            ind_mask = np.ones(len(xs), dtype=bool)
-
-        return np.stack([xs[ind_mask], ys[ind_mask], confs[ind_mask]], axis=-1)
+        # ind holds the place of each animal in the pose data.
+        ind_mask = inds == list(poses).index(individual)
+        keypoints = np.full((n_nodes, 3), np.nan)
+        keypoints[nodes[ind_mask]] = np.stack([xs, ys, confs], axis=-1)[ind_mask]
+        return keypoints
 
     def _get_keypoints(self, frame_idx: int, individual: str, entry) -> Optional[np.ndarray]:
-        """Return ``(V, 2)`` keypoints for *frame_idx* from session coords_data."""
+        """Return (V, 3) keypoints for frame_idx from session coords_data.
+
+        Columns are x, y, confidence, with NaN for a missing body point. Pose data
+        without confidence gives (V, 2).
+        """
         if entry is None or not entry.coords_data:
             log.debug("No session pose data to read keypoints from")
             return None
@@ -727,8 +776,11 @@ class AnalysisPanel(QWidget):
         ys = y.iloc[:, frame_idx].to_numpy(dtype=float)  # (V,)
         if ci is not None:
             cs = ci.iloc[:, frame_idx].to_numpy(dtype=float)
-            return np.stack([xs, ys, cs], axis=-1)  # (V, 3)
-        return np.stack([xs, ys], axis=-1)  # (V, 2)
+            keypoints = np.stack([xs, ys, cs], axis=-1)  # (V, 3)
+        else:
+            keypoints = np.stack([xs, ys], axis=-1)  # (V, 2)
+        keypoints[~keypoints.any(axis=1)] = np.nan  # some files store missing as 0
+        return keypoints
 
     def _ask_label(self):
         """Simple input dialog to ask for a behaviour label index."""
@@ -740,12 +792,15 @@ class AnalysisPanel(QWidget):
     # Public API
     # ------------------------------------------------------------------
 
-    def set_individuals(self, individuals: List[str]) -> None:
-        """Update the individual combo box."""
+    def show_entry(self, entry: SessionEntry | None) -> None:
+        """List the animals of entry in the Individual box, keeping the one chosen."""
+        individuals = list(entry.coords_data) if entry is not None else []
         log.debug("Individuals set to %s", individuals)
+        chosen = self._individual_combo.currentText()
         self._individual_combo.clear()
-        for ind in individuals:
-            self._individual_combo.addItem(ind)
+        self._individual_combo.addItems(individuals)
+        # Without that name in the list, the first animal stays selected.
+        self._individual_combo.setCurrentText(chosen)
 
     @property
     def bouts(self) -> List[dict]:

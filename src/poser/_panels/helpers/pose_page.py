@@ -26,6 +26,7 @@ from qtpy.QtWidgets import (
 )
 
 from poser._panels.helpers.option_help import help_button
+from poser.core.exceptions import PoseRError
 from poser.core.io import save_coords_as
 from poser.core.pose_estimation import (
     POSER_PRETRAINED,
@@ -62,6 +63,16 @@ def _option_row(label: str, widget: QWidget, help_key: str) -> QHBoxLayout:
 
 def _traceback_text(exc: Exception) -> str:
     return "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+
+
+def _load_model(estimator: PoseEstimator, model: Path) -> None:
+    """Load the pose model, reporting any failure as a PoseRError."""
+    try:
+        estimator.model_load(model, resolve_device())
+    except Exception as exc:
+        # A RuntimeError, which torch raises for a damaged file or a full GPU, would
+        # end a napari generator worker without errored or finished being sent.
+        raise PoseRError(f"Could not load the pose model {model.name}: {exc}") from exc
 
 
 class PosePage(QWidget):
@@ -294,7 +305,7 @@ class PosePage(QWidget):
         log.debug(
             "Pose worker started: %d video(s), loading model %s", len(entries), model
         )
-        self._estimator.model_load(Path(model), resolve_device())
+        _load_model(self._estimator, Path(model))
         log.info("Loaded pose model %s", model)
         yield f"Loaded {Path(model).name}."
         for index, (entry, output) in enumerate(zip(entries, outputs)):
@@ -389,9 +400,15 @@ class PosePage(QWidget):
             entry.stem,
             entry.video_path,
         )
+        if len(entry.coords_data) == len(coords) == 1:
+            # The same animal under another name, so its bouts have to follow it.
+            [before], [after] = entry.coords_data, coords
+            for bout in entry.bouts:
+                if entry.individual_of(bout) == before:
+                    bout["individual"] = after
         entry.pose_path = pose_path
         entry.coords_data = coords
-        name = entry.layer_name("points")
+        name = self._session.claim_layer_name(entry, "points")
         if name in self._viewer.layers:
             log.debug("Replacing points layer %s from an earlier run", name)
             self._viewer.layers.remove(self._viewer.layers[name])
@@ -405,8 +422,6 @@ class PosePage(QWidget):
             opacity=0.8,
             out_of_slice_display=False,
         )
-        if name not in entry.layer_names:
-            entry.layer_names.append(name)
 
     def _set_busy(self, busy: bool) -> None:
         log.debug("Pose estimation buttons %s", "disabled" if busy else "enabled")

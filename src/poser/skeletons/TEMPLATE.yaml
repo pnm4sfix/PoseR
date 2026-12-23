@@ -1,6 +1,6 @@
 # Template for defining a custom skeleton
 # Copy this file and fill in the fields for your species.
-# Save it to your project directory; PoseR will load it automatically.
+# Save it next to your decoder_config.yml; PoseR will load it automatically.
 
 name: my_species          # unique identifier (lowercase, no spaces)
 num_nodes: 5              # total number of keypoints / body landmarks

@@ -20,6 +20,8 @@ r"""Copyright [2018] [@misc{mmskeleton2019,
 
 import numpy as np
 
+from poser.skeletons.registry import get_skeleton, list_skeletons
+
 ### Original code from Sijie Yan, Yuanjun Xiong, Jingbo Wang, Dahua Lin (2019)
 class Graph:
     """The Graph to model the skeletons extracted by the openpose
@@ -405,8 +407,19 @@ class Graph:
             self.edge = self_link + neighbor_link
             # center stays as set in __init__ (center_node kwarg or default 0)
 
+        elif layout in list_skeletons():
+            skeleton = get_skeleton(layout)
+            self.num_node = skeleton.num_nodes
+            self_link = [(i, i) for i in range(self.num_node)]
+            self.edge = self_link + skeleton.edges  # 0-based, unlike the lists above
+            self.center = skeleton.center_node
+
         else:
-            raise ValueError("Do Not Exist This Layout.")
+            raise ValueError(
+                f"Unknown layout {layout!r}. Use a name from 'poser skeleton list', "
+                "or put your skeleton file (*.yaml) next to the config and use the "
+                "name written in it."
+            )
 
 
     ### Original code from Sijie Yan, Yuanjun Xiong, Jingbo Wang, Dahua Lin (2019)

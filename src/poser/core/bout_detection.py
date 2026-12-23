@@ -24,9 +24,6 @@ import scipy.stats as st
 BoutList = List[Tuple[int, int]]
 
 
-EGOCENTRIC_PROMINENCE_FACTOR = 7.0
-
-
 def _smoothing_sigma(fps: float) -> int:
     """Gaussian width in frames, never below 1.
 
@@ -85,6 +82,7 @@ def egocentric_variance(
     fps: float,
     n_nodes: int = 0,
     *,
+    amd_threshold: float = 7.0,
     confidence_threshold: float = 0.8,
     ci: Optional[np.ndarray] = None,
 ) -> Tuple[BoutList, np.ndarray, np.ndarray]:
@@ -101,6 +99,10 @@ def egocentric_variance(
             spacing between bouts.
         n_nodes: Number of skeleton nodes. Zero infers it from points, which
             is legacy behaviour and often wrong; pass the real value.
+        amd_threshold: Multiplier on the median absolute deviation of the
+            smoothed signal, divided by 0.6745 to estimate its standard
+            deviation, giving the peak prominence. Raise it to detect fewer,
+            stronger bouts.
         confidence_threshold: Minimum median confidence to keep a bout.
         ci: Confidence values, shape (V, T). None keeps every bout.
 
@@ -111,7 +113,6 @@ def egocentric_variance(
     Note:
         Bouts are padded 20 frames either side of the detected peak, so start
         can be negative and end can exceed the recording. Consumers clamp.
-        Unlike orthogonal_variance the prominence is not configurable.
     """
     if n_nodes <= 0:
         # Legacy fallback — unreliable if frame count > 1
@@ -129,11 +130,11 @@ def egocentric_variance(
     var = np.median(euclidean, axis=0)
 
     gauss_filtered = gaussian_filter1d(var, _smoothing_sigma(fps))
-    amd = np.median(gauss_filtered - gauss_filtered[0]) / 0.6745
+    amd = st.median_abs_deviation(gauss_filtered) / 0.6745
 
     peaks = find_peaks(
         gauss_filtered,
-        prominence=amd * EGOCENTRIC_PROMINENCE_FACTOR,
+        prominence=amd * amd_threshold,
         distance=_peak_distance(fps),
         width=5,
         rel_height=0.6,
@@ -265,14 +266,14 @@ def manual_bout(
         individual_key: Which individual to slice.
 
     Returns:
-        Keys start, end, coords, ci, classification and bout_method. coords is
-        (V * T_window, 3) holding x, y and ci, which is the layout save_to_h5
-        writes; ci is repeated there and also given separately as (V * T).
+        A bout save_to_h5 can write once its classification is filled in, with
+        keys start, end, stop, individual, coords, ci, classification and
+        bout_method. coords is (V * T_window, 3) holding frame, y and x, with
+        frames counted from the start of the bout; ci is (V * T_window).
 
     Note:
-        The end frame is under the key "end", matching what the panels read.
-        save_to_h5 reads "stop", so a bout from here cannot be saved without
-        translating the key first.
+        The end frame is under "end", which the panels read, and under "stop",
+        which save_to_h5 reads.
     """
     data = coords_data[individual_key]
     # np.array covers both shapes core.io returns: DataFrames from read_dlc,
@@ -285,13 +286,16 @@ def manual_bout(
     y_win = y[:, start:end]
     ci_win = ci[:, start:end]
 
-    coords = np.stack([x_win, y_win, ci_win], axis=-1)  # (V, T_window, 3)
+    frames = np.broadcast_to(np.arange(x_win.shape[1]), x_win.shape)
+    coords = np.stack([frames, y_win, x_win], axis=-1)  # (V, T_window, 3)
     coords_flat = coords.reshape(-1, 3)
     ci_flat = ci_win.reshape(-1)
 
     return {
         "start": start,
         "end": end,
+        "stop": end,
+        "individual": individual_key,
         "coords": coords_flat,
         "ci": ci_flat,
         "classification": "",

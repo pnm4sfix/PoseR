@@ -29,12 +29,79 @@ import numpy as np
 import torch
 from torch.utils.data import ConcatDataset, DataLoader, Subset, random_split
 
+from poser.core.frame_export import load_classification_frames
 from poser.core.io import read_classification_h5
-from poser.core.preprocessing import classification_data_to_bouts
+from poser.core.preprocessing import classification_data_to_bouts, mirror_y
 from poser.core.dataset import PoseDataset
-from poser.training.config import TrainingConfig
+from poser.training.config import BehaviourSchema, TrainingConfig
 
 log = logging.getLogger(__name__)
+
+
+def _match_behaviours_by_name(
+    recordings: list[tuple[Path, BehaviourSchema | None]],
+    datasets: list[PoseDataset],
+    config: TrainingConfig,
+) -> None:
+    """Relabel the datasets so that a behaviour has one number in all recordings.
+
+    The numbers in config.behaviour_schema win. If it lists none, it gets those of
+    the recordings.
+
+    Raises:
+        ValueError: If a frame has a behaviour that the config does not list.
+    """
+    schemas = [schema for _, schema in recordings if schema is not None]
+    if schemas and not config.behaviour_schema.labels:
+        config.behaviour_schema = BehaviourSchema.merge(schemas)
+    labels = config.behaviour_schema.labels
+    if not labels:
+        return
+    log.info("Behaviours: %s", labels)
+
+    index_of = {name: idx for idx, name in labels.items()}
+    index_of.update(dict.fromkeys(config.data.labels_to_ignore, -1))  # as unlabelled
+    for (path, schema), ds in zip(recordings, datasets):
+        if schema is None:
+            log.warning(
+                "%s has no names for its behaviours (*_schema.json), so its label "
+                "numbers are taken to mean %s.",
+                path.name,
+                labels,
+            )
+            for idx, name in labels.items():
+                if name in config.data.labels_to_ignore:
+                    ds.labels[ds.labels == idx] = -1
+            continue
+        saved = ds.labels.copy()
+        used = {
+            idx: schema.labels.get(idx, str(idx))
+            for idx in np.unique(saved).tolist()
+            if idx >= 0  # -1 is unlabelled
+        }
+        unknown = sorted(set(used.values()) - set(index_of))
+        if unknown:
+            raise ValueError(
+                f"{path.name} has behaviours {unknown} that are not in "
+                f"config.behaviour_schema.labels ({sorted(index_of)}). Write the names "
+                "of your behaviours there, or leave behaviour_schema (in older configs "
+                "classification_dict) out of the config to use the names saved with "
+                "the recordings."
+            )
+        for idx, name in used.items():
+            ds.labels[saved == idx] = index_of[name]
+
+
+def _still_clips(
+    path: Path, n_frames: int, confidence_threshold: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Read a classification_frames.h5 as (N, C, n_frames, V, M) clips and labels."""
+    poses, labels = load_classification_frames(str(path))  # (N, C, V)
+    uncertain = poses[:, 2] < confidence_threshold
+    poses[:, 0][uncertain] = poses[:, 1][uncertain] = np.nan
+    clips = np.repeat(poses[:, :, np.newaxis, :, np.newaxis], n_frames, axis=2)
+    clips[:, 1] *= -1  # y is flipped, as in recordings and bouts
+    return clips, labels.astype(np.int64)
 
 
 def prepare_dataset(
@@ -48,7 +115,9 @@ def prepare_dataset(
 
     Accepts both HDF5 classification files (legacy) and numpy pose files
     exported by the Annotation panel (``*_pose.npy`` paired with
-    ``*_labels.npy``).  The two formats can be mixed freely in one call.
+    ``*_labels.npy``).  The two formats can be mixed freely in one call, also with
+    a classification_frames.h5, whose frames become clips that stand still.
+    Behaviours are matched by name: numpy files take theirs from ``*_schema.json``.
 
     **Numpy path** (``*_pose.npy``): each file is treated as a continuous
     recording ``(C, T_total, V, M)``.  A :class:`~poser.core.dataset.PoseDataset`
@@ -83,18 +152,27 @@ def prepare_dataset(
     dcfg = config.data
     tcfg = config.trainer
     mcfg = config.model
-    aug = config.augmentation
 
-    aug_flags = {
-        "rotate": aug.rotate,
-        "jitter": aug.jitter,
-        "scale": aug.scale,
-        "shear": aug.shear,
-        "roll": aug.roll,
-        "fragment": aug.fragment,
-    }
+    # Both settings count the channels, so 2 in either of them means x and y only.
+    dcfg.C = mcfg.in_channels = min(dcfg.C, mcfg.in_channels)
+    if dcfg.C < 2:
+        raise ValueError(
+            "Training needs x and y, but the config asks for one channel. Set C and "
+            "in_channels (num_channels in older configs) to 2, or to 3 to use the "
+            "confidence too."
+        )
 
-    numpy_datasets: List[PoseDataset] = []    # one per *_pose.npy file
+    centred_and_aligned = {"center", "align"} <= set(dcfg.steps)
+    if centred_and_aligned and dcfg.center_node == dcfg.head_node:
+        log.warning(
+            "Animals are not turned to face the same way, although alignment is on: "
+            "center_node and head_node are both %d. Set them to two different body "
+            "points in the config.",
+            dcfg.center_node,
+        )
+
+    numpy_datasets: List[PoseDataset] = []    # one per *_pose.npy or frames file
+    recordings: list[tuple[Path, BehaviourSchema | None]] = []  # the same files
     hdf5_bouts:    List[np.ndarray]   = []
     hdf5_labels:   List[np.ndarray]   = []
 
@@ -108,35 +186,69 @@ def prepare_dataset(
                 log.warning("No labels file for %s — skipping.", fpath)
                 continue
             try:
-                pose   = np.load(fpath)        # (C, T_total, V, M)
+                # (C, T_total, V, M), with y flipped as in HDF5 bouts and decoding
+                pose   = mirror_y(np.load(fpath))
                 lbl    = np.load(labels_path)  # (T_total,) int
+                schema = BehaviourSchema.from_recording(fpath)
             except Exception as exc:
                 log.warning("Skipping %s: %s", fpath, exc)
                 continue
 
+            if dcfg.confidence_threshold and len(pose) > 2:  # x, y and confidence
+                pose = pose.astype(np.float32)  # whole numbers cannot hold NaN
+                pose[:2, pose[2] < dcfg.confidence_threshold] = np.nan
+
             ds = PoseDataset(
-                data=pose,
+                data=pose[: dcfg.C],
                 labels=lbl.astype(np.int64),
                 preprocess_frame=True,
                 window_size=dcfg.T,
-                transform=dcfg.transforms,
+                transform=dcfg.steps,
                 T=dcfg.T2,
-                augmentation=aug_flags,
+                augmentation=config.augmentation,
                 center_node=dcfg.center_node,
                 head_node=dcfg.head_node,
                 num_class=mcfg.num_class,
                 C=dcfg.C,
             )
             numpy_datasets.append(ds)
+            recordings.append((fpath, schema))
             log.info("Registered numpy recording %s — %d frames.", fpath.name, len(lbl))
             continue
 
         # ── legacy HDF5 format ────────────────────────────────────────
         try:
             classification_data = read_classification_h5(fpath)
+            # Without bouts it holds single frames, or nothing to train on.
+            frames = None
+            if not classification_data:
+                frames = _still_clips(fpath, dcfg.T2, dcfg.confidence_threshold)
         except Exception as exc:
             log.warning("Skipping %s: %s", fpath, exc)
             continue
+
+        if frames is not None:
+            clips, frame_labels = frames
+            ds = PoseDataset(
+                data=clips[:, : dcfg.C],
+                labels=frame_labels,
+                transform=dcfg.steps,
+                T=dcfg.T2,
+                augmentation=config.augmentation,
+                center_node=dcfg.center_node,
+                head_node=dcfg.head_node,
+                num_class=mcfg.num_class,
+                C=dcfg.C,
+            )
+            numpy_datasets.append(ds)
+            recordings.append((fpath, None))
+            log.info("Loaded %d single frames from %s", len(clips), fpath.name)
+            continue
+
+        for individual in classification_data.values():
+            for bout in individual.values():
+                uncertain = bout["ci"] < dcfg.confidence_threshold
+                bout["coords"][uncertain, 1:] = np.nan  # columns frame, y, x
 
         # coords are stored flat as (V * T, 3), so only the node count the file
         # was written with un-flattens them; config.model.num_nodes is a default.
@@ -157,15 +269,19 @@ def prepare_dataset(
             M=dcfg.M,
             fps=dcfg.fps,
             denominator=dcfg.denominator,
-            center=dcfg.center_node if dcfg.center_data else None,
-            T2=dcfg.T2,
-            align_data=dcfg.align_data,
-            head_node=dcfg.head_node,
+            # Repeats a bout up to T2. "pad_flip" pads in PoseDataset instead.
+            T2=None if "pad_flip" in dcfg.steps else dcfg.T2,
         )
+        kept = ~np.isin(labels, dcfg.labels_to_ignore)
+        bouts, labels = bouts[kept], labels[kept]
         if bouts is not None and len(bouts) > 0:
             hdf5_bouts.append(bouts)
             hdf5_labels.append(labels)
             log.info("Loaded %d bouts from %s", len(bouts), fpath.name)
+
+    _match_behaviours_by_name(recordings, numpy_datasets, config)
+    for ds in numpy_datasets:  # every label in use needs a class
+        mcfg.num_class = max(mcfg.num_class, int(ds.labels.max(initial=0)) + 1)
 
     # ── Assemble full dataset ─────────────────────────────────────────
     all_datasets: List = list(numpy_datasets)
@@ -185,10 +301,10 @@ def prepare_dataset(
         hdf5_ds = PoseDataset(
             data=X,
             labels=y,
-            # The bouts are already centred, aligned and padded. An empty list
-            # repeats none of that but lets PoseDataset reach its augmentation.
-            transform=[],
-            augmentation=aug_flags,
+            transform=dcfg.steps,
+            augmentation=config.augmentation,
+            center_node=dcfg.center_node,
+            head_node=dcfg.head_node,
             num_class=mcfg.num_class,
             T=dcfg.T2,
             C=dcfg.C,
@@ -269,6 +385,12 @@ def prepare_dataset(
         generator = torch.Generator().manual_seed(tcfg.seed)
         train_ds, val_ds = random_split(full_dataset, [n_train, n_val], generator=generator)
         val_ds = Subset(eval_dataset, val_ds.indices)
+        if (y_all[val_ds.indices] < 0).all():
+            # There would be no val_loss, which training needs to know when to stop.
+            raise ValueError(
+                "None of the labelled frames fell into the validation part. "
+                "Label more bouts, or raise val_split in the config."
+            )
     else:
         train_ds, val_ds = full_dataset, None
 
@@ -276,7 +398,7 @@ def prepare_dataset(
     # ideal_sample_no inflates the virtual epoch — rare classes get
     # proportionally more draws, matching the legacy ZebData behaviour.
     sampler = None
-    if tcfg.weighted_random_sampler and len(y_all) > 0 and tcfg.class_weights is None:
+    if tcfg.weighted_random_sampler and len(y_all) > 0:
         train_idx = (
             train_ds.indices
             if isinstance(train_ds, Subset)

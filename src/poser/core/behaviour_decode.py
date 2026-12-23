@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 import pandas as pd
 import torch
-from torch.utils.data import DataLoader, TensorDataset
 
 from .bout_detection import orthogonal_variance
 from .exceptions import CheckpointError
 from .io import read_coords
-from .preprocessing import preprocess_bouts
-from .schemas.training import DataConfig, ModelConfig, TrainingConfig
+from .preprocessing import fill_missing
+from .schemas.training import DataConfig, TrainingConfig
+from .scoring import class_names_from_checkpoint
 from .settings import resolve_device, settings
+
+if TYPE_CHECKING:
+    from .inference import Inference  # circular, see decode_behaviours
 
 log = logging.getLogger(__name__)
 
@@ -26,91 +29,132 @@ def decode_behaviours(
     checkpoint: str = "",
     config: Optional[TrainingConfig] = None,
     output_dir: str = "",
+    device: str = "auto",
 ) -> str:
-    """Classify the bouts in one pose file and save the predictions.
+    """Classify the bouts of every animal in one pose file and save them as a table.
 
     Args:
         pose_path: Pose file to read, in any format core.io recognises.
         checkpoint: Trained classifier checkpoint. Required.
-        config: Supplies the bout detection and preprocessing parameters.
-            None uses the DataConfig and ModelConfig defaults.
-        output_dir: Where to write the .npy. Empty writes beside pose_path.
+        config: Supplies the frame rate, and what the checkpoint does not store.
+        output_dir: Where to write the table. Empty writes beside pose_path.
+        device: Where to run, as core.settings.resolve_device takes it.
 
     Returns:
-        Path to the written predictions, or an empty string when no bouts
-        were detected.
+        Path to <stem>_bouts.csv, with one row per bout: animal, start, end (one past
+        the last frame), label and, if the checkpoint stores names, behaviour. An
+        empty string when no bouts were detected.
 
     Raises:
         CheckpointError: If checkpoint is empty.
+        ValueError: If no animal has the body points the decoder was trained on.
     """
+    # circular: inference imports poser.models, which imports _loader, which
+    # imports core.augmentation, so it cannot be reached at import time
+    from .inference import Inference
+
     data_cfg = config.data if config else DataConfig()
-    model_cfg = config.model if config else ModelConfig()
+    threshold = data_cfg.confidence_threshold
+    coords_data = read_coords(pose_path, confidence_threshold=threshold)
+    if not checkpoint:
+        raise CheckpointError(
+            "Decoding behaviour needs a trained decoder checkpoint. "
+            "Pass one as BatchJob(checkpoint=...)."
+        )
+    inference = Inference()
+    decoder = inference.model_load(Path(checkpoint), resolve_device(device), data_cfg)
+    inference.input_load(coords_data=coords_data)
+    fps = _choose_fps(data_cfg, decoder["fps"], pose_path, checkpoint)
 
-    coords_data = read_coords(pose_path)
-    x, y, ci_arr = _first_individual(coords_data)
+    tables, misfits = [], []
+    for individual, coords in coords_data.items():
+        inference.individual_select(individual)
+        try:
+            inference.input_adapt()
+        except ValueError as exc:
+            # DeepLabCut writes body points of no animal as one more individual.
+            misfits.append(exc)
+            log.warning("%s: %s is left out. %s", Path(pose_path).name, individual, exc)
+            continue
+        table = _decode_bouts(inference, coords, decoder["center_node"], fps, threshold)
+        found = len(table) or "no"
+        log.info("%s: %s bouts of %s", Path(pose_path).name, found, individual)
+        if len(table):
+            table.insert(0, "animal", individual)
+            tables.append(table)
+    if len(misfits) == len(coords_data):
+        raise misfits[0]
+    return _save_table(tables, checkpoint, pose_path, output_dir) if tables else ""
 
+
+def _choose_fps(
+    data_cfg: DataConfig, decoder_fps: int | None, pose_path: str, checkpoint: str
+) -> int:
+    """Return the rate set in the config, else the decoder's, else warn of a guess."""
+    if "fps" in data_cfg.model_fields_set:
+        return data_cfg.fps
+    if decoder_fps is not None:
+        return decoder_fps
+    log.warning(
+        "Assuming %d frames per second to find the bouts in %s, because neither "
+        "a config nor %s says how fast it was filmed. Set fps in a config if "
+        "that is wrong.",
+        data_cfg.fps,
+        Path(pose_path).name,
+        Path(checkpoint).name,
+    )
+    return data_cfg.fps
+
+
+def _decode_bouts(
+    inference: Inference,
+    coords: dict,
+    center_node: int,
+    fps: float,
+    confidence_threshold: float,
+) -> pd.DataFrame:
+    """Return start, end and label of every bout of the animal selected in inference."""
+    # np.array handles both shapes core.io returns: DataFrames from read_dlc,
+    # ndarrays from read_sleap and read_poser_coords.
+    x, y, ci = (np.array(coords[key]) for key in ("x", "y", "ci"))
     n_nodes = x.shape[0] if x.ndim >= 1 else 9
     n_frames = x.shape[1] if x.ndim == 2 else x.shape[0]
-
-    points = _points_from_coords(x, y, n_nodes, n_frames)
     bouts, *_ = orthogonal_variance(
-        points,
-        center_node=data_cfg.center_node,
-        fps=data_cfg.fps,
+        _points_from_coords(x, y, n_nodes, n_frames),
+        center_node=center_node,
+        fps=fps,
         n_nodes=n_nodes,
         # TrainingConfig has no amd_threshold field, so this stays the
         # orthogonal_variance default rather than becoming configurable.
         amd_threshold=2.0,
+        confidence_threshold=confidence_threshold,
+        ci=fill_missing(ci) if confidence_threshold else None,
     )
-    if not bouts:
-        return ""
+    table = pd.DataFrame(bouts, columns=["start", "end"])
+    if bouts:
+        # Decoders are trained on clips cut around the middle of a bout.
+        middles = [(start + end) // 2 for start, end in bouts]
+        batches = inference.iter_predictions(settings.inference_batch_size, middles)
+        table["label"] = np.concatenate(list(batches))
+    return table
 
-    egocentric = np.zeros((n_nodes, n_frames, 3))
-    egocentric[:, :, 0] = np.arange(n_frames)
-    egocentric[:, :, 1] = y if y.ndim == 2 else y.reshape(n_nodes, n_frames)
-    egocentric[:, :, 2] = x if x.ndim == 2 else x.reshape(n_nodes, n_frames)
-    if data_cfg.center_data:
-        # preprocess_bouts mirrors and rotates about the origin but does not
-        # centre, and decoders are trained on bouts centred on this node.
-        # NaN marks a missing detection: zeroed first, as the widget did, or
-        # one at the centre node would blank every node of its frame.
-        egocentric = np.nan_to_num(egocentric)
-        center = egocentric[data_cfg.center_node, :, 1:]
-        egocentric[:, :, 1:] = egocentric[:, :, 1:] - center[None, :, :]
 
-    padded, _ = preprocess_bouts(
-        egocentric,
-        pd.DataFrame(ci_arr),
-        bouts,
-        C=data_cfg.C,
-        T=data_cfg.T,
-        T2=data_cfg.T2,
-        fps=data_cfg.fps,
-        denominator=data_cfg.denominator,
-        # T_method decides how T is derived. Passing it matters: the
-        # preprocess_bouts default of "window" computes 2*int(fps/denominator),
-        # which is 0 for the DataConfig defaults.
-        T_method=data_cfg.T_method,
-        head_node=data_cfg.head_node,
+def _save_table(
+    tables: list[pd.DataFrame], checkpoint: str, pose_path: str, output_dir: str
+) -> str:
+    """Save the bouts of all animals as <stem>_bouts.csv and return its path."""
+    table = pd.concat(tables)
+    classes = class_names_from_checkpoint(
+        torch.load(checkpoint, map_location="cpu", weights_only=False)
     )
-
-    predictions = _predict(padded, model_cfg.architecture, checkpoint)
+    if classes is not None:
+        table["behaviour"] = table["label"].map(classes.names)
 
     pose_file = Path(pose_path)
     out_dir = Path(output_dir) if output_dir else pose_file.parent
-    out_path = out_dir / f"{pose_file.stem}_predictions.npy"
-    np.save(out_path, predictions)
+    out_path = out_dir / f"{pose_file.stem}_bouts.csv"
+    table.to_csv(out_path, index=False)
     return str(out_path)
-
-
-def _first_individual(coords_data: dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return x, y and ci for the first individual in the file.
-
-    np.array handles both shapes core.io returns: DataFrames from read_dlc,
-    ndarrays from read_sleap and read_poser_coords.
-    """
-    data = coords_data[next(iter(coords_data))]
-    return np.array(data["x"]), np.array(data["y"]), np.array(data["ci"])
 
 
 def _points_from_coords(
@@ -128,32 +172,3 @@ def _points_from_coords(
     return np.stack(
         [frame_idx, y.reshape(-1), x.reshape(-1)], axis=1
     ).astype(float)
-
-
-def _predict(padded: np.ndarray, architecture: str, checkpoint: str) -> np.ndarray:
-    """Run the classifier over the padded bouts and return one label each."""
-    if not checkpoint:
-        raise CheckpointError(
-            f"Decoding behaviour needs a trained {architecture} checkpoint. "
-            "Pass one as BatchJob(checkpoint=...)."
-        )
-
-    # circular: poser.models imports _loader, which imports core.augmentation,
-    # so this module cannot reach the registry at import time
-    from ..models.registry import load_model
-
-    device = resolve_device()
-    model = load_model(architecture, checkpoint, map_location=str(device))
-    model.eval().to(device)
-
-    loader = DataLoader(
-        TensorDataset(torch.tensor(padded, dtype=torch.float32)),
-        batch_size=settings.inference_batch_size,
-    )
-    preds = []
-    with torch.no_grad():
-        for (batch,) in loader:
-            out = model(batch.to(device))
-            preds.append(out.argmax(dim=1).cpu().numpy())
-
-    return np.concatenate(preds)

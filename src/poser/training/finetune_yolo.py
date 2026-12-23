@@ -71,7 +71,8 @@ def finetune_yolo(
         Path to an existing ``data.yaml``.  If ``None``, one is generated
         automatically via :func:`~poser.core.frame_export.build_yolo_data_yaml`.
     num_keypoints:
-        Number of body keypoints in the dataset.
+        Number of body keypoints in the dataset, written to the generated
+        ``data.yaml``.  An existing *data_yaml* already states it.
     num_classes:
         Number of object classes (usually 1 for single-species tracking).
     epochs:
@@ -87,7 +88,8 @@ def finetune_yolo(
     name:
         Run name sub-directory.
     device:
-        ``"auto"``, ``"cpu"``, ``"cuda"``, ``"mps"``, or GPU index string.
+        ``"cpu"``, ``"cuda"``, ``"mps"``, or GPU index string.  ``"auto"`` leaves
+        the choice to ultralytics: the first CUDA GPU, otherwise the CPU.
     freeze_backbone:
         Freeze backbone layers and fine-tune only the head.
     extra_kwargs:
@@ -144,15 +146,16 @@ def finetune_yolo(
         lr0=lr0,
         project=str(project),
         name=name,
-        device=device,
         freeze=freeze_layers,
-        kpt_shape=[num_keypoints, 3],  # x, y, visibility
     )
+    if device != "auto":  # ultralytics has no such device; without one it picks itself
+        train_kwargs["device"] = device
     train_kwargs.update(extra_kwargs or {})
 
     log.info("Starting YOLO fine-tuning: %s", train_kwargs)
     results = model.train(**train_kwargs)
 
-    run_dir = Path(project) / name
+    # Not project / name: ultralytics numbers the folder when that one already exists.
+    run_dir = model.trainer.save_dir
     log.info("Fine-tuning complete. Results in %s", run_dir)
     return run_dir

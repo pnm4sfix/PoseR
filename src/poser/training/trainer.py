@@ -22,13 +22,16 @@ from pathlib import Path
 from typing import Optional
 
 import lightning.pytorch as pl
+import torch
 from lightning.pytorch.callbacks import (
     Callback,
     EarlyStopping,
     LearningRateMonitor,
     ModelCheckpoint,
 )
+from torch.utils.data import DataLoader
 
+from poser.core.exceptions import TrainingError
 from poser.training.config import TrainingConfig
 
 log = logging.getLogger(__name__)
@@ -55,6 +58,31 @@ class _PrintEpochCallback(Callback):
                 except (TypeError, ValueError):
                     pass
         print("  ".join(parts), flush=True)
+
+
+def _find_learning_rate(
+    trainer: pl.Trainer,
+    model: pl.LightningModule,
+    train_loader: DataLoader,
+    val_loader: DataLoader | None,
+) -> None:
+    """Run Lightning's learning rate finder and give its choice to the model."""
+    from lightning.pytorch.tuner import Tuner  # lazy: only needed with auto_lr
+
+    # Store external loaders on model so val_dataloader() / train_dataloader()
+    # hooks return them if Lightning's LR-finder bypasses external sources.
+    if getattr(model, "_external_dataloaders", False):
+        model._ext_train_dl = train_loader
+        model._ext_val_dl = val_loader
+    tuner = Tuner(trainer)
+    tuner.lr_find(model, train_dataloaders=train_loader, val_dataloaders=val_loader)
+    # The finder writes its choice to model.learning_rate. The built-in
+    # model builds its optimiser from _optimiser_config instead, so the
+    # choice is copied there or fit would train at the old rate.
+    optimiser_config = getattr(model, "_optimiser_config", None)
+    if optimiser_config is not None:
+        optimiser_config.learning_rate = model.learning_rate
+    log.info("Auto LR: new learning_rate = %.2e", model.learning_rate)
 
 
 class PoseRTrainer:
@@ -95,46 +123,23 @@ class PoseRTrainer:
         *,
         ckpt_path: Optional[str | Path] = None,
     ) -> pl.Trainer:
-        """Train *model* using *train_loader* (and optional *val_loader*).
+        """Train model and return the Lightning trainer.
 
-        Parameters
-        ----------
-        model:
-            Any :class:`~lightning.pytorch.LightningModule`.
-        train_loader:
-            A :class:`torch.utils.data.DataLoader` for training data.
-        val_loader:
-            Optional validation dataloader.  When ``None``, callbacks that
-            monitor ``val_loss`` are automatically switched to ``train_loss``
-            so the trainer does not crash or silently skip checkpointing.
-        ckpt_path:
-            Resume from a checkpoint.
+        Args:
+            model: Any LightningModule.
+            train_loader: A DataLoader for training data.
+            val_loader: A DataLoader for validation data. Without it, callbacks that
+                monitor val_loss use train_loss.
+            ckpt_path: Resume from this checkpoint.
 
-        Returns
-        -------
-        trainer : pl.Trainer
-            The configured trainer after training completes.
+        Raises:
+            TrainingError: If the loss ended as NaN or infinite.
         """
         trainer = self._build_trainer(has_val=val_loader is not None)
         self._trainer = trainer
 
         if self.config.optimiser.auto_lr:
-            from lightning.pytorch.tuner import Tuner
-            # Store external loaders on model so val_dataloader() / train_dataloader()
-            # hooks return them if Lightning's LR-finder bypasses external sources.
-            if getattr(model, "_external_dataloaders", False):
-                model._ext_train_dl = train_loader
-                model._ext_val_dl = val_loader
-            tuner = Tuner(trainer)
-            tuner.lr_find(model, train_dataloaders=train_loader,
-                          val_dataloaders=val_loader)
-            # The finder writes its choice to model.learning_rate. The built-in
-            # model builds its optimiser from _optimiser_config instead, so the
-            # choice is copied there or fit would train at the old rate.
-            optimiser_config = getattr(model, "_optimiser_config", None)
-            if optimiser_config is not None:
-                optimiser_config.learning_rate = model.learning_rate
-            log.info("Auto LR: new learning_rate = %.2e", model.learning_rate)
+            _find_learning_rate(trainer, model, train_loader, val_loader)
 
         pl.seed_everything(self.config.trainer.seed, workers=True)
         trainer.fit(
@@ -143,6 +148,15 @@ class PoseRTrainer:
             val_dataloaders=val_loader,
             ckpt_path=str(ckpt_path) if ckpt_path else None,
         )
+        # EarlyStopping ends such a run without an error.
+        monitor = "train_loss" if val_loader is None else "val_loss"
+        loss = trainer.callback_metrics.get(monitor)
+        if loss is not None and not torch.isfinite(loss):
+            raise TrainingError(
+                f"{monitor} is {loss:.0f} after epoch {trainer.current_epoch}, so "
+                "last.ckpt is not usable. Check the training files for impossibly "
+                "large coordinates, or lower learning_rate in the config."
+            )
         return trainer
 
     def test(self, model: pl.LightningModule, test_loader) -> list:

@@ -33,12 +33,11 @@ from qtpy.QtWidgets import (
 )
 
 from poser.core.scoring import class_names_from_checkpoint
+from poser.core.session import SessionEntry
 
 log = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Class colour palette (up to 20 classes, cycling)
-# ---------------------------------------------------------------------------
+# From class 20 on, the colours start again from the first.
 _CLASS_COLORS = [
     "#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
     "#42d4f4", "#f032e6", "#bfef45", "#fabed4", "#469990",
@@ -46,10 +45,6 @@ _CLASS_COLORS = [
     "#808000", "#ffd8b1", "#000075", "#a9a9a9", "#ffffff",
 ]
 
-
-# ---------------------------------------------------------------------------
-# Run-length encoding helper
-# ---------------------------------------------------------------------------
 
 def _rle(labels: np.ndarray):
     """Return (starts, ends, values) via run-length encoding."""
@@ -61,10 +56,6 @@ def _rle(labels: np.ndarray):
     values = labels[starts]
     return starts, ends, values
 
-
-# ---------------------------------------------------------------------------
-# EthogramPanel
-# ---------------------------------------------------------------------------
 
 class EthogramPanel(QWidget):
     """Napari dock widget showing a colour-coded behaviour ethogram.
@@ -83,6 +74,7 @@ class EthogramPanel(QWidget):
     ):
         super().__init__()
         self._viewer = viewer
+        self._entry: SessionEntry | None = None  # the recording the rows are for
         # One name map per row: annotation labels and decoder classes are numbered
         # independently. label_names names both, as it did when they shared one.
         self._annotation_names: dict[int, str] = dict(label_names or {})
@@ -101,16 +93,11 @@ class EthogramPanel(QWidget):
         self._build_ui()
         self._viewer.dims.events.current_step.connect(self._on_frame_changed)
 
-    # ------------------------------------------------------------------
-    # UI
-    # ------------------------------------------------------------------
-
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(4, 4, 4, 4)
         root.setSpacing(4)
 
-        # ── Load controls ──────────────────────────────────────────────
         ctrl_grp = QGroupBox("Load Labels")
         ctrl_lay = QVBoxLayout(ctrl_grp)
 
@@ -144,7 +131,6 @@ class EthogramPanel(QWidget):
 
         root.addWidget(ctrl_grp)
 
-        # ── Legend ─────────────────────────────────────────────────────
         self._ann_legend = _LegendWidget(self._annotation_names)
         self._pred_legend = _LegendWidget(self._prediction_names)
         for title, legend in (
@@ -156,7 +142,6 @@ class EthogramPanel(QWidget):
             legend_row.addWidget(legend, 1)
             root.addLayout(legend_row)
 
-        # ── Matplotlib canvas ─────────────────────────────────────────
         try:
             from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
             from matplotlib.figure import Figure
@@ -181,7 +166,6 @@ class EthogramPanel(QWidget):
             err_lbl.setStyleSheet("color: orange; font-size: 10px;")
             root.addWidget(err_lbl)
 
-        # ── Live frame status strip ────────────────────────────────────
         self._frame_status = QLabel("Frame —")
         self._frame_status.setStyleSheet(
             "font-size: 11px; font-family: monospace; "
@@ -211,10 +195,6 @@ class EthogramPanel(QWidget):
         self._fig.subplots_adjust(
             left=0.12, right=0.99, top=0.97, bottom=0.18, hspace=0.08
         )
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def load_predictions(
         self,
@@ -262,6 +242,25 @@ class EthogramPanel(QWidget):
             checkpoint,
             dict(zip(labels_present.tolist(), frame_counts.tolist())),
         )
+        self._refresh()
+
+    def show_entry(self, entry: SessionEntry | None) -> None:
+        """Drop the predictions and the browsed labels of the recording shown before.
+
+        Labels sent by the Annotation panel stay, as that panel replaces them itself.
+        """
+        previous, self._entry = self._entry, entry
+        # Files browsed before any recording was open may be for this one.
+        if previous is None or entry is previous:
+            return
+        if self._predictions is not None:
+            log.info("Dropped the predictions of %s", previous.stem)
+            self._predictions = None
+            self._pred_label.setText("None yet; the last ones were for another file.")
+        if self._annotations is not None and not self._annotations_from_panel:
+            log.info("Dropped the labels browsed for %s", previous.stem)
+            self._annotations = None
+            self._ann_label.setText("None yet; the last ones were for another file.")
         self._refresh()
 
     def load_annotations(self, annotations: np.ndarray | None) -> None:
@@ -334,10 +333,6 @@ class EthogramPanel(QWidget):
         self._pred_legend.update_names(self._prediction_names)
         self._refresh()
 
-    # ------------------------------------------------------------------
-    # Browse slots
-    # ------------------------------------------------------------------
-
     def _on_browse_annotations(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self, "Select *_labels.npy", "",
@@ -396,7 +391,7 @@ class EthogramPanel(QWidget):
                 base = p.parent / (p.stem[: -len(suffix)] + "_schema.json")
                 if base.exists():
                     try:
-                        with open(base) as fh:
+                        with open(base, encoding="utf-8") as fh:
                             raw = json.load(fh)
                         names = {int(k): v for k, v in raw.items()}
                         log.info("Loaded class names from %s: %s", base, names)
@@ -411,10 +406,6 @@ class EthogramPanel(QWidget):
                     return None
         log.debug("No class-name schema found for %s; the row keeps its names", p)
         return None
-
-    # ------------------------------------------------------------------
-    # Redraw
-    # ------------------------------------------------------------------
 
     def _refresh(self) -> None:
         log.debug(
@@ -450,7 +441,7 @@ class EthogramPanel(QWidget):
 
         # Cursor
         try:
-            frame = float(self._viewer.dims.current_step[0])
+            frame = float(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Could not read the viewer frame; cursor drawn at frame 0",
@@ -508,10 +499,6 @@ class EthogramPanel(QWidget):
                 color = _CLASS_COLORS[cls_id % len(_CLASS_COLORS)]
             ax.broken_barh(runs, (0.05, 0.90), facecolors=color, edgecolors="none")
 
-    # ------------------------------------------------------------------
-    # Frame cursor sync + live status
-    # ------------------------------------------------------------------
-
     def _label_name(self, cls_id: int, names: dict[int, str]) -> str:
         """Return the name of cls_id in names (its row's), with colour markup."""
         if cls_id < 0:
@@ -522,7 +509,7 @@ class EthogramPanel(QWidget):
 
     def _update_frame_status(self) -> None:
         try:
-            frame = int(self._viewer.dims.current_step[0])
+            frame = round(self._viewer.dims.point[0])
         except Exception:
             log.debug(
                 "Could not read the viewer frame; status shows frame 0", exc_info=True
@@ -549,7 +536,7 @@ class EthogramPanel(QWidget):
         if self._canvas is None or not self._cursor_lines:
             return
         try:
-            frame = float(self._viewer.dims.current_step[0])
+            frame = float(self._viewer.dims.point[0])
             for line in self._cursor_lines:
                 line.set_xdata([frame, frame])
             self._canvas.draw_idle()
@@ -560,10 +547,6 @@ class EthogramPanel(QWidget):
                 exc_info=True,
             )
 
-
-# ---------------------------------------------------------------------------
-# Legend widget
-# ---------------------------------------------------------------------------
 
 class _LegendWidget(QWidget):
     """Small row of colour swatches → class name labels."""

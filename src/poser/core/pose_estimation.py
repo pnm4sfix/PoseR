@@ -9,16 +9,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from itertools import islice
 from pathlib import Path
 
 import cv2
+import dask.array as da
 import numpy as np
 import pandas as pd
 import torch
 import zarr
+from scipy.optimize import linear_sum_assignment
 
-from .schemas.pose_estimation import FrameKeypoints, InferenceMode
+from .schemas.pose_estimation import NO_ID, FrameKeypoints, InferenceMode
+from .video import TIFF_SUFFIXES, read_video
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +36,8 @@ YOLO_PRETRAINED = (
     "yolo11l-pose.pt",
     "yolo11x-pose.pt",
 )
+# At least so many frames are looked at to find the brightest value of a recording.
+SAMPLE_FRAMES = 16
 
 
 class PoseEstimator:
@@ -39,7 +45,7 @@ class PoseEstimator:
 
     def __init__(self) -> None:
         self._model = None
-        self._source = None  # video Path, or an open zarr array
+        self._source = None  # video Path, an open zarr array, or a TIFF as dask array
         self._camera = 0
         self._n_frames = 0
 
@@ -74,14 +80,14 @@ class PoseEstimator:
         self._model = YOLO(source).to(device)
 
     def input_load(self, path: str | Path, camera: int = 0) -> int:
-        """Open a video file or zarr array without reading its frames.
+        """Open a video file, TIFF stack or zarr array without reading its frames.
 
         Frames are read later, one at a time, by iter_frames, so memory use
         does not grow with video length.
 
         Args:
-            path: A video file, or a zarr array store shaped (frames, H, W),
-                (frames, H, W, C) or (frames, cameras, H, W, C).
+            path: A video file, a TIFF stack, or a zarr array store shaped
+                (frames, H, W), (frames, H, W, C) or (frames, cameras, H, W, C).
             camera: Which camera of a 5-D zarr array to use. Ignored otherwise.
 
         Returns:
@@ -90,8 +96,8 @@ class PoseEstimator:
 
         Raises:
             FileNotFoundError: If path does not exist.
-            ValueError: If the video cannot be opened, the zarr array has an
-                unsupported shape, or camera is out of range.
+            ValueError: If the video cannot be opened, the zarr array or TIFF
+                has an unsupported shape, or camera is out of range.
         """
         path = Path(path)
         if not path.exists():
@@ -110,6 +116,10 @@ class PoseEstimator:
                     f"{source.shape[1]} cameras (0 to {source.shape[1] - 1})."
                 )
             n_frames = int(source.shape[0])
+        elif path.suffix.lower() in TIFF_SUFFIXES:
+            # OpenCV would read only the first page.
+            source = read_video(path)
+            n_frames = len(source)
         else:
             cap = cv2.VideoCapture(str(path))
             try:
@@ -132,7 +142,9 @@ class PoseEstimator:
         A video yields (H, W, 3) BGR frames as OpenCV decodes them. A zarr
         array yields (H, W) or (H, W, C) frames, from the chosen camera when it
         has a camera axis. It is read one chunk at a time, so each chunk is
-        decompressed once rather than once per frame.
+        decompressed once rather than once per frame. A TIFF stack yields
+        (H, W) or (H, W, 3) BGR frames. Arrays that are not 8-bit are scaled
+        to 8 bit, every frame by the same factor.
 
         Raises:
             RuntimeError: If input_load has not been called.
@@ -151,6 +163,14 @@ class PoseEstimator:
                 cap.release()
             return
 
+        factor = _find_factor_to_8_bit(self._source, self._camera)
+        if isinstance(self._source, da.Array):
+            for block in self._source.blocks.ravel():
+                frames = _scale_to_8_bit(np.asarray(block), factor)
+                # YOLO expects the colours in OpenCV's order, a TIFF holds RGB.
+                yield from frames[..., ::-1] if frames.ndim == 4 else frames
+            return
+
         chunk_len = self._source.chunks[0]
         for start in range(0, self._n_frames, chunk_len):
             stop = min(start + chunk_len, self._n_frames)
@@ -158,7 +178,7 @@ class PoseEstimator:
                 block = self._source[start:stop, self._camera]
             else:
                 block = self._source[start:stop]
-            yield from np.ascontiguousarray(block, dtype=np.uint8)
+            yield from _scale_to_8_bit(block, factor)
 
     def iter_keypoints(
         self,
@@ -196,13 +216,16 @@ class PoseEstimator:
                 # persist=False on a video's first frame starts a fresh tracker,
                 # so IDs carry from frame to frame but never between videos.
                 results = self._model.track(frame, persist=index > 0, **options)
-                yield self._keypoints_from_result(results[0], index)
+                # One animal needs no ID, and stays one when the tracker loses it.
+                yield _keypoints_from_result(
+                    results[0], index, has_track_ids=max_individuals > 1
+                )
         
         if mode == InferenceMode.PREDICT:
             start = 0
             while batch := list(islice(frames, batch_size)):
                 for offset, result in enumerate(self._model.predict(batch, **options)):
-                    yield self._keypoints_from_result(result, start + offset)
+                    yield _keypoints_from_result(result, start + offset)
                 start += len(batch)
 
     @staticmethod
@@ -213,7 +236,8 @@ class PoseEstimator:
 
         Individuals are named ind1, ind2, … in the order they first appear,
         since raw IDs count from 0 in predict mode and from 1 in track mode.
-        Frames where an animal was not found stay NaN.
+        Frames where an animal was not found stay NaN. The tracker gives an
+        animal its ID only after a few frames; those frames are added to it.
 
         Args:
             records: One per video frame, in frame order, as iter_keypoints
@@ -228,8 +252,10 @@ class PoseEstimator:
         n_nodes = max((record.xy.shape[1] for record in records), default=0)
         coords: dict[str, dict[str, np.ndarray]] = {}
         names: dict[int, str] = {}  # raw ID -> ind1, ind2, …
-        for record in records:
+        for record in _fill_missing_ids(records):
             for p, raw_id in enumerate(record.ids.tolist()):
+                if raw_id == NO_ID:
+                    continue
                 if raw_id not in names:
                     names[raw_id] = f"ind{len(names) + 1}"
                     coords[names[raw_id]] = {
@@ -290,34 +316,88 @@ class PoseEstimator:
             "node": np.concatenate(all_node),
         }
 
-    @staticmethod
-    def _keypoints_from_result(result, frame: int) -> FrameKeypoints:
-        """Convert one frame's YOLO result into numpy keypoints.
 
-        Args:
-            result: One ultralytics Results object, covering a single frame.
-            frame: Index of that frame in the video. YOLO cannot know it,
-                because it is handed bare arrays.
-        """
-        # Using .cpu() for avoiding crashing program on gpu
-        result = result.cpu().numpy()
-        kp = result.keypoints
-        if kp is None:
-            return FrameKeypoints(
-                frame=frame,
-                xy=np.empty((0, 0, 2), dtype=np.float32),
-                conf=np.empty((0, 0), dtype=np.float32),
-                ids=np.empty(0, dtype=np.int64),
-            )
-        xy = kp.xy.astype(np.float32)
-        # A model trained without per-point visibility gives no confidence.
-        if kp.conf is not None:
-            conf = kp.conf.astype(np.float32)
-        else:
-            conf = np.ones(xy.shape[:2], dtype=np.float32)
-        # Only track mode assigns IDs, and not on every frame.
-        if result.boxes is not None and result.boxes.id is not None:
-            ids = result.boxes.id.astype(np.int64)
-        else:
-            ids = np.arange(xy.shape[0], dtype=np.int64)
-        return FrameKeypoints(frame=frame, xy=xy, conf=conf, ids=ids)
+def _keypoints_from_result(
+    result, frame: int, has_track_ids: bool = False
+) -> FrameKeypoints:
+    """Convert one frame's YOLO result into numpy keypoints.
+
+    Args:
+        result: One ultralytics Results object, covering a single frame.
+        frame: Index of that frame in the video. YOLO cannot know it,
+            because it is handed bare arrays.
+        has_track_ids: Use the tracker's IDs, instead of numbering the
+            animals from 0.
+    """
+    # Using .cpu() for avoiding crashing program on gpu
+    result = result.cpu().numpy()
+    kp = result.keypoints
+    if kp is None:
+        return FrameKeypoints(
+            frame=frame,
+            xy=np.empty((0, 0, 2), dtype=np.float32),
+            conf=np.empty((0, 0), dtype=np.float32),
+            ids=np.empty(0, dtype=np.int64),
+        )
+    xy = kp.xy.astype(np.float32)
+    # A model trained without per-point visibility gives no confidence.
+    if kp.conf is not None:
+        conf = kp.conf.astype(np.float32)
+    else:
+        conf = np.ones(xy.shape[:2], dtype=np.float32)
+    if not has_track_ids:
+        ids = np.arange(xy.shape[0], dtype=np.int64)
+    elif result.boxes is not None and result.boxes.id is not None:
+        ids = result.boxes.id.astype(np.int64)
+    else:
+        ids = np.full(xy.shape[0], NO_ID, dtype=np.int64)
+    return FrameKeypoints(frame=frame, xy=xy, conf=conf, ids=ids)
+
+
+def _fill_missing_ids(records: list[FrameKeypoints]) -> list[FrameKeypoints]:
+    """Give animals without an ID the ID of the nearest animal in the frame after.
+
+    Going from the last frame to the first carries an ID back through several
+    frames. An animal with no match in the frame after keeps NO_ID.
+    """
+    filled = []
+    for record in reversed(records):
+        if filled and NO_ID in record.ids:
+            after = filled[-1]
+            known = after.ids != NO_ID
+            if known.any():
+                offsets = record.xy[:, None] - after.xy[known]  # (P, animals, K, 2)
+                distances = np.linalg.norm(offsets, axis=-1).mean(axis=-1)
+                # Two animals never get the same ID.
+                found, nearest = linear_sum_assignment(distances)
+                ids = record.ids.copy()
+                ids[found] = after.ids[known][nearest]
+                record = replace(record, ids=ids)
+        filled.append(record)
+    return filled[::-1]
+
+
+def _find_factor_to_8_bit(source: zarr.Array | da.Array, camera: int) -> float:
+    """Find what to multiply a recording by; 1 when it is 8-bit already.
+
+    Values from 0 to 1 are multiplied by 255. Otherwise the brightest value
+    in a sample of frames spread over the recording becomes 255.
+    """
+    if source.dtype == np.uint8:
+        return 1.0
+    step = max(1, source.shape[0] // SAMPLE_FRAMES)
+    if source.ndim == 5:
+        sample = source[::step, camera]
+    else:
+        sample = source[::step]
+    # A single infinite value would make all the others black.
+    sample = np.nan_to_num(np.asarray(sample), posinf=0)
+    return 255.0 / float(sample.max(initial=1))
+
+
+def _scale_to_8_bit(frames: np.ndarray, factor: float) -> np.ndarray:
+    """Multiply frames by factor as uint8; frames that are uint8 stay as they are."""
+    if frames.dtype != np.uint8:
+        # A frame outside the sample can be brighter than 255 after scaling.
+        frames = np.clip(np.rint(np.nan_to_num(frames) * np.float32(factor)), 0, 255)
+    return np.ascontiguousarray(frames, dtype=np.uint8)

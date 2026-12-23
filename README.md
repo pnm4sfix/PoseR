@@ -33,11 +33,12 @@ conda activate PoseR
 
 ### 2. Install PyTorch with GPU support
 
-PyTorch must be installed **before** PoseR, otherwise pip may resolve a CPU-only build.
+Install PyTorch **before** PoseR, otherwise pip may resolve a CPU-only build.
+Or skip this step and run `poser install-torch` after step 3: it finds your graphics card and installs the build that fits it.
 
 **GPU (CUDA 12.6 — most current NVIDIA drivers):**
 ```bash
-pip install torch torchvision --extra-index-url https://download.pytorch.org/whl/cu126
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 ```
 
 **Other CUDA versions** — pick the matching tag from https://pytorch.org/get-started/locally/  
@@ -50,14 +51,14 @@ pip install torch torchvision
 
 ### 3. Install PoseR
 
-**Latest development branch from GitHub (recommended):**
+**Latest version from GitHub (recommended):**
 ```bash
-pip install "git+https://github.com/pnm4sfix/PoseR.git@multianimal"
+pip install "git+https://github.com/pnm4sfix/PoseR.git"
 ```
 
 **Editable install (for development):**
 ```bash
-git clone -b multianimal https://github.com/pnm4sfix/PoseR.git
+git clone https://github.com/pnm4sfix/PoseR.git
 cd PoseR
 pip install -e .
 ```
@@ -75,14 +76,14 @@ Then open the PoseR panels from the **Plugins** menu.
 
 ## Quick start
 
-https://github.com/pnm4sfix/PoseR/blob/generalise-species/docs/QuickStart.md
+The [User Guide](https://github.com/pnm4sfix/PoseR/blob/main/docs/UserGuide.md) has a short recipe for every step, in napari, in the terminal and in Python.
 
 ## Feature Status
 
 ### Data Panel
 - [x] Add video files to session
 - [x] Add pose files to session (DLC `.h5`, DLC `.csv`, PoseR `.h5`, SLEAP `.h5`)
-- [x] Add a folder of matched video + pose file pairs
+- [x] Add a folder of pose files
 - [x] **Add zarr array store as video** (multi-camera: splits axis-1 into one layer per camera)
 - [x] Activate session entry — loads video and pose layers into napari
 - [x] Lazy video loading via pyav + dask (no RAM spike on open)
@@ -92,23 +93,23 @@ https://github.com/pnm4sfix/PoseR/blob/generalise-species/docs/QuickStart.md
 - [ ] Progress bar during video load
 
 ### Inference Panel
-- [x] Pose estimation mode (YOLO-based; bundled zebrafish model + custom `.pt`)
+- [x] Pose estimation mode (YOLO-based; zebrafish, fly and mouse models, downloaded on first use, + custom `.pt`)
 - [x] Run pose estimation on active session entry
 - [x] **Zarr video inference** — chunk-aligned decompression, predict and track modes
 - [x] Batch pose estimation across all session entries
 - [x] Behaviour decoding mode (ST-GCN skeleton-graph model)
 - [x] Run behaviour prediction on active session entry
 - [x] Batch behaviour prediction across all session entries
-- [x] Export predictions (CSV / HDF5)
+- [x] Export predictions (NPY + CSV, JSON)
 - [ ] GPU device selector
 
 ### Annotation Panel
-- [x] Manage behaviour label set (add / edit / remove)
+- [x] Manage behaviour label set (add / remove)
 - [x] Navigate detected bouts (prev / next)
 - [x] Assign label to selected bout
 - [x] Bout-level statistics table
-- [x] Export annotations (CSV / HDF5)
-- [ ] Auto-populate labels from active session entry on load
+- [x] Export annotations as training data (NPY + JSON)
+- [x] Auto-populate labels from active session entry on load
 
 ### Analysis Panel
 - [x] Bout detection — orthogonal movement method
@@ -118,7 +119,7 @@ https://github.com/pnm4sfix/PoseR/blob/generalise-species/docs/QuickStart.md
 - [x] Manual bout marking (set start / end frame)
 - [x] Bout list with napari frame-jump on selection
 - [x] Export frame slices as images
-- [ ] Ethogram visualisation (1-D time series viewer)
+- [x] Ethogram visualisation (1-D time series viewer, in the Ethogram panel)
 
 ### Training Panel
 - [x] Specify training data files manually
@@ -127,7 +128,7 @@ https://github.com/pnm4sfix/PoseR/blob/generalise-species/docs/QuickStart.md
 - [x] Start / stop training subprocess
 - [x] Live training log stream in panel
 - [ ] Fine-tune from a pretrained checkpoint
-- [ ] Evaluate / test a trained model
+- [x] Evaluate a trained model against hand labels (in the Metrics panel)
 
 ## Contributing
 

@@ -35,15 +35,21 @@ from poser.core.scoring import (
     class_names_from_checkpoint,
     class_names_from_config,
     labelled_bouts,
+    read_labelled_frames,
     save_score_csv,
     score_bouts,
 )
-from poser.core.session import SessionManager
+from poser.core.session import SessionEntry, SessionManager
 from poser.core.settings import resolve_output_dir
 
 log = logging.getLogger(__name__)
 
 _COUNTS, _PERCENT = "Counts", "% of true class"
+_NOTHING_SCORED = "Load predictions, hand labels and class names."
+_NO_NAMES = (
+    "None yet. The decoder_config.yml the decoder was trained with, or a "
+    ".ckpt that stores its class names."
+)
 _TABLE_COLUMNS = ("Class", "Precision", "Recall", "F1", "Support")
 
 
@@ -66,6 +72,7 @@ class MetricsPanel(QWidget):
         super().__init__()
         self._viewer = viewer
         self._session = session
+        self._entry: SessionEntry | None = None  # the recording the inputs are for
         self._predictions: np.ndarray | None = None
         self._predictions_path: Path | None = None  # None when sent by Inference
         self._bouts: list[LabelledBout] | None = None
@@ -81,7 +88,7 @@ class MetricsPanel(QWidget):
 
         self._score_button = QPushButton("Score")
         layout.addWidget(self._score_button)
-        self._summary = QLabel("Load predictions, hand labels and class names.")
+        self._summary = QLabel(_NOTHING_SCORED)
         self._summary.setWordWrap(True)
         self._summary.setStyleSheet("font-weight: bold;")
         layout.addWidget(self._summary)
@@ -138,17 +145,14 @@ class MetricsPanel(QWidget):
             )
         )
         self._labels_label = QLabel(
-            "None yet. The *_classification.h5 file with the hand-labelled bouts, "
-            "not the pose .h5."
+            "None yet. The *_labels.npy file that Save Training Data writes in the "
+            "Annotation panel, or a *_classification.h5 file."
         )
         self._labels_button = QPushButton("Browse…")
         layout.addLayout(
             _input_row("Hand labels:", self._labels_label, self._labels_button)
         )
-        self._names_label = QLabel(
-            "None yet. The decoder_config.yml the decoder was trained with, or a "
-            ".ckpt that stores its class names."
-        )
+        self._names_label = QLabel(_NO_NAMES)
         self._names_button = QPushButton("Browse…")
         layout.addLayout(
             _input_row("Class names:", self._names_label, self._names_button)
@@ -162,6 +166,40 @@ class MetricsPanel(QWidget):
         self._score_button.clicked.connect(self._on_score_clicked)
         self._view_combo.currentIndexChanged.connect(self._on_view_changed)
         self._export_button.clicked.connect(self._on_export_clicked)
+
+    def show_entry(self, entry: SessionEntry | None) -> None:
+        """Drop the predictions, hand labels and scores of the recording before."""
+        previous, self._entry = self._entry, entry
+        # Files browsed before any recording was open may be for this one.
+        if previous is None or entry is previous:
+            return
+        if self._predictions is None and self._bouts is None:
+            return
+        log.info("Dropped the inputs and scores of %s", previous.stem)
+        self._predictions = None
+        self._predictions_path = None
+        self._predictions_label.setText(
+            "None yet for this file. Run Predict in the Inference panel, or pick its "
+            "*_predictions.npy file."
+        )
+        self._bouts = None
+        self._labels_label.setText(
+            "None yet for this file. Pick its *_labels.npy or *_classification.h5 file."
+        )
+        self._clear_score()
+        self._status.append(
+            "Another file is active, so the predictions and hand labels of the one "
+            "before were taken out."
+        )
+
+    def _clear_score(self) -> None:
+        """Take the last score off the panel."""
+        self._score = None
+        self._summary.setText(_NOTHING_SCORED)
+        self._table.setRowCount(0)
+        self._figure.clear()
+        self._canvas.draw()
+        self._export_button.setEnabled(False)
 
     def load_predictions(
         self, predictions: np.ndarray, checkpoint: Path | None = None
@@ -192,6 +230,11 @@ class MetricsPanel(QWidget):
             log.debug("Class names stored in %s: %s", checkpoint, classes)
             if classes is not None:
                 self._set_classes(classes, f"From {Path(checkpoint).name}")
+            else:
+                # The names of the decoder before would give a wrong score.
+                self._classes = None
+                self._names_label.setText(_NO_NAMES)
+                self._clear_score()
         self._score_if_ready()
 
     def _classes_from_checkpoint(self, checkpoint: Path) -> ClassNames | None:
@@ -234,23 +277,31 @@ class MetricsPanel(QWidget):
             self,
             "Select hand labels",
             "",
+            "Training labels (*_labels.npy);;"
             "Classification files (*classification*.h5);;All .h5 files (*.h5)",
         )
         log.debug("Hand labels file dialog: %s", path or "cancelled")
         if not path:
             return
         name = Path(path).name
+        from_annotation = name.endswith("_labels.npy")
         try:
-            self._bouts = labelled_bouts(read_classification_h5(path))
+            if from_annotation:
+                self._bouts = read_labelled_frames(Path(path))
+            else:
+                self._bouts = labelled_bouts(read_classification_h5(path))
         except Exception as exc:
             # Usually the wrong .h5: pose files share the extension. A plain
             # message helps more than the reader's traceback, which is logged.
             log.warning("Could not read hand labels from %s", path, exc_info=exc)
+            if from_annotation:
+                self._status.append(f"Could not read hand labels from {name}: {exc}")
+                return
             hint = " It is a pose file." if "poser_coords" in name else ""
             self._status.append(
-                f"{name} is not a classification file of hand-labelled bouts."
+                f"{name} is not a file of hand-labelled bouts."
                 f"{hint} Pick the one saved when the bouts were labelled, "
-                "usually <video>_classification.h5."
+                "usually <name>_labels.npy or <video>_classification.h5."
             )
             return
         self._labels_label.setText(f"{name}: {len(self._bouts)} bouts.")
@@ -293,6 +344,13 @@ class MetricsPanel(QWidget):
                 classes = class_names_from_config(path)
             except Exception as exc:
                 self._show_error(f"Could not read class names from {path.name}", exc)
+                return
+            if classes is None:
+                log.warning("%s names no behaviours", path)
+                self._status.append(
+                    f"{path.name} names no behaviours. Pick the .ckpt file of the "
+                    "decoder, or write the names into behaviour_schema in the config."
+                )
                 return
         log.info("Read class names from %s", path)
         self._classes_browsed = True

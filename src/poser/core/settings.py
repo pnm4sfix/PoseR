@@ -6,7 +6,7 @@ Experiment parameters belong in TrainingConfig instead.
 
 Every field is read from a POSER_-prefixed environment variable, so
 
-    POSER_INFERENCE_BATCH_SIZE=64 poser batch ...
+    POSER_INFERENCE_BATCH_SIZE=8 poser batch ...
 
 overrides the default for that run. Import the module-level ``settings``
 rather than constructing Settings, so one object is shared process-wide.
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     )
 
     inference_batch_size: int = Field(
-        16,
+        64,
         ge=1,
         description="Clips per forward pass during behaviour decoding. "
         "Lower it if inference runs out of GPU memory.",
@@ -100,13 +100,27 @@ class Settings(BaseSettings):
 settings = Settings()
 
 
-def resolve_device() -> torch.device:
+def resolve_device(requested: str = "auto") -> torch.device:
     """Return the device inference should run on.
 
-    Honours settings.device, and on "auto" prefers cuda, then Apple's mps,
-    then cpu. Picking cuda-or-cpu alone silently lands on cpu for every Apple
-    Silicon machine, which costs roughly a factor of two.
+    Honours requested, then settings.device, and when both are "auto" prefers
+    cuda, then Apple's mps, then cpu. Picking cuda-or-cpu alone silently lands on
+    cpu for every Apple Silicon machine, which costs roughly a factor of two.
+
+    Raises:
+        ValueError: If this computer has no device called requested.
     """
+    requested = str(requested).strip().lower()  # str: a torch.device works too
+    if requested != "auto":
+        try:
+            torch.empty(1, device=requested)
+        except (AssertionError, RuntimeError) as exc:  # torch raises either
+            raise ValueError(
+                f"This computer has no device {requested!r} that PyTorch can use. "
+                "Use 'auto' to let PoseR choose, or 'cpu', which always works."
+            ) from exc
+        log.info("Using device %s, as asked", requested)
+        return torch.device(requested)
     requested = settings.device.strip().lower()
     if requested != "auto":
         log.info("Using device %s, as POSER_DEVICE asks", requested)
