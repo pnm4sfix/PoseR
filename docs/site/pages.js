@@ -4,6 +4,7 @@
 /** What the menu calls the folders of the docs, in its order. */
 const GROUPS = {
   tutorials: "Start",
+  views: "At a glance",
   guides: "Guides",
   explanation: "How it works",
   reference: "Look something up",
@@ -22,9 +23,10 @@ const GROUPS = {
 /**
  * Load index.md and every page that it links to.
  *
+ * @param {Page[]} views Pages that write themselves from all others, see views.js.
  * @returns {Promise<Page[]>} In the order of the menu.
  */
-export async function loadPages() {
+export async function loadPages(views = []) {
   const start = await loadPage("index.md", "What PoseR can do");
   start.group = GROUPS.tutorials;
   const labels = new Map();
@@ -34,6 +36,7 @@ export async function loadPages() {
   const pages = await Promise.all(
     [...labels].map(([path, label]) => loadPage(path, label)),
   );
+  pages.push(...views);
   const groups = Object.values(GROUPS);
   pages.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group));
   return [start, ...pages];

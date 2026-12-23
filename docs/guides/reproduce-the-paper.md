@@ -70,7 +70,7 @@ python score.py
 
 After some messages it prints:
 
-```
+```text
 177 clips, accuracy 0.904
               precision    recall  f1-score   support
 

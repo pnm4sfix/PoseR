@@ -60,7 +60,7 @@ You can open `filelist.txt` in a text editor before the second step and delete t
 
 ## What is written
 
-```
+```text
 results/
   fish01_bouts.csv      one row per bout
   fish02_bouts.csv

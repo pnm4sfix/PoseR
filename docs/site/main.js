@@ -4,6 +4,9 @@ import { attachMenuButton, attachThemeButton } from "./header.js";
 import { writePage } from "./markdown.js";
 import { writeContents, writeMenu, writeNeighbours } from "./menu.js";
 import { loadPages, readAddress } from "./pages.js";
+import { attachSearch } from "./search.js";
+import { VIEWS } from "./views.js";
+import { explainWords } from "./words.js";
 
 const main = document.querySelector("main");
 let pages = [];
@@ -15,12 +18,13 @@ function showPage() {
   if (main.firstElementChild?.dataset.page !== page.name) {
     present.abort();
     present = new AbortController();
-    const article = writePage(page, pages);
-    article.append(writeNeighbours(page, pages));
+    const article = page.write ? page.write(pages) : writePage(page, pages);
+    if (page.text) article.append(writeNeighbours(page, pages));
     main.replaceChildren(article);
     document.title = page === pages[0] ? "PoseR" : `${page.label} | PoseR`;
     writeMenu(page, pages);
     writeContents(page, article, present.signal);
+    if (page.text) explainWords(article, pages, present.signal);
     drawFigures(article, present.signal);
   }
   const target = heading && document.getElementById(heading);
@@ -55,11 +59,12 @@ async function drawFigures(article, signal) {
 }
 
 try {
-  pages = await loadPages();
+  pages = await loadPages(VIEWS);
   attachThemeButton();
   attachMenuButton();
   addEventListener("hashchange", showPage);
   showPage();
+  attachSearch(pages);
 } catch (error) {
   console.error(error);
   main.innerHTML =

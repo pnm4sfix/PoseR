@@ -45,15 +45,16 @@ export function writeContents(page, article, signal) {
   signal.addEventListener("abort", () => watcher.disconnect());
 }
 
-/** Link to the page before this one and to the next. */
+/** Link to the page before this one and to the next, without the overviews. */
 export function writeNeighbours(page, pages) {
-  const place = pages.indexOf(page);
+  const texts = pages.filter(({ text }) => text);
+  const place = texts.indexOf(page);
   const box = document.createElement("nav");
   box.className = "neighbours";
   box.setAttribute("aria-label", "Before and next");
   for (const [other, word] of [
-    [pages[place - 1], "Before"],
-    [pages[place + 1], "Next"],
+    [texts[place - 1], "Before"],
+    [texts[place + 1], "Next"],
   ]) {
     if (!other) continue;
     const link = writeLink(other);
