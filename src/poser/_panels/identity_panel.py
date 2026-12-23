@@ -296,10 +296,15 @@ class IdentityPanel(QWidget):
 
     def _on_trained(self, layers: IdentityLayers) -> None:
         layers.show_heads()
-        doubtful = len(layers.project.list_doubtful())
+        if doubtful := len(layers.project.list_doubtful()):
+            advice = (
+                f"{doubtful} of them may be wrong. Check them from the top of the "
+                "list, then train again."
+            )
+        else:
+            advice = "none looks doubtful. Now you can export them."
         self._runner.say(
-            f"{layers.entry.stem}: the pieces have names now, and {doubtful} of them "
-            "may be wrong. Check them from the top of the list, then train again."
+            f"{layers.entry.stem}: the pieces have names now, and {advice}"
         )
         if layers is self._layers:
             self._piece = None

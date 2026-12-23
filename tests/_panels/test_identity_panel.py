@@ -200,6 +200,23 @@ def test_after_training_the_doubtful_pieces_are_listed(panel, qtbot, monkeypatch
     assert [line.split(" ·")[0] for line in lines] == ["A1 0.20", "A3 0.50", "A3 0.90"]
 
 
+def test_after_a_training_without_doubt_the_panel_says_what_is_left(
+    panel, qtbot, monkeypatch
+):
+    # "0 of them may be wrong. Check them" sent the person to an empty list.
+    def iter_training(self, animals, given, nests):
+        yield from ()
+        self.names = PieceNames(np.array([0, 1, 2, 0, 1, 2]), np.ones(6))
+
+    monkeypatch.setattr(IdentityPipeline, "iter_training", iter_training)
+
+    panel._train_button.click()
+    _wait(panel, qtbot)
+
+    assert panel._pieces.count() == 0
+    assert _says(panel).endswith("none looks doubtful. Now you can export them.")
+
+
 def test_the_work_of_a_person_is_kept_in_the_session(panel, cage, qtbot):
     panel._pieces.setCurrentRow(4)
     panel._on_digit(2, go_on=False)
