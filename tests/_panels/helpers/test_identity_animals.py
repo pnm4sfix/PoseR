@@ -49,6 +49,18 @@ def test_there_are_two_animals_or_more_and_one_colour_for_each(table):
     assert table.animals == ["A1", "A2"]
 
 
+@pytest.mark.parametrize("count", [2, 8])
+def test_the_keys_of_all_animals_are_in_sight(table, qtbot, count):
+    # With eight calves, three keys were hidden behind a scroll bar.
+    table.show()
+    table.set_animals([f"calf {number}" for number in range(count)])
+    qtbot.wait(1)
+
+    last = table._table.visualItemRect(table._table.item(count - 1, 0))
+
+    assert table._table.viewport().rect().contains(last)
+
+
 def test_only_the_person_changes_the_animals(table):
     # Showing another recording must not count as work on it.
     changed = []

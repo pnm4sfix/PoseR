@@ -53,20 +53,21 @@ class AnimalTable(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self._table = QTableWidget(0, 3)
-        self._table.setHorizontalHeaderLabels(["Key", "Name", "Examples"])
-        self._table.verticalHeader().setVisible(False)
-        header = self._table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(_NAME, QHeaderView.Stretch)
-        self._table.setMinimumHeight(140)
-        layout.addWidget(self._table)
+        # Above the table, so that they stay under the pointer while it grows.
         buttons = QHBoxLayout()
         self._add_button = QPushButton("Add animal")
         self._remove_button = QPushButton("Remove last animal")
         buttons.addWidget(self._add_button)
         buttons.addWidget(self._remove_button)
         layout.addLayout(buttons)
+        self._table = QTableWidget(0, 3)
+        self._table.setHorizontalHeaderLabels(["Key", "Name", "Examples"])
+        self._table.verticalHeader().setVisible(False)
+        header = self._table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(_NAME, QHeaderView.Stretch)
+        self._table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        layout.addWidget(self._table)
 
     @property
     def animals(self) -> list[str]:
@@ -90,6 +91,10 @@ class AnimalTable(QWidget):
             self._table.setItem(row, _NAME, QTableWidgetItem(name))
             self._table.setItem(row, _EXAMPLES, examples)
         self._table.blockSignals(False)
+        # All keys are in sight at once, also those of eight animals.
+        rows = sum(self._table.rowHeight(row) for row in range(len(animals)))
+        header = self._table.horizontalHeader().sizeHint().height()
+        self._table.setFixedHeight(header + rows + 2 * self._table.frameWidth())
         self._add_button.setEnabled(len(animals) < len(COLOURS))
         self._remove_button.setEnabled(len(animals) > 2)
 
