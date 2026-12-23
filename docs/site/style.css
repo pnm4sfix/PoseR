@@ -262,6 +262,9 @@ img {
   font-size: 15px;
   line-height: 1.5;
 }
+.caption em {
+  font-style: normal;
+}
 .table {
   overflow-x: auto;
   margin: 18px 0 26px;

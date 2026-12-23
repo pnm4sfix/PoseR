@@ -3,6 +3,9 @@
 import { make } from "./elements.js";
 import { makeAddress } from "./pages.js";
 
+/** People read in the upper part of the window, down to this part of its height. */
+const READING_LINE = 0.3;
+
 /** Write the menu of all pages. */
 export function writeMenu(pages) {
   const menu = document.getElementById("menu");
@@ -30,17 +33,17 @@ export function writeContents(page, article, signal) {
   );
   document.getElementById("contents").replaceChildren(...links);
 
-  // A reader is in the part whose heading went above this line last.
   const mark = () => {
-    const line = innerHeight * 0.3;
-    const present = headings.findLastIndex(
-      (heading) => heading.getBoundingClientRect().top < line,
-    );
+    const end = document.documentElement.scrollHeight;
+    const isAtEnd = scrollY > 0 && scrollY + innerHeight > end - 2;
+    // A reader is in the part whose heading went above this line last.
+    const line = innerHeight * READING_LINE;
+    const present = isAtEnd
+      ? headings.length - 1
+      : headings.findLastIndex((heading) => heading.getBoundingClientRect().top < line);
     links.forEach((link, i) => (link.ariaCurrent = i === present ? "true" : null));
   };
-  const watcher = new IntersectionObserver(mark, { rootMargin: "0px 0px -70% 0px" });
-  headings.forEach((heading) => watcher.observe(heading));
-  signal.addEventListener("abort", () => watcher.disconnect());
+  addEventListener("scroll", mark, { passive: true, signal });
 }
 
 /** Link to the page before this one and to the next, without the overviews. */
