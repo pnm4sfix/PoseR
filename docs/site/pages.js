@@ -11,6 +11,9 @@ const GROUPS = {
   "": "More",
 };
 
+/** Who begins needs this guide before the quick start. */
+const MOVED = { "guides/install.md": GROUPS.tutorials };
+
 /**
  * @typedef {object} Page
  * @property {string} path Where the file is, below docs.
@@ -48,7 +51,8 @@ async function loadPage(path, label) {
   if (!answer.ok) throw new Error(`${path} cannot be read (${answer.status}).`);
   const [folder] = path.includes("/") ? path.split("/") : [""];
   const name = path.replace(/^.*\/|\.md$/g, "");
-  return { path, name, label, group: GROUPS[folder], text: await answer.text() };
+  const group = MOVED[path] ?? GROUPS[folder];
+  return { path, name, label, group, text: await answer.text() };
 }
 
 /** Make the address of a page, #name, or of a heading on it, #name--heading. */
