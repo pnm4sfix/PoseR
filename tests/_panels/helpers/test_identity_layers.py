@@ -18,7 +18,6 @@ from poser.core.schemas.identity import IdentityConfig, Masks
 from poser.core.session import SessionManager
 
 
-
 @pytest.fixture
 def layers(cage, qapp) -> IdentityLayers:
     recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())

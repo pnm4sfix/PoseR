@@ -13,7 +13,6 @@ from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 
 
-
 @pytest.fixture
 def project(cage) -> IdentityProject:
     masks = cage.masks.copy()
