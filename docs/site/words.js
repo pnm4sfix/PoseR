@@ -11,6 +11,7 @@ const LEFT_OUT = "a, button, code, strong, table, figure, .figure, .neighbours, 
 const OTHER_MEANING = {
   label: ["name-animals"], // a kind of layer in napari
   layer: ["architecture"], // a part of the code
+  network: ["roadmap"], // the cables between computers
   piece: ["extract-bouts", "bout-detection", "configuration", "reproduce-the-paper"],
 };
 /** How far the box stays away from the edges and from the word, in pixels. */
@@ -49,6 +50,10 @@ function markWords(article) {
   const wanted = new Set(meanings.keys());
   for (const [word, names] of Object.entries(OTHER_MEANING)) {
     if (names.includes(article.dataset.page)) wanted.delete(word);
+  }
+  // A word in bold is explained by the page itself.
+  for (const bold of article.querySelectorAll(":is(p, li) strong")) {
+    wanted.delete(bold.textContent.toLowerCase().replace(/s$/, ""));
   }
   const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
   const texts = [];

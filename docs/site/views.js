@@ -13,7 +13,7 @@ export const VIEWS = [
   { name: "films", label: "All films", group: "At a glance", write: writeFilms },
   {
     name: "examples",
-    label: "All examples",
+    label: "All code examples",
     group: "At a glance",
     write: writeExamples,
   },
@@ -64,7 +64,8 @@ function takeFilm(image) {
 
 /** Write the page with every code block of the docs, and what chooses among them. */
 function writeExamples(pages) {
-  const examples = collect("pre", pages).map((find) => {
+  const finds = collect("pre", pages).filter(({ element }) => !isUsage(element));
+  const examples = finds.map((find) => {
     const box = make(
       "section",
       { className: "example" },
@@ -79,16 +80,21 @@ function writeExamples(pages) {
       text: box.textContent.toLowerCase(),
     };
   });
-  const article = startArticle("examples", `All ${examples.length} examples`);
+  const article = startArticle("examples", `All ${examples.length} code examples`);
   article.append(writeFilter(examples), ...examples.map(({ box }) => box));
   return article;
+}
+
+/** Lines such as "poser train [OPTIONS]" say what is allowed. Nobody can run them. */
+function isUsage(element) {
+  return element.textContent.includes("[OPTIONS]");
 }
 
 function writeFilter(examples) {
   const form = make("div", { className: "filter" });
   form.innerHTML = `
     <div role="group" aria-label="Kind of example"></div>
-    <label>With the words <input type="search" autocapitalize="none" spellcheck="false"></label>
+    <label>Show only examples with these words <input type="search" autocapitalize="none" spellcheck="false"></label>
     <p role="status"></p>`;
   const [kinds, , status] = form.children;
   const field = form.querySelector("input");

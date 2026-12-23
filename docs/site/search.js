@@ -47,7 +47,7 @@ function writeDialog(name) {
     <div class="field">
       <input role="combobox" aria-expanded="true" aria-controls="found"
         aria-autocomplete="list" autocomplete="off" autocapitalize="none"
-        spellcheck="false" enterkeyhint="go" placeholder="For example center_node">
+        spellcheck="false" enterkeyhint="go" placeholder="For example threshold">
       <button>Close</button>
     </div>
     <p role="status"></p>
