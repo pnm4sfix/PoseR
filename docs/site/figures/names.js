@@ -5,7 +5,7 @@ import { make, makeChoice } from "../elements.js";
 
 const SHEET = { file: "names.webp", columns: 4, rows: 2 };
 
-export const title = "Who is who in one moment?";
+export const title = "How likely is every name for these eight calves?";
 
 /** Draw the table, and mark the names that are chosen one by one or all together. */
 export async function draw(box) {
@@ -25,12 +25,15 @@ export async function draw(box) {
     showCounts(counts, names);
     line.textContent = describe(rows, names);
   };
-  const choice = makeChoice(
-    "How to choose the names",
-    ["One by one", "All together"],
-    show,
+  const question = "Choose the names";
+  const choice = makeChoice(question, ["one by one", "all together"], show);
+  const controls = make(
+    "div",
+    { className: "group" },
+    make("span", {}, question),
+    choice,
   );
-  box.append(choice, makeTable(rows, counts), line);
+  box.append(controls, makeTable(rows, counts), line);
   show(false);
 }
 

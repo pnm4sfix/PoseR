@@ -158,7 +158,7 @@
     background: var(--colour);
   }
   .line-name b {
-    width: 2.5em;
+    margin-left: 8px;
     font-variant-numeric: tabular-nums;
   }
   .steps {

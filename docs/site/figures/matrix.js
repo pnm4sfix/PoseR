@@ -7,7 +7,7 @@ import { foldTable, readTable } from "../tables.js";
 
 let drawn = 0; // tells the squares of several figures on one page apart
 
-/** Draw the table that follows. The first chosen square is the most frequent mistake. */
+/** Draw the table that follows. The first chosen square is the largest number. */
 export async function draw(box) {
   const { head, rows } = readTable(box);
   const squares = readSquares(head, rows);
@@ -19,9 +19,9 @@ export async function draw(box) {
   drawn += 1;
 
   let inPercent = false;
-  let chosen = squares
-    .filter((square) => !square.isCorrect)
-    .reduce((most, square) => (square.count > most.count ? square : most));
+  let chosen = squares.reduce((most, square) =>
+    square.count > most.count ? square : most,
+  );
 
   for (const square of squares) drawSquare(square, `matrix-${drawn}`);
   const show = () => {

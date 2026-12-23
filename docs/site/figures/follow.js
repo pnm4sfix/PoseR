@@ -92,7 +92,7 @@ function makeBars(moments) {
 }
 
 function describe(moments, moment) {
-  if (moment === 0) return "Three pieces begin.";
+  if (moment === 0) return "Three calves, three pieces.";
   const changes = moments[moment].flatMap(({ piece }, row) =>
     startsHere(moments, moment, row)
       ? [`Piece ${moments[moment - 1][row].piece} has ended, piece ${piece} begins.`]

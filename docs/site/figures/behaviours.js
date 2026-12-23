@@ -29,7 +29,7 @@ const PLACES = {
   "As the decoder gets it": showForDecoder,
 };
 
-export const title = "Compare the answers of a person and the decoder";
+export const title = "See what the decoder gets, and what it answers";
 
 /** Let the reader compare the answers and see the fish as the decoder does. */
 export async function draw(box, signal) {

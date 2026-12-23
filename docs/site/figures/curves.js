@@ -129,7 +129,7 @@ function drawPoints(line) {
 
 function writeName(line) {
   line.value = make("b");
-  const name = make("div", { className: "line-name" }, line.value, line.name);
+  const name = make("div", { className: "line-name" }, line.name, line.value);
   name.style.top = `${line.nameAt}px`;
   name.style.setProperty("--colour", line.colour);
   return name;

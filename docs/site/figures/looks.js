@@ -15,7 +15,7 @@ const DIRECTIONS = {
   ArrowDown: [0, 1],
 };
 
-export const title = "Pictures that look alike to the network lie close together";
+export const title = "Click a point. Pictures close together look alike to the network";
 
 /** Draw the map, and beside it the chosen picture with the most similar ones. */
 export async function draw(box, signal) {
@@ -73,7 +73,7 @@ class Side {
         "p",
         {},
         "times, the most similar picture from another piece shows the same calf. " +
-          `Counted for these ${count} pictures.`,
+          `Only this one is counted here, for ${count} pictures.`,
       ),
       make("h4", {}, "Chosen picture"),
       this.chosen,
