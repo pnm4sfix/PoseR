@@ -3,12 +3,7 @@ _panels/analysis_panel.py
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 Analysis Panel — bout detection and manual bout definition.
 
-Features:
-* Automatic bout detection via orthogonal or egocentric variance
-* Threshold slider with live preview on a matplotlib figure
-* Manual bout definition: user adjusts the frame slider and clicks
-  Start / End to define bout boundaries (Feature 5)
-* Frame export for finetuning (Feature 3)
+docs/guides/extract-bouts.md describes every button.
 """
 from __future__ import annotations
 

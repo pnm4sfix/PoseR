@@ -5,17 +5,8 @@ Typer-based command-line interface for PoseR.
 
 Entry-point:  ``poser``  (declared in ``setup.cfg``)
 
-Commands
---------
-``poser train``           - train a behaviour decoder from labelled pose data
-``poser predict``         - run behaviour inference on a pose file
-``poser batch``           - run pose estimation + behaviour decoding on many files
-``poser finetune``        - fine-tune a YOLO pose model on exported frames
-``poser install-torch``   - auto-detect CUDA and install matching PyTorch build
-``poser skeleton list``   - list built-in skeleton definitions
-``poser skeleton info``   - show details of a skeleton
-``poser model list``      - list registered / discovered model architectures
-``poser init``            - scaffold a new PoseR project directory
+``poser --help`` lists the commands. docs/reference/cli.md is made from their
+help texts.
 """
 from __future__ import annotations
 

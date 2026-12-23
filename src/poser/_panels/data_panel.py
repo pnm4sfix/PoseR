@@ -3,11 +3,7 @@ _panels/data_panel.py
 ~~~~~~~~~~~~~~~~~~~~~
 Data Panel — session management and file loading.
 
-Provides:
-* Drag-and-drop / browse for multiple pose files and videos (Feature 1)
-* A session table showing all loaded files with their status
-* Per-file activation (hides/shows napari layers for the active entry)
-* Save / resume session functionality (Feature 4 / :class:`SessionManager`)
+docs/guides/load-data.md describes every button.
 """
 from __future__ import annotations
 
