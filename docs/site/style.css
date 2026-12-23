@@ -331,7 +331,7 @@ code {
   overflow-wrap: anywhere;
 }
 td code {
-  white-space: nowrap;
+  overflow-wrap: normal; /* a name stays whole, a list may go on in the next line */
 }
 pre {
   position: relative;
