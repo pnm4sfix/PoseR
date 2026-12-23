@@ -100,9 +100,8 @@ The connections come from the skeleton that you name in the config
 ([the settings that matter most](../guides/train-a-model.md#the-settings-that-matter-most)). Without one, PoseR connects every
 body point with every other one and does not turn the clips.
 
-For six built-in skeletons, this version connects other points than their list says. The skeleton of the decoder in the film is
-one of them. A decoder learns with these connections, so it works with them. The page about
-[skeletons](../reference/skeletons.md#built-in-skeletons) names all six.
+For some built-in skeletons, also that of the decoder in the film, this version connects other points than their list says. The
+page about [skeletons](../reference/skeletons.md#built-in-skeletons) names them and says why their decoders still work.
 
 ## The answer
 
@@ -119,11 +118,11 @@ Before the training the network knows nothing and guesses. Then it sees clips fr
 the frames between them as "other", again and again. After every step it is corrected a little, so that its answers fit your
 labels better.
 
-- PoseR keeps one clip in five aside and tests the network on them. The decoders that do best there are saved. These clips often
+- PoseR keeps some clips aside and tests the network on them. The decoders that do best there are saved. These clips often
   come from the same bouts as the others, so this test is easy. To know how good a decoder is,
   [check it](../guides/check-a-decoder.md) on a recording that was not in the training.
-- Clips are changed at random: turned by up to 30 degrees, made smaller or up to three times larger, and every body point is
-  moved by up to 2 pixels. This makes it harder to learn single clips by heart.
+- Clips are changed at random: turned, made smaller or larger, and every body point is moved a little
+  ([how much](../reference/configuration.md#augmentation)). This makes it harder to learn single clips by heart.
 - Rare behaviours are shown as often as common ones.
 
 ## What this means for you
