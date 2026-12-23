@@ -56,7 +56,7 @@ $ poser [OPTIONS] COMMAND [ARGS]...
 * `train`: Train a PoseR behaviour decoder from labelled pose files.
 * `predict`: Run frame-by-frame behaviour inference on a single pose file.
 * `predict-npy`: Run frame-by-frame behaviour inference on a `*_pose.npy` file.
-* `batch`: Batch process multiple pose files.
+* `batch`: Decode many pose files, or find the poses in many videos.
 * `finetune`: Fine-tune a YOLO11 pose model on exported frames.
 * `init`: Scaffold a new PoseR project directory with a starter config.
 * `skeleton`: Manage skeleton definitions.
@@ -135,8 +135,8 @@ Run frame-by-frame behaviour inference on a `*_pose.npy` file.
 
 Loads the model architecture and hyperparameters directly from the
 checkpoint (no extra config needed).  Produces a .npy array of
-per-frame predicted class indices and a .csv with frame, label columns,
-for each animal in the file.
+per-frame predicted class indices and a .csv with the columns frame and
+predicted_label, for each animal in the file.
 
 **Usage**:
 
@@ -153,13 +153,13 @@ $ poser predict-npy [OPTIONS] {pose_file}
 * `-w, --checkpoint <path>`: Trained .ckpt file.  [required]
 * `-o, --output <path>`: Output path. Defaults to data/predictions, with the names rec_predictions.npy and .csv for rec_pose.npy.
 * `-b, --batch <int>`: Inference batch size.  [default: 64]
-* `-d, --device <str>`: 'auto', 'cpu', or 'cuda'.  [default: auto]
+* `-d, --device <str>`: 'auto', 'cpu', 'cuda' or 'mps'.  [default: auto]
 * `-v, --verbose`
 * `--help`: Show this message and exit.
 
 ## poser batch
 
-Batch process multiple pose files.
+Decode many pose files, or find the poses in many videos.
 
 **Usage**:
 
@@ -169,7 +169,7 @@ $ poser batch [OPTIONS] {pose_files}...
 
 **Arguments**:
 
-* `pose_files...`: Pose files to process.  [required]
+* `pose_files...`: Pose files, or videos with --mode pose_estimation.  [required]
 
 **Options**:
 

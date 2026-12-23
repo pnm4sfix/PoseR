@@ -181,7 +181,7 @@ class DataPanel(QWidget):
         btn_remove.clicked.connect(self._on_remove)
 
         btn_next = QPushButton("Next Pending ▶")
-        btn_next.setToolTip("Jump to the next un-annotated file.")
+        btn_next.setToolTip("Open the next recording that is not done.")
         btn_next.clicked.connect(self._on_next_pending)
 
         for btn in (btn_activate, btn_mark_done, btn_remove, btn_next):
