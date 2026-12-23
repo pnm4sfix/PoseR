@@ -167,7 +167,7 @@ a mistake. Then PoseR named the other pieces.
   minutes on a Mac with an M4 Pro chip. For the first 12 minutes it took 8. (The one in the film took 13, because another
   calculation used the graphics processor at the same time.)
 - **Animals that are always in sight are easier.** In the pen of the pigs, all six can be seen all the time. So where five have
-  their names, only one name is left for the sixth. The looks alone gave 83 correct names of 100, the paths did the rest.
+  their names, only one name is left for the sixth. The looks alone gave 86 correct names of 100, the paths did the rest.
 - **Without any mark, the looks hardly help.** For the seven black mice, the network alone gave 23 correct names of 100. By chance it
   would be 14. The result also changes from training to training: the three mice got 84 in another one. If you cannot tell your
   animals apart, PoseR cannot either.
