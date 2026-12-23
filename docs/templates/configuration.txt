@@ -12,8 +12,11 @@ shows how to use it. In Python, `TrainingConfig.from_yaml("decoder_config.yml")`
 
 ## Every setting
 
-This file is an example for zebrafish with four behaviours. You can leave out every line: PoseR then uses the default
-value from the tables below. Body points and behaviours are counted from 0.
+You can leave out every line: PoseR then uses the default value from the tables below. Body points and behaviours are
+counted from 0.
+
+<details>
+<summary>An example with all settings, for zebrafish with four behaviours</summary>
 
 ```yaml
 species: zebrafish  # a note for yourself, PoseR does not use it
@@ -86,6 +89,8 @@ behaviour_schema:
     2: freeze
     3: turn
 ```
+
+</details>
 
 ## General settings
 
