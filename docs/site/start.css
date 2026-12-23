@@ -1,0 +1,101 @@
+/* The start page begins with a dark band over the full width of the window. */
+#start {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 76px);
+  padding: 34px 26px 38px;
+  background: var(--night);
+  /* The body ends at 1440 pixels. This paints on, and adds nothing to scroll to. */
+  box-shadow: 0 0 0 100vmax var(--night);
+  clip-path: inset(0 -100vmax);
+  overflow: clip;
+}
+#start > * {
+  position: relative;
+  color-scheme: dark;
+  color: var(--ink);
+}
+#start canvas {
+  position: absolute;
+  top: 50%;
+  left: -2%;
+  width: 62%;
+  transform: translateY(-50%);
+  opacity: 0.18;
+}
+#start h1 {
+  margin-bottom: 0.2em;
+  color: var(--pink);
+  font-size: clamp(64px, 10.5vw, 148px);
+  line-height: 1;
+}
+#start .words p {
+  max-width: 34em;
+  text-wrap: pretty;
+}
+#start .words p:first-of-type {
+  font-size: clamp(17.5px, 1.6vw, 21px);
+  line-height: 1.5;
+}
+/* The links in the last sentence lead a new reader on, so they look like buttons. */
+#start .words p:last-child {
+  margin: 0;
+  line-height: 54px;
+  text-wrap: balance;
+}
+#start .words p:last-child a {
+  display: inline-block;
+  padding: 0 18px;
+  border: 1.5px solid var(--violet);
+  border-radius: 10px;
+  font-weight: 600;
+  line-height: 43px;
+  text-decoration: none;
+}
+#start .words p:last-child a:hover,
+#start .words p:last-child a:first-of-type {
+  background: var(--violet);
+  color: #1b1230;
+}
+/* The whole film fits into the window, with its buttons and its caption below it. */
+#start .film {
+  width: 100%;
+  max-width: max(380px, 100vh - 280px);
+  justify-self: end;
+}
+#start figure {
+  margin: 0;
+}
+#start figure img {
+  width: 100%;
+  box-shadow: 0 0 0 1px var(--line);
+}
+#start .film > p {
+  margin: 8px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+  #start {
+    display: block;
+    padding: 30px 18px 32px;
+  }
+  #start canvas {
+    top: 0;
+    left: 12%;
+    width: 110%;
+    transform: none;
+  }
+  #start .film {
+    max-width: none;
+    margin-top: 28px;
+  }
+}
+article > h2:first-child {
+  margin-top: 0;
+}

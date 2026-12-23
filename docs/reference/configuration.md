@@ -8,6 +8,8 @@ it can have.
 `poser init` writes a first `decoder_config.yml` ([poser init](cli.md#poser-init)). [Train a decoder](../guides/train-a-model.md)
 shows how to use it. In Python, `TrainingConfig.from_yaml("decoder_config.yml")` reads the file.
 
+<!-- figure: settings -->
+
 ## Every setting
 
 This file is an example for zebrafish with four behaviours. You can leave out every line: PoseR then uses the default

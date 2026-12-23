@@ -1,0 +1,169 @@
+/* Find a setting, change it, and see the file. */
+.figure[data-name="settings"] {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: 6fr 5fr;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 26px 0 30px;
+
+  p {
+    margin: 0;
+  }
+  > p {
+    color: var(--soft);
+    font-size: 15px;
+  }
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.4 var(--body);
+  }
+  textarea {
+    height: 110px;
+    resize: vertical;
+  }
+  ::placeholder {
+    color: var(--soft);
+    opacity: 1;
+  }
+  .setting [aria-invalid="true"] {
+    border-color: var(--ink);
+    border-style: dashed;
+  }
+
+  .list,
+  .file {
+    align-self: start;
+    max-height: 560px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+  }
+  .list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px;
+  }
+  .list > section:not(:has(.setting:not([hidden]))) {
+    display: none;
+  }
+  .section {
+    font: 700 17px/44px var(--title);
+  }
+  .list .section {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -16px;
+    padding: 0 16px;
+    background: var(--ice);
+  }
+
+  .setting {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    padding: 14px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .setting[hidden] {
+    display: none;
+  }
+  .setting > :is(label, p) {
+    grid-column: 1 / -1;
+  }
+  .setting:not(.changed) > :is(input:not([type="checkbox"]), select, textarea) {
+    grid-column: 1 / -1;
+  }
+  label {
+    font: 600 16px/1.4 var(--code);
+  }
+  .changed label {
+    color: var(--violet);
+  }
+  .changed label::after {
+    content: " ●";
+  }
+  .setting p {
+    color: var(--soft);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .setting .problem,
+  .file .problem {
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+  .problem:empty {
+    display: none;
+  }
+
+  [role="switch"] {
+    appearance: none;
+    position: relative;
+    width: 72px;
+    height: 44px;
+    margin: 0;
+    border: 1.5px solid var(--soft);
+    border-radius: 22px;
+    background: var(--paper);
+    cursor: pointer;
+  }
+  [role="switch"]::before {
+    content: "";
+    position: absolute;
+    inset: 5px auto 5px 5px;
+    width: 31px;
+    border-radius: 50%;
+    background: var(--soft);
+  }
+  [role="switch"]:checked {
+    border-color: var(--violet);
+    background: var(--violet);
+  }
+  [role="switch"]:checked::before {
+    translate: 28px;
+    background: var(--paper);
+  }
+
+  .file {
+    display: grid;
+    grid-template: auto auto 1fr / 1fr auto;
+    align-items: center;
+    padding: 6px 6px 0 16px;
+  }
+  .file :is(.problem, pre) {
+    grid-column: 1 / -1;
+  }
+  .file .problem {
+    padding: 8px 10px 0 0;
+  }
+  .file button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  pre {
+    grid-row: 3;
+    align-self: stretch;
+    margin: 6px 0 0 -16px;
+    overflow: auto;
+    border-radius: 0 0 10px 10px;
+  }
+}
+
+@container (max-width: 600px) {
+  .figure[data-name="settings"] > div {
+    grid-column: 1 / -1;
+    max-height: 420px;
+  }
+}

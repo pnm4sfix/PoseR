@@ -17,6 +17,8 @@ Video of the calves: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-cal
 
 Each step is done in one of PoseR's panels, and has a guide.
 
+<!-- figure: way -->
+
 <table>
 <tr>
 <td width="45%"><img src="assets/ui/step-1-load.png" width="360" alt="A fish with its body points in the viewer, and the list of recordings beside it"></td>

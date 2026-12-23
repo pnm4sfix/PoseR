@@ -288,6 +288,7 @@ code {
   border-radius: 5px;
   background: var(--ice);
   font: 0.9em var(--code);
+  overflow-wrap: anywhere;
 }
 td code {
   white-space: nowrap;

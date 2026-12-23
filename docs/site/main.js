@@ -5,6 +5,7 @@ import { writePage } from "./markdown.js";
 import { writeContents, writeMenu, writeNeighbours } from "./menu.js";
 import { loadPages, readAddress } from "./pages.js";
 import { attachSearch } from "./search.js";
+import { placeStart } from "./start.js";
 import { VIEWS } from "./views.js";
 import { explainWords } from "./words.js";
 
@@ -26,6 +27,7 @@ function showPage() {
     writeContents(page, article, present.signal);
     if (page.text) explainWords(article, pages, present.signal);
     drawFigures(article, present.signal);
+    if (page === pages[0]) placeStart(article, present.signal);
   }
   const target = heading && document.getElementById(heading);
   if (target) keepInView(target, present.signal);
