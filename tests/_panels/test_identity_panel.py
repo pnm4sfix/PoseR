@@ -99,14 +99,26 @@ def test_a_drawn_nest_is_kept_in_the_session(panel):
 def test_naming_goes_down_the_list(panel):
     panel._pieces.setCurrentRow(0)
     for digit in (1, 2, 3):
-        panel._on_digit(digit, go_on=True)
+        panel._on_digit(digit)
 
     assert panel._layers.project.examples == {0: 0, 1: 1, 2: 2}
     assert panel._pieces.currentRow() == 3
     assert panel._viewer.dims.point[0] == 31 * 8  # the middle of piece 3
 
 
-def test_naming_in_the_viewer_stays_where_it_is(panel):
+def test_the_list_goes_on_after_a_key_in_the_viewer(panel):
+    # A turn of the mouse wheel or a move of the slider takes the keyboard from the
+    # list, and then the next piece did not come.
+    panel._pieces.setCurrentRow(0)
+
+    for digit in (1, 2):
+        panel._layers.digit_pressed.emit(digit)
+
+    assert panel._layers.project.examples == {0: 0, 1: 1}
+    assert panel._pieces.currentRow() == 2
+
+
+def test_an_animal_that_was_clicked_keeps_the_view(panel):
     panel._viewer.dims.set_point(0, 0)
     panel._layers.piece_clicked.emit(1)
     panel._layers.digit_pressed.emit(3)
@@ -122,7 +134,7 @@ def test_a_piece_that_is_off_the_screen_is_not_named(panel):
     panel._pieces.setCurrentRow(0)
     panel._viewer.dims.set_point(0, 300)
 
-    panel._on_digit(1, go_on=True)
+    panel._on_digit(1)
 
     assert panel._layers.project.examples == {}
     assert _says(panel) == "Choose a piece in the list or click an animal first."
@@ -140,8 +152,8 @@ def test_a_closed_panel_names_nothing(panel):
 
 def test_the_same_name_twice_in_one_frame_is_refused(panel):
     panel._pieces.setCurrentRow(0)
-    panel._on_digit(1, go_on=True)
-    panel._on_digit(1, go_on=True)
+    panel._on_digit(1)
+    panel._on_digit(1)
 
     assert panel._layers.project.examples == {0: 0}
     assert _says(panel) == "A1 is already another animal in frame 0."
@@ -219,7 +231,7 @@ def test_after_a_training_without_doubt_the_panel_says_what_is_left(
 
 def test_the_work_of_a_person_is_kept_in_the_session(panel, cage, qtbot):
     panel._pieces.setCurrentRow(4)
-    panel._on_digit(2, go_on=False)
+    panel._on_digit(2)
     saved = panel._session.active.to_dict()
 
     viewer = ViewerModel()
@@ -241,7 +253,7 @@ def test_the_work_of_a_person_is_kept_in_the_session(panel, cage, qtbot):
 def test_wrong_masks_do_not_delete_the_names_given_before(panel, qtbot):
     for row, digit in ((0, 1), (1, 2)):
         panel._pieces.setCurrentRow(row)
-        panel._on_digit(digit, go_on=False)
+        panel._on_digit(digit)
     saved = panel._session.active.meta["identity"]["examples"]
     right = panel._viewer.layers["my masks"]
     wrong = panel._viewer.add_labels(np.roll(right.data[::-1], 50, axis=1))
@@ -279,7 +291,7 @@ def test_a_recording_with_fewer_pieces_can_be_opened_after_another(panel, cage, 
 def test_another_recording_has_its_own_animals(panel):
     first = panel._session.active
     panel._pieces.setCurrentRow(0)
-    panel._on_digit(1, go_on=False)
+    panel._on_digit(1)
     panel._session.add("", "other.avi")
     panel._session.activate(1)
 
@@ -328,7 +340,7 @@ def test_masks_corrected_later_do_not_change_the_open_ones(panel):
     layer.data[9] = 0
     panel._pieces.setCurrentRow(0)
 
-    panel._on_digit(1, go_on=False)
+    panel._on_digit(1)
 
     assert len(panel._session.active.meta["identity"]["examples"]) == 1
 
@@ -341,7 +353,7 @@ def test_a_loaded_session_replaces_the_layers_of_the_one_before(panel, cage, qtb
     panel._session.activate(0)
     panel.show_entry(again)
     assert [layer.name for layer in panel._viewer.layers] == ["my masks"]
-    panel._on_confirmed(go_on=False)  # nothing is open, so nothing happens
+    panel._on_confirmed()  # nothing is open, so nothing happens
 
     panel._viewer.layers.selection.active = masks
     panel._layer_button.click()
@@ -353,7 +365,7 @@ def test_a_loaded_session_replaces_the_layers_of_the_one_before(panel, cage, qtb
 def test_a_digit_without_an_animal_is_explained(panel):
     panel._pieces.setCurrentRow(0)
 
-    panel._on_digit(7, go_on=True)
+    panel._on_digit(7)
 
     assert _says(panel) == "There are 3 animals: press 1 to 3, or 0."
     assert panel._layers.project.examples == {}
@@ -382,7 +394,7 @@ def test_names_are_saved_beside_the_other_pose_files(panel, tmp_path, monkeypatc
     assert dialogs.opened == []
 
     panel._pieces.setCurrentRow(0)
-    panel._on_digit(1, go_on=False)
+    panel._on_digit(1)
     panel._export_button.click()
     assert dialogs.opened == [tmp_path / "cage.zarr_identity_poser_coords.h5"]
     # The table must not replace the positions, whatever name was typed.

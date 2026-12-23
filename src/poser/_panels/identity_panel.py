@@ -54,6 +54,7 @@ class IdentityPanel(QWidget):
         self._opened: list[IdentityLayers] = []  # one for each recording with masks
         self._layers: IdentityLayers | None = None  # of the active recording
         self._piece: int | None = None  # the chosen one
+        self._is_from_list = False  # or it was clicked in the video
         self._build_ui()
         self._connect()
         self.show_entry(session.active)
@@ -118,8 +119,8 @@ class IdentityPanel(QWidget):
         self._animals.refused.connect(self._runner.say)
         self._nests_button.toggled.connect(self._on_nests_toggled)
         self._pieces.piece_chosen.connect(self._on_piece_chosen)
-        self._pieces.digit_pressed.connect(partial(self._on_digit, go_on=True))
-        self._pieces.confirmed.connect(partial(self._on_confirmed, go_on=True))
+        self._pieces.digit_pressed.connect(self._on_digit)
+        self._pieces.confirmed.connect(self._on_confirmed)
         self._train_button.clicked.connect(self._on_train_clicked)
         self._runner.busy_changed.connect(self._refresh_buttons)
         self._export_button.clicked.connect(self._on_export_clicked)
@@ -209,8 +210,8 @@ class IdentityPanel(QWidget):
             self._close(opened)
         layers = IdentityLayers(self._viewer, self._session, entry, project)
         layers.piece_clicked.connect(self._on_piece_clicked)
-        layers.digit_pressed.connect(partial(self._on_digit, go_on=False))
-        layers.confirmed.connect(partial(self._on_confirmed, go_on=False))
+        layers.digit_pressed.connect(self._on_digit)
+        layers.confirmed.connect(self._on_confirmed)
         layers.nests_changed.connect(partial(self._save, layers))
         self._opened.append(layers)
         if entry is not self._entry:  # another recording was opened in the meantime
@@ -240,29 +241,29 @@ class IdentityPanel(QWidget):
 
     def _on_piece_chosen(self, piece: int) -> None:
         self._layers.go_to(piece)
-        self._piece = piece
+        self._piece, self._is_from_list = piece, True
         self._refresh()
 
     def _on_piece_clicked(self, piece: int | None) -> None:
         if not self.isHidden():
-            self._piece = piece
+            self._piece, self._is_from_list = piece, False
             self._pieces.show_choice(piece)
             self._refresh()
 
-    def _on_digit(self, digit: int, go_on: bool) -> None:
+    def _on_digit(self, digit: int) -> None:
         """Name the chosen piece, or take its name back with 0."""
         count = len(self._animals.animals)
         if digit <= count:
-            self._name_piece(digit - 1, go_on)
+            self._name_piece(digit - 1)
         else:
             self._runner.say(f"There are {count} animals: press 1 to {count}, or 0.")
 
-    def _on_confirmed(self, go_on: bool) -> None:
+    def _on_confirmed(self) -> None:
         """Keep the name that the software found for the chosen piece."""
         if self._layers is not None and self._piece is not None:
-            self._name_piece(self._layers.project.names.name[self._piece], go_on)
+            self._name_piece(self._layers.project.names.name[self._piece])
 
-    def _name_piece(self, animal: int, go_on: bool) -> None:
+    def _name_piece(self, animal: int) -> None:
         """Remember the name of the chosen piece; -1 takes it back."""
         # A closed panel still gets the keys that are pressed in the viewer.
         if self._layers is None or self.isHidden():
@@ -284,7 +285,7 @@ class IdentityPanel(QWidget):
         self._save(self._layers)
         self._refresh()
         self._runner.say("")
-        if go_on:
+        if self._is_from_list:
             self._pieces.go_on()
 
     def _on_train_clicked(self) -> None:
