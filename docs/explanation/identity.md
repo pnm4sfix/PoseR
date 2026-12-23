@@ -45,9 +45,13 @@ PoseR stops when it cannot be sure:
   lengths.
 - **Two outlines are almost equally close.** The second one must be more than 1.5 times as far away as the closest one.
 
+<!-- figure: follow -->
+
 A stretch without doubt is a **piece**. PoseR prefers many short pieces to a few long ones, because you name a piece as a
 whole. So a piece must never hold two animals. The recording in the pictures lasts 12 minutes and has 310 pieces, and
 none of them holds two animals. The longest one lasts seven and a half minutes, and 141 have only one picture.
+
+<!-- figure: pieces -->
 
 ## 2. Cut out, with the head to the right
 
@@ -58,6 +62,8 @@ The network should look at the animal, and not at where it is or which way it ru
 body, brings all pictures of a recording to the same scale, and compares the brightness with the average of the animal's own
 fur. A large animal stays larger than a small one. Everything outside the outline is removed. The pictures are grey: PoseR
 does not use the colours of a video.
+
+<!-- figure: cutouts -->
 
 The video goes on between two mask images. So PoseR cuts the animal out of up to eight video frames around every mask image, and
 judges them together.
@@ -82,6 +88,8 @@ The network needs to know how many animals there are, but not who is who. The vi
 The network gets thousands of such pairs and learns to describe every picture with a list of 128 numbers, its **fingerprint**.
 Pictures of one animal get similar fingerprints. PoseR does not show them either, only a bar that says how far it is.
 
+<!-- figure: layers -->
+
 Does this work without a single name? For this page, the network searched for the most similar pictures:
 
 <img src="../assets/ui/identity-3-looks.png" width="800" alt="Eight rows. In every row one picture of a calf, and beside it six similar pictures. Every picture has the real name of its calf inside its frame"><br>
@@ -90,6 +98,8 @@ Does this work without a single name? For this page, the network searched for th
 46 of these 48 similar pictures show the same calf as the one on the left. In the whole recording it is 90 of 100. By chance it
 would be 13. These calves have clear coats. Animals that look more alike are harder, and then fewer of the similar pictures are
 correct. So this step is only a beginning, and the next ones are needed.
+
+<!-- figure: looks -->
 
 This step takes the longest. It needs no names, so it runs only once while the masks are open. When you press **Train and
 name** again, PoseR goes on with step 4. After you close napari, everything has to run again.
@@ -113,6 +123,8 @@ The result is a chance for every name in every picture.
 Looks alone are sometimes wrong, for example when an animal is half hidden or is seen from an unusual side. So PoseR looks at the
 whole video at once and searches for the best paths, one for every animal. You do not see this search, only the names that come
 out of it.
+
+<!-- figure: names -->
 
 In this training, the network alone gives the correct name to 96 of 100 pictures that nobody had named. After this step it is more
 than 99.

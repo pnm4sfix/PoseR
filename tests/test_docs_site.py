@@ -68,7 +68,12 @@ def test_every_data_file_is_used():
     code = "\n".join(_read(file) for file in SITE.rglob("*.js"))
     code += "\n".join(_read(file) for file in SITE.rglob("*.css"))
 
-    unused = [file.name for file in (SITE / "data").iterdir() if file.name not in code]
+    # A figure names a list of records without its ending: readData("pieces").
+    unused = [
+        file.name
+        for file in (SITE / "data").iterdir()
+        if file.name not in code and f'readData("{file.stem}")' not in code
+    ]
     assert not unused
 
 
