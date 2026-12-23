@@ -134,10 +134,17 @@ header {
   background: var(--paper);
 }
 header .name {
+  display: flex;
+  align-items: center;
+  gap: 11px;
   margin-right: auto;
   color: var(--violet);
   font: 700 27px/1 var(--title);
   text-decoration: none;
+}
+header .name img {
+  width: 36px;
+  border-radius: 8px;
 }
 #menu-button {
   display: none;
@@ -491,6 +498,7 @@ summary {
   }
   #search-button span span,
   #search-button kbd,
+  header .name img,
   header a[href^="http"] {
     display: none;
   }
