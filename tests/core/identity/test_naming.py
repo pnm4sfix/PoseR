@@ -14,7 +14,7 @@ from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 from poser.models.identity_nets import FingerprintNet
 
-from ...conftest import FRAME_STEP, MOMENTS
+from ...conftest import MOMENTS
 
 ANIMAL = np.tile([0, 1, 2], MOMENTS)  # the true name of each picture
 
@@ -29,9 +29,7 @@ def trainer(cage) -> NameTrainer:
         hint_moments=4,
         brake_weight=0,  # the network knows nothing yet that is worth keeping
     )
-    recording = Recording(
-        Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP
-    )
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
     pictures = CropBuilder(config, recording, ANIMAL).build()
     pictures.turn_heads_right((pictures.body_motion > 0).astype(float))
     torch.manual_seed(0)

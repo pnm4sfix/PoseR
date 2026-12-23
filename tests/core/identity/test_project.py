@@ -11,9 +11,7 @@ from poser.core.exceptions import IdentityError
 from poser.core.identity.pipeline import IdentityPipeline
 from poser.core.identity.project import IdentityProject
 from poser.core.identity.recording import Recording
-from poser.core.schemas.identity import Masks, PieceNames
-
-from ...conftest import FRAME_STEP
+from poser.core.schemas.identity import IdentityConfig, Masks, PieceNames
 
 
 @pytest.fixture
@@ -21,7 +19,7 @@ def project(cage) -> IdentityProject:
     """Three animals that all hide for a while: pieces 0 to 2, and 3 to 5 after it."""
     masks = cage.masks.copy()
     masks[18:22] = 0
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     return IdentityProject(IdentityPipeline(recording), ["A1", "A2", "A3"])
 
 
@@ -86,7 +84,7 @@ def test_the_longest_pieces_are_named_first(cage):
     masks = cage.masks.copy()
     masks[10:][masks[10:] == 1] = 0  # the first animal hides after 10 moments
     masks[30:][masks[30:] == 2] = 0
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     project = IdentityProject(IdentityPipeline(recording), ["A1", "A2", "A3"])
 
     assert project.length.tolist() == [10, 30, 40]

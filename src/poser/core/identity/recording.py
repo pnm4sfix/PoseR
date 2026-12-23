@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 from collections.abc import Iterator
@@ -12,13 +13,52 @@ import numpy as np
 
 from ..exceptions import IdentityError
 from ..pose_estimation import PoseEstimator
-from ..schemas.identity import Masks
+from ..schemas.identity import IdentityConfig, Masks
 
 log = logging.getLogger(__name__)
 
 # Mask pixels along a body. The method was tested with this many, and more of them only
 # take time and memory.
 _ENOUGH_PIXELS = 38
+_USUAL_FRAME_RATE = 20  # for a TIFF stack or a zarr array, which do not hold one
+
+
+def find_shrink(masks: np.ndarray) -> int:
+    """Work out how much smaller mask images can be and still show the bodies well."""
+    sample = masks[:: max(1, len(masks) // 50)]
+    sizes = np.concatenate([np.bincount(mask.ravel())[1:] for mask in sample])
+    if not sizes.any():  # the sample shows no animal
+        return 1
+    # An animal is a bit more than twice as long as it is wide.
+    length = 1.7 * np.sqrt(np.median(sizes[sizes > 0]))
+    return max(1, int(length // _ENOUGH_PIXELS))
+
+
+def compare_outlines(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Compare every outline of a mask image with every one of another image.
+
+    Returns:
+        The pixels that they share, (B, A) for B outlines before and A after, in the
+        order of their numbers, and the size of each one before, (B,), and after, (A,).
+    """
+    before, after = _renumber(before), _renumber(after)
+    shape = before.max() + 1, after.max() + 1  # with the background as the first
+    place = np.ravel_multi_index((before.ravel(), after.ravel()), shape)
+    shared = np.bincount(place, minlength=shape[0] * shape[1]).reshape(shape)
+    return shared[1:, 1:], shared[1:].sum(axis=1), shared[:, 1:].sum(axis=0)
+
+
+def measure_overlap(before: np.ndarray, after: np.ndarray) -> np.ndarray:
+    """Measure how much outlines of two images cover each other, 0 to 1, (B, A)."""
+    shared, size_before, size_after = compare_outlines(before, after)
+    return shared / (size_before[:, None] + size_after - shared)
+
+
+def _renumber(image: np.ndarray) -> np.ndarray:
+    """Give the outlines in a mask image the numbers 1, 2, 3 and so on."""
+    is_used = np.bincount(image.ravel()) > 0
+    is_used[0] = True  # the background keeps the 0
+    return (np.cumsum(is_used) - 1)[image]
 
 
 class Recording:
@@ -28,7 +68,7 @@ class Recording:
     moment. P pictures are sorted by moment. Lengths and places are in video pixels.
 
     Args:
-        frames_per_moment: At most so many video frames between two mask images in use.
+        config: How far apart the mask images in use may be.
 
     Attributes:
         masks: The mask images in use. Large ones are made smaller.
@@ -44,7 +84,7 @@ class Recording:
     """
 
     def __init__(
-        self, masks: Masks, video_path: str | Path, frames_per_moment: int
+        self, masks: Masks, video_path: str | Path, config: IdentityConfig
     ) -> None:
         self._video = PoseEstimator()
         self.frame_count = self._video.input_load(video_path)
@@ -52,8 +92,8 @@ class Recording:
         self._check_masks(masks.images)
         self.pixel_scale = self._find_pixel_scale(masks.images)
         self.pixel_offset = (self.pixel_scale - 1) / 2
-        skip = max(1, frames_per_moment // self.frame_step)
-        shrink = self._find_shrink(masks.images)
+        skip = self._find_skip(masks.images, config)
+        shrink = find_shrink(masks.images)
         self.masks = masks.images[::skip, ::shrink, ::shrink]
         self.frame_step *= skip
         self.pixel_scale *= shrink
@@ -155,6 +195,23 @@ class Recording:
             )
         return step
 
+    def _find_skip(self, images: np.ndarray, config: IdentityConfig) -> int:
+        """Work out how many mask images to go on at a time, which only saves time.
+
+        The frame rate in a file can be wrong, as in a time-lapse. So the steps get
+        smaller until the typical outline still covers enough of itself.
+        """
+        rate = self._video.frame_rate or _USUAL_FRAME_RATE
+        skip = max(1, int(config.seconds_per_moment * rate / self.frame_step))
+        while skip > 1:
+            pairs = zip(images[:-skip], images[skip:])
+            sample = itertools.islice(pairs, 0, None, max(1, len(images) // 100))
+            overlap = [measure_overlap(*pair).max(axis=1, initial=0) for pair in sample]
+            if np.median(np.concatenate(overlap)) >= config.smallest_overlap:
+                break
+            skip //= 2
+        return skip
+
     def _check_masks(self, images: np.ndarray) -> None:
         """Refuse masks that cannot belong to this video."""
         if math.ceil(self.frame_count / self.frame_step) != len(images):
@@ -177,17 +234,6 @@ class Recording:
                 "that were made from this video."
             )
         return scale
-
-    @staticmethod
-    def _find_shrink(masks: np.ndarray) -> int:
-        """Work out how much smaller the masks can be and still show the bodies well."""
-        sample = masks[:: max(1, len(masks) // 50)]
-        sizes = np.concatenate([np.bincount(mask.ravel())[1:] for mask in sample])
-        if not sizes.any():  # the sample shows no animal
-            return 1
-        # An animal is a bit more than twice as long as it is wide.
-        length = 1.7 * np.sqrt(np.median(sizes[sizes > 0]))
-        return max(1, int(length // _ENOUGH_PIXELS))
 
     def _measure(self, picture: int) -> None:
         """Find the middle, direction and length of one outline."""

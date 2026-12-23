@@ -16,6 +16,7 @@ from ..exceptions import IdentityError
 from ..io import save_coords_as
 from ..schemas.identity import Masks
 from .project import IdentityProject
+from .recording import find_shrink
 
 BODY_POINTS = ("head", "centre", "tail")
 
@@ -24,8 +25,8 @@ def read_mask_files(paths: Iterable[Path]) -> Masks:
     """Read the outlines of all animals in a video.
 
     Args:
-        paths: Images in which every animal has its own number: one file for each, or
-            TIFF files that hold many. Or .npz files, one per animal.
+        paths: Images in which every animal has its own number or colour, on black: one
+            file for each, or TIFF files that hold many. Or .npz files, one per animal.
 
     Raises:
         IdentityError: If a file is something else, or does not fit to the others.
@@ -37,34 +38,47 @@ def read_mask_files(paths: Iterable[Path]) -> Masks:
 
 
 def _read_images(paths: list[Path]) -> np.ndarray:
-    """Read mask images as (moments, H, W), in the order of their names."""
-    images = []
+    """Read mask images as (moments, H, W), in the order of their names.
+
+    Images of a sharp camera are made smaller at once, or they would fill the memory.
+    """
+    images, size, shrink = [], None, 1
     for path in sorted(paths, key=_split_numbers):
         try:
             if path.suffix.lower() in (".tif", ".tiff"):
                 image = tifffile.imread(path)
             else:
-                # Unlike other readers, PIL returns the numbers of an image with a
-                # colour table, and not the colours.
                 with Image.open(path) as file:
-                    image = np.asarray(file)
+                    image = np.asarray(file)  # the numbers, if it has a colour table
         except (OSError, ValueError, tifffile.TiffFileError) as exc:
             raise IdentityError(
                 f"{path.name} is not a mask image that PoseR can read: {exc}"
             ) from exc
-        if image.dtype.kind not in "bui" or image.ndim < 2 or image.shape[-1] <= 4:
+        if image.dtype == np.uint8 and image.ndim == 3 and image.shape[-1] in (3, 4):
+            image = _number_colours(image)
+        if image.dtype.kind not in "bui" or image.ndim < 2:
             raise IdentityError(
-                f"{path.name} is not a mask image. Save the masks as grey images in "
-                "which every animal has its own number."
+                f"{path.name} is not a mask image. In a mask image, every animal has its "
+                "own whole number or its own colour."
             )
         image = image.reshape(-1, *image.shape[-2:])
-        if images and image.shape[1:] != images[0].shape[1:]:
+        if size is None:
+            size, shrink = image.shape[1:], find_shrink(image)
+        if image.shape[1:] != size:
             raise IdentityError(
                 f"{path.name} has another size than the first image. Open all mask "
                 "images of one video, and only those."
             )
-        images.append(image)
+        images.append(image[:, ::shrink, ::shrink].copy())
     return np.concatenate(images)
+
+
+def _number_colours(image: np.ndarray) -> np.ndarray:
+    """Give every colour of an (H, W, 3 or 4) image a number, and black the 0."""
+    red, green, blue = np.moveaxis(image[..., :3].astype(np.uint32), -1, 0)
+    colours = red << 16 | green << 8 | blue
+    numbers, _ = pd.factorize(colours.ravel(), sort=True)
+    return numbers.astype(np.uint16).reshape(colours.shape)
 
 
 def _split_numbers(path: Path) -> list[str | int]:

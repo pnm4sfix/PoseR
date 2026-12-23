@@ -7,10 +7,10 @@ import pytest
 from poser.core.exceptions import IdentityError
 from poser.core.identity.pipeline import IdentityPipeline
 from poser.core.identity.recording import Recording
-from poser.core.schemas.identity import Masks
+from poser.core.schemas.identity import IdentityConfig, Masks
 from poser.core.settings import settings
 
-from ...conftest import FRAME_STEP, QUICK
+from ...conftest import QUICK
 
 ANIMALS = ["A1", "A2", "A3"]
 
@@ -25,7 +25,7 @@ def pipeline(cage) -> IdentityPipeline:
     """A recording in which all animals hide for a while, so there are 6 pieces."""
     masks = cage.masks.copy()
     masks[18:22] = 0
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     return IdentityPipeline(recording, QUICK)
 
 

@@ -14,17 +14,14 @@ from poser._panels.helpers.identity_layers import IdentityLayers
 from poser.core.identity.pipeline import IdentityPipeline
 from poser.core.identity.project import IdentityProject
 from poser.core.identity.recording import Recording
-from poser.core.schemas.identity import Masks
+from poser.core.schemas.identity import IdentityConfig, Masks
 from poser.core.session import SessionManager
 
-from ...conftest import FRAME_STEP
 
 
 @pytest.fixture
 def layers(cage, qapp) -> IdentityLayers:
-    recording = Recording(
-        Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP
-    )
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
     project = IdentityProject(IdentityPipeline(recording), ["A1", "A2", "A3"])
     session = SessionManager()
     entry = session.add("", "cage.avi")

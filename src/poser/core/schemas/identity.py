@@ -12,21 +12,24 @@ class IdentityConfig:
     """The main numbers of the naming method, at the values they were tested with.
 
     Distances are in body lengths. Times are in moments: the video frames that have a
-    mask image. In the tested recording they were 8 frames, or 0.4 seconds, apart.
+    mask image, about 0.4 seconds apart.
     """
 
     # Moments
-    frames_per_moment: int = 8  # skip mask images, but not to more than this apart
+    seconds_per_moment: float = 0.4  # skip mask images, but not to more than this apart
+    smallest_overlap: float = 0.5  # of an outline with itself, or the steps get smaller
 
     # Pieces
     max_step_distance: float = 0.8  # an animal cannot move further in one moment
     touching_distance: float = 0.05  # animals closer than this count as touching
+    same_place_overlap: float = 0.6  # an outline that hardly moved, touching or not
+    rival_overlap: float = 0.2  # more than this of another outline leaves doubt
     noise_distance: float = 0.08  # below this, distances are only noise
     doubt_ratio: float = 1.5  # doubt if the second-best match is within 1.5x the best
     motion_doubt_ratio: float = 3.0  # stricter, used only to measure movement
 
     # Pictures
-    view_offsets: tuple[int, ...] = (-3, -2, -1, 0, 1, 2, 3, 4)  # frames per picture
+    views_per_picture: int = 8  # video frames between two moments that show it
 
     # Head direction
     clear_motion: float = 0.1  # movement along the body that shows the head
@@ -41,7 +44,7 @@ class IdentityConfig:
     fingerprint_size: int = 128
     fingerprint_steps: int = 2500
     fingerprint_learning_rate: float = 2e-3
-    moments_per_batch: int = 56
+    pictures_per_batch: int = 117
     sharpness: float = 0.2  # smaller is stricter about the closest wrong pictures
 
     # Names, learned from the examples

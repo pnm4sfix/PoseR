@@ -18,7 +18,7 @@ from poser.core.identity.pictures import CropBuilder
 from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 
-from ...conftest import FRAME_STEP, MOMENTS
+from ...conftest import MOMENTS
 
 
 def test_a_clear_picture_decides_its_unclear_neighbours():
@@ -70,7 +70,7 @@ def test_training_and_judged_pictures_are_kept_apart(moments):
 
 def test_the_heads_of_sitting_animals_are_found_by_their_looks(cage):
     config = replace(IdentityConfig(), heading_epochs=4, heading_pause=1)
-    recording = Recording(Masks(cage.masks), cage.video_path, FRAME_STEP)
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
     # Every picture is a piece of its own, so no neighbour can help.
     alone = np.arange(len(recording))
     pictures = CropBuilder(config, recording, np.tile([0, 1, 2], MOMENTS)).build()

@@ -9,23 +9,24 @@ from poser.core.identity.pieces import PieceTracker
 from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 
-from ...conftest import FRAME_STEP, HEIGHT, MOMENTS, WIDTH
+from ...conftest import HEIGHT, MOMENTS, WIDTH
 
 
-def _track(cage, places: dict[int, list[tuple[int, int]]], ratio: float = 1.5) -> list:
-    """Follow animals of 10 x 20 pixels, given the left top corner of each."""
+def _track(cage, places: dict[int, list[tuple]], ratio: float = 1.5) -> list:
+    """Follow animals of 10 x 20 pixels, given the left top corner of each.
+
+    A third number is another width.
+    """
     masks = np.zeros((MOMENTS, HEIGHT, WIDTH), np.uint8)
     for moment, corners in places.items():
-        for number, (x, y) in enumerate(corners, start=1):
-            masks[moment, y : y + 10, x : x + 20] = number
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+        for number, (x, y, *width) in enumerate(corners, start=1):
+            masks[moment, y : y + 10, x : x + (width or [20])[0]] = number
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
     return PieceTracker(IdentityConfig(), recording).track(ratio).tolist()
 
 
 def test_animals_in_their_own_lanes_are_followed_to_the_end(cage):
-    recording = Recording(
-        Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP
-    )
+    recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
 
     piece = PieceTracker(IdentityConfig(), recording).track(doubt_ratio=1.5)
 
@@ -48,9 +49,23 @@ def test_animals_that_touch_start_new_pieces(cage):
 
 @pytest.mark.parametrize(("gap", "expected"), [(0, [0, 1, 2, 3]), (6, [0, 1, 0, 1])])
 def test_animals_touch_before_their_outlines_overlap(cage, gap, expected):
-    side_by_side = [(30, 10), (50 + gap, 10)]
+    places = {0: [(30, 10), (50 + gap, 10)], 1: [(30, 16), (50 + gap, 16)]}
 
-    assert _track(cage, {0: side_by_side, 1: side_by_side}) == expected
+    assert _track(cage, places) == expected
+
+
+def test_animals_that_rest_side_by_side_are_followed(cage):
+    # In a crowded pen nearly every picture was a piece of its own.
+    places = {0: [(30, 10), (50, 10)], 1: [(31, 10), (51, 11)], 2: [(30, 10), (50, 10)]}
+
+    assert _track(cage, places) == [0, 1, 0, 1, 0, 1]
+
+
+def test_two_outlines_that_merge_leave_doubt(cage):
+    # The large one hardly changes, but now it also covers its neighbour.
+    places = {0: [(30, 10, 30), (60, 10, 10)], 1: [(30, 10, 40)]}
+
+    assert _track(cage, places) == [0, 1, 2]
 
 
 def test_two_candidates_at_almost_the_same_distance_leave_doubt(cage):

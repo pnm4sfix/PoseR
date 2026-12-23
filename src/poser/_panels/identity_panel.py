@@ -363,7 +363,7 @@ def _iter_loading(masks: list[Path] | Masks, video_path: str) -> Job:
     # A copy, because the person can go on painting in the layer.
     masks = replace(masks, images=np.array(masks.images))
     config = IdentityConfig()
-    return IdentityPipeline(Recording(masks, video_path, config.frames_per_moment))
+    return IdentityPipeline(Recording(masks, video_path, config))
 
 
 def _export(parent: QWidget, project: IdentityProject, video_path: str) -> str:

@@ -12,14 +12,14 @@ import zarr
 
 from poser.core.exceptions import IdentityError
 from poser.core.identity.recording import Recording
-from poser.core.schemas.identity import Masks
+from poser.core.schemas.identity import IdentityConfig, Masks
 
 from ...conftest import FRAME_STEP, HEIGHT, LENGTH, MOMENTS, SCALE, WIDTH
 
 
 @pytest.fixture
 def recording(cage) -> Recording:
-    return Recording(Masks(cage.masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    return Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
 
 
 def test_every_outline_is_a_picture(recording):
@@ -40,7 +40,7 @@ def test_the_angle_follows_the_long_axis(cage):
     mask = np.zeros((MOMENTS, HEIGHT, WIDTH), np.uint8)
     cv2.ellipse(mask[0], (60, 50), (20, 8), 30, 0, 360, 7, -1)
 
-    recording = Recording(Masks(mask), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(mask), cage.video_path, IdentityConfig())
 
     assert recording.angle[0] % 180 == pytest.approx(30, abs=2)
     assert recording.length[0] == pytest.approx(40 * SCALE, rel=0.05)
@@ -51,7 +51,7 @@ def test_an_outline_of_one_pixel_has_no_direction(cage):
     masks[5] = 0
     masks[5, 10, 10] = 4
 
-    recording = Recording(Masks(masks), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(masks), cage.video_path, IdentityConfig())
 
     [dot] = recording.pictures_at(5)
     assert recording.angle[dot] == 0
@@ -62,19 +62,27 @@ def test_mask_images_that_follow_closely_are_skipped(cage):
     # Masks on every frame would make eight times as many pictures of the same scene.
     every_frame = np.repeat(cage.masks, FRAME_STEP, axis=0)
 
-    recording = Recording(
-        Masks(every_frame), cage.video_path, frames_per_moment=FRAME_STEP
-    )
+    recording = Recording(Masks(every_frame), cage.video_path, IdentityConfig())
 
     assert recording.frame_step == FRAME_STEP
     np.testing.assert_array_equal(recording.masks, cage.masks)
+
+
+def test_the_steps_are_smaller_where_animals_would_run_too_far(cage, tmp_path):
+    # In a time-lapse, 0.4 seconds by the frame rate of the file can be minutes.
+    path = tmp_path / "time_lapse.zarr"
+    zarr.save_array(str(path), zarr.open_array(str(cage.video_path))[::FRAME_STEP])
+
+    recording = Recording(Masks(cage.masks), path, IdentityConfig())
+
+    assert recording.frame_step == 2  # 4 would be too far, although 8 are 0.4 seconds
 
 
 def test_large_masks_are_made_smaller(cage):
     # Masks of a sharp camera would fill the memory: 7 GB for 12 minutes in full HD.
     large = cage.masks.repeat(SCALE, axis=1).repeat(SCALE, axis=2)
 
-    recording = Recording(Masks(large), cage.video_path, frames_per_moment=FRAME_STEP)
+    recording = Recording(Masks(large), cage.video_path, IdentityConfig())
 
     np.testing.assert_array_equal(recording.masks, cage.masks)
     assert recording.pixel_scale == SCALE
@@ -82,13 +90,13 @@ def test_large_masks_are_made_smaller(cage):
 
 def test_masks_of_another_video_are_refused(cage):
     with pytest.raises(IdentityError, match="320 frames and there are 39 mask images"):
-        Recording(Masks(cage.masks[:-1]), cage.video_path, frames_per_moment=8)
+        Recording(Masks(cage.masks[:-1]), cage.video_path, IdentityConfig())
     with pytest.raises(IdentityError, match="another shape"):
         # Two more rows, as if the masks were made from a larger copy of the video.
         larger = np.pad(cage.masks, ((0, 0), (0, 2), (0, 0)))
-        Recording(Masks(larger), cage.video_path, frames_per_moment=8)
+        Recording(Masks(larger), cage.video_path, IdentityConfig())
     with pytest.raises(IdentityError, match="no animal"):
-        Recording(Masks(cage.masks * 0), cage.video_path, frames_per_moment=8)
+        Recording(Masks(cage.masks * 0), cage.video_path, IdentityConfig())
 
 
 @pytest.fixture
@@ -108,7 +116,7 @@ def test_the_last_stretch_of_a_video_can_be_shorter(make_video, frames, step):
     # Rounding frames / masks refused right masks, or placed them on wrong frames.
     images = np.ones((math.ceil(frames / step), 10, 10), np.uint8)
 
-    recording = Recording(Masks(images), make_video(frames), frames_per_moment=1)
+    recording = Recording(Masks(images), make_video(frames), IdentityConfig())
 
     assert recording.frame_step == step
 
@@ -118,9 +126,9 @@ def test_a_step_that_nobody_can_know_is_not_guessed(make_video):
     images, video = np.ones((32, 10, 10), np.uint8), make_video(1500)
 
     with pytest.raises(IdentityError, match="every 47 or every 48 frames"):
-        Recording(Masks(images), video, frames_per_moment=1)
+        Recording(Masks(images), video, IdentityConfig())
 
-    recording = Recording(Masks(images, frame_step=48), video, frames_per_moment=1)
+    recording = Recording(Masks(images, frame_step=48), video, IdentityConfig())
     assert recording.frame_step == 48
 
 

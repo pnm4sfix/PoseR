@@ -22,8 +22,8 @@ _BODY_LENGTH_IN_DOTS = 38
 class AnimalPictures:
     """The cut-out pictures of all animals.
 
-    P is the number of pictures and S of views: neighbouring video frames that show
-    the same animal. Brightness is relative: 0 is the average of the animal's own fur.
+    P is the number of pictures and S of views: video frames around the moment that
+    show the same animal. Brightness is relative: 0 is the average of its own fur.
 
     Attributes:
         with_background: Pictures including the surroundings, (P, S, H, W).
@@ -40,6 +40,11 @@ class AnimalPictures:
     coverage: np.ndarray
     body_motion: np.ndarray
     head_right: np.ndarray
+
+    @property
+    def view_count(self) -> int:
+        """Number of views of each picture."""
+        return self.inside.shape[1]
 
     def turn_heads_right(self, head_right: np.ndarray) -> None:
         """Turn pictures by 180 degrees if their head is probably on the left.
@@ -64,15 +69,19 @@ class CropBuilder:
     def __init__(
         self, config: IdentityConfig, recording: Recording, motion_piece: np.ndarray
     ) -> None:
-        self._config = config
         self._recording = recording
         self._velocity = self._measure_velocity(motion_piece)
+        # The views are spread evenly around the moment, over half the way to the next
+        # and to the last one. Moments that follow closely have fewer video frames.
+        shares = np.arange(1, config.views_per_picture + 1) / config.views_per_picture
+        offsets = np.round((shares - 0.5) * recording.frame_step)
+        self._offsets = np.unique(offsets.astype(int)).tolist()
         dot = recording.body_length / _BODY_LENGTH_IN_DOTS
         self._size = round(PICTURE_WIDTH * dot), round(PICTURE_HEIGHT * dot)
 
     def build(self) -> AnimalPictures:
         """Read the video once and cut out every animal in every view."""
-        views = self._config.view_offsets
+        views = self._offsets
         size = (PICTURE_HEIGHT, PICTURE_WIDTH)
         shape = (len(self._recording), len(views), *size)
         with_background = np.zeros(shape, np.float16)
@@ -120,7 +129,7 @@ class CropBuilder:
         """List, for each video frame, the pictures and views to cut from it."""
         wanted = defaultdict(list)
         for picture, moment in enumerate(self._recording.moment.tolist()):
-            for view, offset in enumerate(self._config.view_offsets):
+            for view, offset in enumerate(self._offsets):
                 frame = moment * self._recording.frame_step + offset
                 wanted[frame].append((picture, view))
         return wanted
