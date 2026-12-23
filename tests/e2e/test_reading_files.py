@@ -233,7 +233,8 @@ def spot_model(tmp_path):
     layout = {
         "nc": 1,
         "kpt_shape": [2, 3],
-        "backbone": [[-1, 1, "Conv", [8, 3, 2]]] * 3,
+        # One list used three times would become a YAML alias; ultralytics reads none.
+        "backbone": [[-1, 1, "Conv", [8, 3, 2]] for _ in range(3)],
         "head": [[[2], 1, "Pose", ["nc", "kpt_shape"]]],
     }
     (tmp_path / "spot-pose.yaml").write_text(yaml.safe_dump(layout))
