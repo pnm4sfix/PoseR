@@ -164,7 +164,7 @@ class IdentityPanel(QWidget):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Open the masks of this video", folder, _MASK_FILES
         )
-        log.debug("Mask files chosen: %s", paths or "none, dialog cancelled")
+        log.debug("%d mask files chosen: %s", len(paths), paths[:1] + paths[-1:])
         if paths:
             self._load([Path(path) for path in paths], None)
 
