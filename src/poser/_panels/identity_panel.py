@@ -37,6 +37,8 @@ from poser.core.settings import resolve_output_dir
 
 log = logging.getLogger(__name__)
 
+_MASK_FILES = "Mask images or files (*.png *.tif *.tiff *.npz)"
+
 
 class IdentityPanel(QWidget):
     """Names every animal in a group video, from a few examples.
@@ -160,7 +162,7 @@ class IdentityPanel(QWidget):
     def _on_files_clicked(self) -> None:
         folder = str(Path(self._entry.video_path).parent)
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "Open the masks of this video", folder, "Mask files (*.npz)"
+            self, "Open the masks of this video", folder, _MASK_FILES
         )
         log.debug("Mask files chosen: %s", paths or "none, dialog cancelled")
         if paths:

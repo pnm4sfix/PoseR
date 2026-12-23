@@ -7,6 +7,8 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+import tifffile
+from PIL import Image
 
 from poser.core.exceptions import IdentityError
 from poser.core.identity.files import read_mask_files, save_names
@@ -61,6 +63,45 @@ def test_wrong_mask_files_are_named(tmp_path):
     _write_mask_file(other, np.ones((1, 3, 5), bool), [9], nframes=10)
     with pytest.raises(IdentityError, match="other.npz belongs to another video"):
         read_mask_files([good, other])
+
+
+def test_mask_images_are_read_in_the_order_of_their_names(tmp_path):
+    images = np.zeros((3, 4, 6), np.uint8)
+    images[0, 0, 0], images[1, 1, 1:3], images[2, 2, 4:] = 1, 2, 7
+    for name, image in zip(("mask_1", "mask_2", "mask_10"), images):
+        file = Image.fromarray(image)
+        file.putpalette([255, 0, 0, 0, 255, 0] * 128)  # some programs add colours
+        file.save(tmp_path / f"{name}.png")
+
+    masks = read_mask_files(sorted(tmp_path.glob("*.png")))
+
+    assert masks.frame_step is None
+    np.testing.assert_array_equal(masks.images, images)
+
+
+def test_one_tiff_file_can_hold_all_mask_images(tmp_path):
+    images = np.arange(3 * 5 * 6, dtype=np.uint16).reshape(3, 5, 6) * 9
+    tifffile.imwrite(tmp_path / "masks.tif", images, photometric="minisblack")
+
+    masks = read_mask_files([tmp_path / "masks.tif"])
+
+    np.testing.assert_array_equal(masks.images, images)
+
+
+def test_a_picture_that_is_no_mask_is_named(tmp_path):
+    mask, other = tmp_path / "1.png", tmp_path / "2.png"
+    Image.fromarray(np.ones((9, 9), np.uint8)).save(mask)
+
+    Image.fromarray(np.ones((9, 9, 3), np.uint8)).save(other)
+    with pytest.raises(IdentityError, match="2.png is not a mask image"):
+        read_mask_files([mask, other])
+    Image.fromarray(np.ones((9, 8), np.uint8)).save(other)
+    with pytest.raises(IdentityError, match="2.png has another size"):
+        read_mask_files([mask, other])
+    for name in ("broken.png", "broken.tif"):
+        (tmp_path / name).write_bytes(b"nothing")
+        with pytest.raises(IdentityError, match=f"{name} is not a mask image"):
+            read_mask_files([tmp_path / name])
 
 
 def test_saved_names_open_as_a_pose_file_and_as_a_table(cage, tmp_path):

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import tifffile
+from PIL import Image
 
 from ..exceptions import IdentityError
 from ..io import save_coords_as
@@ -18,7 +21,60 @@ BODY_POINTS = ("head", "centre", "tail")
 
 
 def read_mask_files(paths: Iterable[Path]) -> Masks:
-    """Read outlines from .npz files, one file per animal.
+    """Read the outlines of all animals in a video.
+
+    Args:
+        paths: Images in which every animal has its own number: one file for each, or
+            TIFF files that hold many. Or .npz files, one per animal.
+
+    Raises:
+        IdentityError: If a file is something else, or does not fit to the others.
+    """
+    paths = [Path(path) for path in paths]
+    if any(path.suffix.lower() == ".npz" for path in paths):
+        return _read_animal_files(paths)
+    return Masks(_read_images(paths))
+
+
+def _read_images(paths: list[Path]) -> np.ndarray:
+    """Read mask images as (moments, H, W), in the order of their names."""
+    images = []
+    for path in sorted(paths, key=_split_numbers):
+        try:
+            if path.suffix.lower() in (".tif", ".tiff"):
+                image = tifffile.imread(path)
+            else:
+                # Unlike other readers, PIL returns the numbers of an image with a
+                # colour table, and not the colours.
+                with Image.open(path) as file:
+                    image = np.asarray(file)
+        except (OSError, ValueError, tifffile.TiffFileError) as exc:
+            raise IdentityError(
+                f"{path.name} is not a mask image that PoseR can read: {exc}"
+            ) from exc
+        if image.dtype.kind not in "bui" or image.ndim < 2 or image.shape[-1] <= 4:
+            raise IdentityError(
+                f"{path.name} is not a mask image. Save the masks as grey images in "
+                "which every animal has its own number."
+            )
+        image = image.reshape(-1, *image.shape[-2:])
+        if images and image.shape[1:] != images[0].shape[1:]:
+            raise IdentityError(
+                f"{path.name} has another size than the first image. Open all mask "
+                "images of one video, and only those."
+            )
+        images.append(image)
+    return np.concatenate(images)
+
+
+def _split_numbers(path: Path) -> list[str | int]:
+    """Split a name so that mask_2 is sorted before mask_10."""
+    parts = re.split(r"(\d+)", path.name)
+    return [int(part) if part.isdecimal() else part for part in parts]
+
+
+def _read_animal_files(paths: list[Path]) -> Masks:
+    """Read .npz files with the outlines of one animal each.
 
     The names of the files are not used: the animals of the first file are 1, and so on.
     Where two outlines overlap, the later file wins.
@@ -27,9 +83,6 @@ def read_mask_files(paths: Iterable[Path]) -> Masks:
         paths: Files with frame_ids (N,), packed_masks (N, bytes) as np.packbits writes
             them in little bit order, mask_shape, and metadata_json with nframes, the
             number of mask images, and frame_stride, the video frames between them.
-
-    Raises:
-        IdentityError: If a file is something else, or belongs to another video.
     """
     images, frame_step = None, None
     for number, path in enumerate(paths, start=1):
