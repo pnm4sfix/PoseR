@@ -7,7 +7,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..schemas.identity import IdentityConfig
-from .recording import Recording, compare_outlines
+from .recording import Recording, measure_overlap
 
 _IMPOSSIBLE = 1e6
 
@@ -65,20 +65,18 @@ class PieceTracker:
         """Link the outlines that clearly lie where they were a moment before.
 
         This also follows animals that stand or lie side by side. If two outlines have
-        merged, or one has slipped onto its neighbour, a second outline has a part in
-        the same place, and that leaves doubt.
+        merged, one has come apart, or one has slipped onto its neighbour, a second
+        outline has a part in the same place, and that leaves doubt.
         """
         if len(previous) == 0 or len(current) == 0:
             return {}
-        masks = self._recording.masks
-        shared, before, after = compare_outlines(masks[moment - 1], masks[moment])
-        same = shared / (before[:, None] + after - shared)
-        rival = self._config.rival_overlap
-        parts_before = (shared / before[:, None] > rival).sum(axis=1)
-        parts_after = (shared / after > rival).sum(axis=0)
+        config, masks = self._config, self._recording.masks
+        overlap = measure_overlap(masks[moment - 1], masks[moment])
+        parts_before = (overlap.of_before > config.rival_overlap).sum(axis=1)
+        parts_after = (overlap.of_after > config.rival_overlap).sum(axis=0)
         is_clear = (parts_before[:, None] == 1) & (parts_after == 1)
-        links = np.argwhere((same >= self._config.same_place_overlap) & is_clear)
-        return {previous[row]: current[column] for row, column in links}
+        rests = (overlap.of_both >= config.same_place_overlap) & is_clear
+        return {previous[row]: current[column] for row, column in np.argwhere(rests)}
 
     def _match(
         self, previous: np.ndarray, current: np.ndarray, doubt_ratio: float

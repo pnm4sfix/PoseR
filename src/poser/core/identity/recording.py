@@ -6,6 +6,7 @@ import itertools
 import logging
 import math
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -34,24 +35,29 @@ def find_shrink(masks: np.ndarray) -> int:
     return max(1, int(length // _ENOUGH_PIXELS))
 
 
-def compare_outlines(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, ...]:
-    """Compare every outline of a mask image with every one of another image.
+@dataclass(frozen=True, slots=True)
+class Overlap:
+    """How much B outlines of one mask image and A of a later one cover each other.
 
-    Returns:
-        The pixels that they share, (B, A) for B outlines before and A after, in the
-        order of their numbers, and the size of each one before, (B,), and after, (A,).
+    Shares from 0 to 1, each (B, A), in the order of the numbers of the outlines.
     """
+
+    of_before: np.ndarray  # share of the outline before
+    of_after: np.ndarray  # share of the outline after
+    of_both: np.ndarray  # share of both together
+
+
+def measure_overlap(before: np.ndarray, after: np.ndarray) -> Overlap:
+    """Compare every outline of a mask image with every one of a later image."""
     before, after = _renumber(before), _renumber(after)
     shape = before.max() + 1, after.max() + 1  # with the background as the first
     place = np.ravel_multi_index((before.ravel(), after.ravel()), shape)
-    shared = np.bincount(place, minlength=shape[0] * shape[1]).reshape(shape)
-    return shared[1:, 1:], shared[1:].sum(axis=1), shared[:, 1:].sum(axis=0)
-
-
-def measure_overlap(before: np.ndarray, after: np.ndarray) -> np.ndarray:
-    """Measure how much outlines of two images cover each other, 0 to 1, (B, A)."""
-    shared, size_before, size_after = compare_outlines(before, after)
-    return shared / (size_before[:, None] + size_after - shared)
+    table = np.bincount(place, minlength=shape[0] * shape[1]).reshape(shape)
+    size_before = table[1:].sum(axis=1)[:, None]
+    size_after = table[:, 1:].sum(axis=0)
+    shared = table[1:, 1:]
+    both = size_before + size_after - shared
+    return Overlap(shared / size_before, shared / size_after, shared / both)
 
 
 def _renumber(image: np.ndarray) -> np.ndarray:
@@ -206,7 +212,9 @@ class Recording:
         while skip > 1:
             pairs = zip(images[:-skip], images[skip:])
             sample = itertools.islice(pairs, 0, None, max(1, len(images) // 100))
-            overlap = [measure_overlap(*pair).max(axis=1, initial=0) for pair in sample]
+            overlap = [
+                measure_overlap(*pair).of_both.max(axis=1, initial=0) for pair in sample
+            ]
             if np.median(np.concatenate(overlap)) >= config.smallest_overlap:
                 break
             skip //= 2
