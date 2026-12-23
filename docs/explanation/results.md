@@ -186,16 +186,17 @@ the first 12 minutes, **Calves, later** the 12 minutes from minute 20.
 
 <!-- figure: curves -->
 
-| Named pieces of every animal | Calves | Calves, later | 6 pigs | 3 black mice |
-|-|-|-|-|-|
-| 1 | 94 | 99.9 | 65 | 41 |
-| 2 | 99.6 | 99.8 | 84 | |
-| 3 | 99.4 | 99.8 | 88 | 64 |
-| 5 | 99.1 | 99.8 | 91 | 75 |
-| 10 | 97 | 99.6 | 100 | 91 |
-| 20 | | | | 82 |
+| Named pieces of every animal | Calves | Calves, later | 6 pigs | 3 black mice | 7 black mice |
+|-|-|-|-|-|-|
+| 1 | 94 | 99.9 | 65 | 41 | |
+| 2 | 99.6 | 99.8 | 84 | | |
+| 3 | 99.4 | 99.8 | 88 | 64 | |
+| 5 | 99.1 | 99.8 | 91 | 75 | |
+| 10 | 97 | 99.6 | 100 | 91 | 44 |
+| 20 | | | | 82 | 58 |
 
-For the calves, two pieces of each were enough, and from minute 20 even one. The pigs needed ten.
+For the calves, two pieces of each were enough, and from minute 20 even one. The pigs needed ten. With one and with five pieces of
+each of the seven black mice, PoseR stopped, because it could not work out the paths in time. It then asks for more names.
 
 Why do the calves have fewer correct names with ten pieces than with two? The same names are wrong, but only the short, difficult
 pieces are left to count.
@@ -203,14 +204,14 @@ pieces are left to count.
 <details>
 <summary>The same with all pictures, also those that the script had named</summary>
 
-| Named pieces of every animal, all pictures counted | Calves | Calves, later | 6 pigs | 3 black mice |
-|-|-|-|-|-|
-| 1 | 96 | 99.9 | 71 | 43 |
-| 2 | 99.8 | 99.9 | 89 | |
-| 3 | 99.8 | 99.9 | 92 | 67 |
-| 5 | 99.8 | 99.9 | 96 | 78 |
-| 10 | 99.8 | 99.9 | 100 | 93 |
-| 20 | | | | 87 |
+| Named pieces of every animal, all pictures counted | Calves | Calves, later | 6 pigs | 3 black mice | 7 black mice |
+|-|-|-|-|-|-|
+| 1 | 96 | 99.9 | 71 | 43 | |
+| 2 | 99.8 | 99.9 | 89 | | |
+| 3 | 99.8 | 99.9 | 92 | 67 | |
+| 5 | 99.8 | 99.9 | 96 | 78 | |
+| 10 | 99.8 | 99.9 | 100 | 93 | 58 |
+| 20 | | | | 87 | 74 |
 
 </details>
 
