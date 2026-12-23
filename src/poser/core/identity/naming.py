@@ -172,7 +172,7 @@ class NameTrainer:
         Each head direction counts as much as we believe in it.
         """
         inside, head_right = self._pictures.inside, self._pictures.head_right
-        view_count = inside.shape[1]
+        view_count = self._pictures.view_count
         total = 0
         for turn, belief in ((1, head_right), (-1, 1 - head_right)):
             for view in range(view_count):
