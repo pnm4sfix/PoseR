@@ -3,7 +3,7 @@
 It takes the published test recording and the published decoder for zebrafish larvae.
 Run it again after a change to the search for bouts or to the decoding:
 
-    python docs/site/make_recording.py \\
+    python docs/make_recording.py \\
         data/PoseRTestData/test_DLC_file.h5 \\
         data/PoseRTestData/test_classification_file.h5 \\
         data/PoseRTestData/decoder_config.yml \\
@@ -28,7 +28,7 @@ from poser.core.io import read_classification_h5
 from poser.core.scoring import class_names_from_config, labelled_bouts
 from poser.core.settings import resolve_device
 
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).parent / "site" / "data"
 SKELETON = "zebrafishlarvae"
 EVERY = 4  # of so many frames, one is kept
 STEPS_PER_PIXEL = 100  # the points are whole numbers of these steps

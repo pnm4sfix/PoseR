@@ -1,4 +1,4 @@
-// The published test recording of a zebrafish larva, as docs/site/make_recording.py
+// The published test recording of a zebrafish larva, as docs/make_recording.py
 // wrote it: the points of the fish, the curve of its movement, and its behaviours.
 
 const FOLDER = new URL("../data/", import.meta.url);

@@ -7,6 +7,7 @@ page looks and behaves is not tested here.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -78,6 +79,17 @@ def test_every_data_file_is_used():
         and re.sub(r"\d+", "${number}", file.name) not in code
     ]
     assert not unused
+
+
+def test_the_figure_about_bouts_counts_like_its_table():
+    page = _read(DOCS / "explanation" / "bout-detection.md")
+    rows = re.search(r"\| Threshold \|(.+)\|\n.+\n\| Bouts \|(.+)\|", page).groups()
+    thresholds, counts = ([int(cell) for cell in row.split("|")] for row in rows)
+
+    hills = json.loads(_read(SITE / "data" / "recording.json"))["hills"]
+    drawn = [sum(hill["highest"] >= limit for hill in hills) for limit in thresholds]
+
+    assert drawn == counts
 
 
 def _join(folder: Path, name: str) -> str:
