@@ -278,6 +278,11 @@
   > input {
     margin-left: 8px;
   }
+  > label {
+    grid-column: 1 / 5;
+    align-self: center;
+    text-align: right;
+  }
   > input {
     grid-column: 5;
     width: calc(100% - 8px);
@@ -421,11 +426,13 @@
     > b {
       font-size: 13px;
     }
+    > label,
     .print,
     > input {
       grid-column: 1 / -1;
       width: 100%;
       margin-left: 0;
+      text-align: left;
     }
     .print {
       height: 44px;

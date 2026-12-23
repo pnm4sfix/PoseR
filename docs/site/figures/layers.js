@@ -3,13 +3,13 @@
 import { CALVES, readData, showTile } from "../calves.js";
 import { make } from "../elements.js";
 
-const STAGES = ["Cut-out", "Layer 1", "Layer 2", "Layer 3"];
+const STAGES = ["Cut-out", "Stage 1", "Stage 2", "Stage 3"];
 const SHEET = { file: "layers.png", columns: STAGES.length, rows: 3 };
 const FIRST_NUMBER = 5;
 
-export const title = "What the network makes of three pictures";
+export const title = "How the network turns a picture into a fingerprint";
 
-/** Draw a row for every picture, and mark one number in all fingerprints. */
+/** Draw a row for every picture, and mark one bar in all fingerprints. */
 export async function draw(box) {
   const pictures = await readData("layers");
   const heads = [...STAGES, `Fingerprint, ${pictures[0].numbers.length} numbers`];
@@ -49,11 +49,12 @@ function addSlider(box, pictures, prints) {
   const last = pictures[0].numbers.length;
   const slider = make("input", {
     type: "range",
+    id: "fingerprint-number",
     min: 1,
     max: last,
     value: FIRST_NUMBER,
-    ariaLabel: "One number of the fingerprints",
   });
+  const name = make("label", { htmlFor: slider.id }, "Compare one of the bars");
   const line = make("p", { className: "says", ariaLive: "polite" });
   const show = () => {
     const place = slider.value - 1;
@@ -64,7 +65,7 @@ function addSlider(box, pictures, prints) {
     const values = pictures.map(
       ({ calf, numbers }) => `${CALVES[calf].name} ${numbers[place].toFixed(2)}`,
     );
-    line.textContent = `Number ${slider.value} of ${last}: ${values.join(", ")}`;
+    line.textContent = `Bar ${slider.value} of ${last}: ${values.join(", ")}`;
   };
   slider.addEventListener("input", show);
   for (const print of prints) {
@@ -75,5 +76,5 @@ function addSlider(box, pictures, prints) {
     });
   }
   show();
-  box.append(slider, line);
+  box.append(name, slider, line);
 }
