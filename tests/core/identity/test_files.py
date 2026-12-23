@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
+import cv2
 import numpy as np
 import pandas as pd
 import pytest
@@ -66,14 +68,15 @@ def test_wrong_mask_files_are_named(tmp_path):
 
 
 def test_mask_images_are_read_in_the_order_of_their_names(tmp_path):
-    images = np.zeros((3, 4, 6), np.uint8)
-    images[0, 0, 0], images[1, 1, 1:3], images[2, 2, 4:] = 1, 2, 7
-    for name, image in zip(("mask_1", "mask_2", "mask_10"), images):
-        file = Image.fromarray(image)
-        file.putpalette([255, 0, 0, 0, 255, 0] * 128)  # some programs add colours
+    images = np.zeros((4, 4, 6), np.uint8)
+    for place, name in enumerate(("mask", "mask_1", "Mask_2", "mask_10")):
+        images[place, place, 0], images[place, 3, 4:] = 1, 2
+        file = Image.fromarray(images[place])
+        # Some programs add colours, which are not always different.
+        file.putpalette([0, 0, 0] + [255, 0, 0] * 255)
         file.save(tmp_path / f"{name}.png")
 
-    masks = read_mask_files(sorted(tmp_path.glob("*.png")))
+    masks = read_mask_files(sorted(tmp_path.glob("*.png"), reverse=True))
 
     assert masks.frame_step is None
     np.testing.assert_array_equal(masks.images, images)
@@ -91,9 +94,36 @@ def test_animals_can_have_colours_instead_of_numbers(tmp_path):
     assert not image[[1, 3]].any()
 
 
-def test_one_tiff_file_can_hold_all_mask_images(tmp_path):
-    images = np.arange(3 * 5 * 6, dtype=np.uint16).reshape(3, 5, 6) * 9
-    tifffile.imwrite(tmp_path / "masks.tif", images, photometric="minisblack")
+def _write_colours(path: Path, images: np.ndarray) -> None:
+    colours = np.array([[0, 0, 0], [0, 0, 256], [0, 1, 0]], np.uint16)
+    tifffile.imwrite(path, colours[images], photometric="rgb")
+
+
+def _write_one_by_one(path: Path, images: np.ndarray) -> None:
+    for image in images:
+        tifffile.imwrite(path, image, append=True)
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        tifffile.imwrite,
+        _write_one_by_one,
+        _write_colours,
+        lambda path, images: tifffile.imwrite(path, images.astype(np.int64)),
+        lambda path, images: tifffile.imwrite(
+            path, images * np.float32(1), imagej=True
+        ),
+        lambda path, images: tifffile.imwrite(path, images, truncate=True),
+        lambda path, images: cv2.imwritemulti(str(path), list(images)),
+    ],
+    ids=["stack", "one by one", "colours", "64 bit", "ImageJ", "one entry", "OpenCV"],
+)
+def test_one_tiff_file_can_hold_all_mask_images(tmp_path, write):
+    # Each program does it in another way.
+    images = np.zeros((5, 5, 6), np.uint8)
+    images[:, 1, 2:], images[1:, 3, :2] = 1, 2
+    write(tmp_path / "masks.tif", images)
 
     masks = read_mask_files([tmp_path / "masks.tif"])
 
@@ -101,29 +131,76 @@ def test_one_tiff_file_can_hold_all_mask_images(tmp_path):
 
 
 def test_large_mask_images_are_made_smaller_while_they_are_read(tmp_path):
-    # 600 images of a camera with 12 million dots would need 15 GB.
-    image = np.zeros((600, 800), np.uint8)
-    image[100:200, 100:300] = 1
-    for number in range(2):
+    # 600 images of a camera with 12 million dots would need 7 GB. In the first image,
+    # there is often no animal yet.
+    images = np.zeros((3, 600, 800), np.uint8)
+    images[1:, 100:200, 100:300] = 1
+    for number, image in enumerate(images):
         Image.fromarray(image).save(tmp_path / f"{number}.png")
 
     masks = read_mask_files(sorted(tmp_path.glob("*.png")))
 
-    np.testing.assert_array_equal(masks.images[1], image[::6, ::6])
+    np.testing.assert_array_equal(masks.images, images[:, ::6, ::6])
+    assert (masks.full_size, masks.pixel_step) == ((600, 800), 6)
+
+
+def test_an_animal_can_be_larger_than_the_background(tmp_path):
+    image = np.ones((8, 10), np.uint8)
+    image[:, :3], image[:, 8:] = 0, 2
+    Image.fromarray(image).save(tmp_path / "1.png")
+
+    [read] = read_mask_files([tmp_path / "1.png"]).images
+
+    np.testing.assert_array_equal(read, image)
+
+
+def test_a_colour_table_in_another_order_is_not_used(tmp_path):
+    # Smaller PNG files can have a table in which an animal has the 0.
+    colours = np.zeros((8, 10, 3), np.uint8)
+    colours[1:3, 2:7], colours[5:, 1:4] = (60, 180, 75), (230, 25, 75)
+    file = Image.fromarray(colours).quantize()
+    assert np.asarray(file)[0, 0] != 0
+    file.save(tmp_path / "1.png")
+
+    [read] = read_mask_files([tmp_path / "1.png"]).images
+
+    assert read[0, 0] == 0
+    assert [read[1, 2], read[5, 1]] == [1, 2]
+
+
+def test_a_background_that_is_not_black_is_refused(tmp_path):
+    # The darkest animal became the background, and the background an animal.
+    image = np.full((9, 9, 3), 255, np.uint8)
+    image[2:4, 2:6] = 0, 0, 200
+    Image.fromarray(image).save(tmp_path / "1.png")
+
+    with pytest.raises(IdentityError, match="neither black nor the number 0"):
+        read_mask_files([tmp_path / "1.png"])
 
 
 def test_a_picture_that_is_no_mask_is_named(tmp_path):
     mask, other = tmp_path / "1.png", tmp_path / "2.png"
-    Image.fromarray(np.ones((9, 9), np.uint8)).save(mask)
+    Image.fromarray(np.eye(9, dtype=np.uint8)).save(mask)
 
     tifffile.imwrite(tmp_path / "chances.tif", np.full((9, 9), 0.5, np.float32))
     with pytest.raises(IdentityError, match="chances.tif is not a mask image"):
         read_mask_files([tmp_path / "chances.tif"])
-    Image.fromarray(np.ones((9, 8), np.uint8)).save(other)
+    Image.fromarray(np.ones((9, 9), bool)).save(other)  # only black and white
+    with pytest.raises(IdentityError, match="2.png is not a mask image"):
+        read_mask_files([mask, other])
+    Image.fromarray(np.arange(81, dtype=np.uint8).reshape(9, 9)).save(other)  # a photo
+    with pytest.raises(IdentityError, match="2.png shows 80 animals"):
+        read_mask_files([mask, other])
+    Image.fromarray(np.eye(9, 8, dtype=np.uint8)).save(other)
     with pytest.raises(IdentityError, match="2.png has another size"):
         read_mask_files([mask, other])
-    for name in ("broken.png", "broken.tif"):
-        (tmp_path / name).write_bytes(b"nothing")
+    empty_tiff = b"II*\0" + bytes(4)  # the program was stopped while writing
+    for name, content in (
+        ("a.png", b"nothing"),
+        ("b.tif", b"no"),
+        ("c.tif", empty_tiff),
+    ):
+        (tmp_path / name).write_bytes(content)
         with pytest.raises(IdentityError, match=f"{name} is not a mask image"):
             read_mask_files([tmp_path / name])
 

@@ -27,7 +27,7 @@ from poser._panels.helpers.identity_jobs import Job, JobRunner
 from poser._panels.helpers.identity_layers import IdentityLayers
 from poser._panels.helpers.identity_pieces import PieceList
 from poser.core.exceptions import IdentityError
-from poser.core.identity.files import read_mask_files, save_names
+from poser.core.identity.files import number_animals, read_mask_files, save_names
 from poser.core.identity.pipeline import IdentityPipeline
 from poser.core.identity.project import IdentityProject
 from poser.core.identity.recording import Recording
@@ -360,10 +360,11 @@ def _iter_loading(masks: list[Path] | Masks, video_path: str) -> Job:
     yield IdentityProgress("Finding the animals in the masks", 0)
     if isinstance(masks, list):
         masks = read_mask_files(masks)
-    # A copy, because the person can go on painting in the layer.
-    masks = replace(masks, images=np.array(masks.images))
-    config = IdentityConfig()
-    return IdentityPipeline(Recording(masks, video_path, config))
+    else:  # new images, because the person can go on painting in the layer
+        images = [np.asarray(image) for image in masks.images]
+        images = np.stack([number_animals(image, "This layer") for image in images])
+        masks = replace(masks, images=images)
+    return IdentityPipeline(Recording(masks, video_path, IdentityConfig()))
 
 
 def _export(parent: QWidget, project: IdentityProject, video_path: str) -> str:

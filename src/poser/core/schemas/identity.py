@@ -76,10 +76,14 @@ class Masks:
         images: (moments, H, W). In each image every animal has its own number, and 0 is
             the background. An animal may have another number in the next image.
         frame_step: Video frames from one image to the next, or None if nobody knows.
+        full_size: Height and width before the images were made smaller, or None.
+        pixel_step: Rows and columns from one that was kept to the next.
     """
 
     images: np.ndarray
     frame_step: int | None = None
+    full_size: tuple[int, int] | None = None
+    pixel_step: int = 1
 
 
 @dataclass(frozen=True, slots=True)

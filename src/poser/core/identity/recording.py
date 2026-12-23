@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +24,7 @@ _ENOUGH_PIXELS = 38
 _USUAL_FRAME_RATE = 20  # for a TIFF stack or a zarr array, which do not hold one
 
 
-def find_shrink(masks: np.ndarray) -> int:
+def find_shrink(masks: Sequence[np.ndarray]) -> int:
     """Work out how much smaller mask images can be and still show the bodies well."""
     sample = masks[:: max(1, len(masks) // 50)]
     sizes = np.concatenate([np.bincount(mask.ravel())[1:] for mask in sample])
@@ -96,13 +96,13 @@ class Recording:
         self.frame_count = self._video.input_load(video_path)
         self.frame_step = masks.frame_step or self._find_frame_step(len(masks.images))
         self._check_masks(masks.images)
-        self.pixel_scale = self._find_pixel_scale(masks.images)
+        self.pixel_scale = self._find_pixel_scale(masks)
         self.pixel_offset = (self.pixel_scale - 1) / 2
         skip = self._find_skip(masks.images, config)
         shrink = find_shrink(masks.images)
         self.masks = masks.images[::skip, ::shrink, ::shrink]
         self.frame_step *= skip
-        self.pixel_scale *= shrink
+        self.pixel_scale *= masks.pixel_step * shrink
 
         numbers = [np.flatnonzero(np.bincount(m.ravel())[1:]) + 1 for m in self.masks]
         self.moment = np.repeat(np.arange(len(self.masks)), [len(n) for n in numbers])
@@ -229,13 +229,14 @@ class Recording:
                 "masks that were made from this video."
             )
 
-    def _find_pixel_scale(self, images: np.ndarray) -> float:
-        """Work out how many video pixels one mask pixel covers."""
+    def _find_pixel_scale(self, masks: Masks) -> float:
+        """Work out how many video pixels one pixel of the full masks covers."""
         height, width = next(self._video.iter_frames()).shape[:2]
-        mask_height, mask_width = images.shape[1:]
+        mask_height, mask_width = masks.full_size or masks.images.shape[1:]
         scale = height / mask_height
-        # The size of the masks was rounded to whole pixels.
-        if abs(width / scale - mask_width) > 1:
+        # Both sides of the masks were rounded to whole pixels, and in a wide video a
+        # rounded height makes the width wrong by even more.
+        if abs(width / scale - mask_width) > max(1, width / height):
             raise IdentityError(
                 f"The video is {width} x {height} pixels and the mask images are "
                 f"{mask_width} x {mask_height}, which is another shape. Pick the masks "

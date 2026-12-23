@@ -88,6 +88,35 @@ def test_large_masks_are_made_smaller(cage):
     assert recording.pixel_scale == SCALE
 
 
+@pytest.fixture
+def wide_video(tmp_path) -> Path:
+    """Write 16 empty frames of a sharp camera, 2688 x 1520 pixels."""
+    path, size = tmp_path / "wide.zarr", (1520, 2688)
+    zarr.open_array(str(path), "w", shape=(16, *size), chunks=(1, *size), dtype="u1")
+    return path
+
+
+def test_masks_made_smaller_while_reading_lie_exactly_on_the_video(wide_video):
+    # They were refused as another shape, or shifted by up to 9 pixels.
+    images = np.zeros((16, 254, 448), np.uint8)
+    images[:, 100:116, 200:240] = 1
+    masks = Masks(images, full_size=(1520, 2688), pixel_step=6)
+
+    recording = Recording(masks, wide_video, IdentityConfig())
+
+    assert recording.pixel_scale == 6
+    np.testing.assert_allclose(recording.center[0], [219.5 * 6, 107.5 * 6])
+
+
+def test_a_person_can_make_the_masks_of_a_wide_video_smaller(wide_video):
+    images = np.zeros((16, 254, 448), np.uint8)  # 253.3 rows are not possible
+    images[:, 100:116, 200:240] = 1
+
+    recording = Recording(Masks(images), wide_video, IdentityConfig())
+
+    assert recording.pixel_scale == pytest.approx(6, rel=0.01)
+
+
 def test_masks_of_another_video_are_refused(cage):
     with pytest.raises(IdentityError, match="320 frames and there are 39 mask images"):
         Recording(Masks(cage.masks[:-1]), cage.video_path, IdentityConfig())

@@ -51,6 +51,16 @@ def test_the_masks_of_a_layer_become_pieces(panel):
     assert panel._train_button.isEnabled()
 
 
+def test_a_layer_can_hold_any_numbers(panel, cage, qtbot):
+    # Large ones filled the memory, and a -1 ended with a message of numpy.
+    images = np.where(cage.masks > 0, cage.masks * np.int64(10**12), -1)
+    panel._viewer.layers.selection.active = panel._viewer.add_labels(images)
+    panel._layer_button.click()
+    _wait(panel, qtbot)
+
+    assert "Found 120 outlines in 3 pieces" in _says(panel)
+
+
 def test_the_panel_fits_below_another_one_on_a_laptop(panel):
     # The whole content is more than 800 pixels high. Below the Data panel, the button
     # that starts the training was under the edge of the screen.
