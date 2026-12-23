@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import cv2
 import numpy as np
 import pytest
@@ -66,6 +68,17 @@ def test_the_views_stay_close_to_the_moment(cage, step, expected):
     builder = CropBuilder(IdentityConfig(), recording, np.arange(len(recording)))
 
     assert builder._offsets == expected
+
+
+@pytest.mark.parametrize(("most_views", "expected"), [(400, 3), (10, 2)])
+def test_a_long_recording_has_fewer_views_of_each_picture(cage, most_views, expected):
+    # An hour with eight animals needed 14 GB of memory.
+    config = replace(IdentityConfig(), most_views=most_views)
+    recording = Recording(Masks(cage.masks), cage.video_path, config)  # 120 pictures
+
+    builder = CropBuilder(config, recording, np.arange(len(recording)))
+
+    assert len(builder._offsets) == expected
 
 
 @pytest.mark.parametrize("angle", [0, 40, 95, 170, 230, 300])

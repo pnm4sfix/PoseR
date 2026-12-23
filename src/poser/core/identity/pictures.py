@@ -72,8 +72,10 @@ class CropBuilder:
         self._recording = recording
         self._velocity = self._measure_velocity(motion_piece)
         # The views are spread evenly around the moment. They stay close to it, because
-        # the outline is only right there.
-        shares = np.arange(1, config.views_per_picture + 1) / config.views_per_picture
+        # the outline is only right there. A long recording has fewer of each picture,
+        # but at least two to compare.
+        count = config.most_views // len(recording)
+        shares = np.linspace(0, 1, np.clip(count, 2, config.views_per_picture) + 1)[1:]
         usual_step = config.seconds_per_moment * recording.frame_rate
         offsets = np.round((shares - 0.5) * min(recording.frame_step, usual_step))
         self._offsets = np.unique(offsets.astype(int)).tolist()
