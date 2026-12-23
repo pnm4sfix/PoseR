@@ -15,7 +15,15 @@ from poser.core.exceptions import IdentityError
 from poser.core.identity.recording import Recording
 from poser.core.schemas.identity import IdentityConfig, Masks
 
-from ...conftest import FRAME_STEP, HEIGHT, LENGTH, MOMENTS, SCALE, WIDTH
+from ...conftest import (
+    FRAME_STEP,
+    HEIGHT,
+    LENGTH,
+    MOMENTS,
+    SCALE,
+    WIDTH,
+    draw_animals,
+)
 
 
 @pytest.fixture
@@ -69,14 +77,37 @@ def test_mask_images_that_follow_closely_are_skipped(cage):
     np.testing.assert_array_equal(recording.masks, cage.masks)
 
 
-def test_the_steps_are_smaller_where_animals_would_run_too_far(cage, tmp_path):
+def test_the_steps_are_smaller_where_animals_would_run_too_far(tmp_path):
     # In a time-lapse, 0.4 seconds by the frame rate of the file can be minutes.
+    images = np.stack([draw_animals(frame)[1] for frame in range(0, 160, 4)])
     path = tmp_path / "time_lapse.zarr"
-    zarr.save_array(str(path), zarr.open_array(str(cage.video_path))[::FRAME_STEP])
+    zarr.save_array(str(path), images)
 
-    recording = Recording(Masks(cage.masks), path, IdentityConfig())
+    recording = Recording(Masks(images), path, IdentityConfig())
 
     assert recording.frame_step == 2  # 4 would be too far, although 8 are 0.4 seconds
+
+
+def test_the_steps_follow_the_frame_rate_of_the_video(tmp_path):
+    # At 60 frames a second, 0.4 seconds are 24 frames.
+    path = tmp_path / "fast.avi"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 60, (20, 20))
+    for _ in range(96):
+        writer.write(np.zeros((20, 20, 3), np.uint8))
+    writer.release()
+
+    images = np.ones((96, 10, 10), np.uint8)
+    recording = Recording(Masks(images), path, IdentityConfig())
+
+    assert recording.frame_step == 24
+
+
+def test_a_video_can_be_shorter_than_one_step(make_video):
+    images = np.ones((8, 10, 10), np.uint8)
+
+    recording = Recording(Masks(images), make_video(8), IdentityConfig())
+
+    assert recording.moment_count == 2
 
 
 def test_large_masks_are_made_smaller(cage):
@@ -86,6 +117,7 @@ def test_large_masks_are_made_smaller(cage):
     recording = Recording(Masks(large), cage.video_path, IdentityConfig())
 
     np.testing.assert_array_equal(recording.masks, cage.masks)
+    assert recording.masks.base is None  # which would keep the large ones
     assert recording.pixel_scale == SCALE
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 import logging
 import math
 from collections.abc import Iterator, Sequence
@@ -99,11 +98,12 @@ class Recording:
         self._check_count(len(masks.images))
         self.pixel_scale = self._find_pixel_scale(masks)
         self.pixel_offset = (self.pixel_scale - 1) / 2
-        skip = self._find_skip(masks.images, config)
         shrink = find_shrink(masks.images)
-        self.masks = masks.images[::skip, ::shrink, ::shrink]
-        self.frame_step *= skip
+        images = masks.images[:, ::shrink, ::shrink]
         self.pixel_scale *= masks.pixel_step * shrink
+        skip = self._find_skip(images, config)
+        self.masks = images[::skip].copy()  # so that nothing holds the large ones
+        self.frame_step *= skip
 
         numbers = [np.flatnonzero(np.bincount(m.ravel())[1:]) + 1 for m in self.masks]
         self.moment = np.repeat(np.arange(len(self.masks)), [len(n) for n in numbers])
@@ -207,23 +207,23 @@ class Recording:
         return step
 
     def _find_skip(self, images: np.ndarray, config: IdentityConfig) -> int:
-        """Work out how many mask images to go on at a time, which only saves time.
+        """Work out how many mask images to go on at a time.
 
-        The frame rate in a file can be wrong, as in a time-lapse. So the steps get
-        smaller until the typical outline still covers enough of itself.
+        Images that follow closely show nearly the same. But the frame rate of a file
+        can be wrong, as in a time-lapse, and some animals are fast. So the steps get
+        smaller until the typical outline still lies on itself.
         """
         rate = self._video.frame_rate or _USUAL_FRAME_RATE
-        skip = max(1, int(config.seconds_per_moment * rate / self.frame_step))
+        skip = int(config.seconds_per_moment * rate / self.frame_step)
         while skip > 1:
-            pairs = zip(images[:-skip], images[skip:])
-            sample = itertools.islice(pairs, 0, None, max(1, len(images) // 100))
-            overlap = [
-                measure_overlap(*pair).of_both.max(axis=1, initial=0) for pair in sample
-            ]
-            if np.median(np.concatenate(overlap)) >= config.smallest_overlap:
-                break
+            best = []
+            for i in range(0, len(images) - skip, max(1, len(images) // 100)):
+                overlap = measure_overlap(images[i], images[i + skip]).of_both
+                best.extend(overlap.max(axis=1, initial=0))
+            if best and np.median(best) >= config.smallest_overlap:
+                return skip
             skip //= 2
-        return skip
+        return 1
 
     def _check_count(self, count: int) -> None:
         """Refuse masks that cannot belong to this video."""

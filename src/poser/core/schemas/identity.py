@@ -16,8 +16,8 @@ class IdentityConfig:
     """
 
     # Moments
-    seconds_per_moment: float = 0.4  # skip mask images, but not to more than this apart
-    smallest_overlap: float = 0.5  # of an outline with itself, or the steps get smaller
+    seconds_per_moment: float = 0.4  # mask images that follow closer are left out ...
+    smallest_overlap: float = 0.7  # ... if the typical outline still lies on itself
 
     # Pieces
     max_step_distance: float = 0.8  # an animal cannot move further in one moment
