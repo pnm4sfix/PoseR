@@ -136,8 +136,9 @@ header {
   gap: 14px;
   height: var(--top);
   padding: 0 26px;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  /* The body ends at 1440 pixels. This paints on, and adds nothing to scroll to. */
+  border-image: linear-gradient(to top, var(--line) 1px, var(--paper) 1px) fill 0 / 0 /
+    0 100vmax;
 }
 header .name {
   flex: none;
@@ -152,6 +153,15 @@ header .name {
 header .name img {
   width: 36px;
   border-radius: 8px;
+}
+header a[href^="http"] {
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+header a[href^="http"]:hover {
+  color: var(--violet);
 }
 #menu-button {
   display: none;
@@ -212,6 +222,7 @@ kbd {
 }
 #menu a {
   display: block;
+  scroll-margin-block: 90px; /* so that the pages before and after are in sight too */
   margin-left: -10px;
   padding: 6px 10px;
   border-radius: 8px;
@@ -255,9 +266,12 @@ main {
 article {
   max-width: 860px;
 }
-article > :is(p, ul, ol, details, .note, .neighbours) {
+article > :is(p, ul, ol) {
   max-width: 72ch;
   overflow-wrap: break-word; /* or a long path makes the page wider than a phone */
+}
+:is(p, li, td, figcaption) {
+  text-wrap: pretty; /* no single word on the last line */
 }
 h1,
 h2,
@@ -312,11 +326,19 @@ img {
 .caption em {
   font-style: normal;
 }
+/* Who made the video stands below its caption, and as quietly. */
+figure + p:has(> a[href*="creativecommons.org"]) {
+  margin: -24px 0 26px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
 .table {
   overflow-x: auto;
   margin: 18px 0 26px;
 }
 table {
+  width: 100%;
   border-collapse: collapse;
   font-size: 16px;
   line-height: 1.45;
@@ -342,7 +364,14 @@ code {
   overflow-wrap: anywhere;
 }
 td code {
-  overflow-wrap: break-word; /* a long call breaks between its parts, but a name does not */
+  white-space: nowrap;
+}
+/* A long call goes on in the next line, between its arguments. Every line is a whole box. */
+td .long {
+  overflow-wrap: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  white-space: normal;
 }
 pre {
   position: relative;
@@ -357,6 +386,15 @@ pre {
 pre code {
   padding: 0;
   background: none;
+}
+/* Frames drawn with signs, such as ┏ and ┃, need a font that has these signs. */
+pre .language-text {
+  display: block;
+  font:
+    0.86em/1.2 Menlo,
+    Consolas,
+    "DejaVu Sans Mono",
+    monospace;
 }
 .copy {
   position: absolute;
@@ -464,7 +502,7 @@ summary {
   text-wrap: balance;
 }
 .figure .says {
-  min-height: 2.8em; /* two lines, so that nothing jumps when the words change */
+  min-height: 1.4em;
   margin: 12px 0 0;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
@@ -502,10 +540,15 @@ summary {
 }
 .neighbours a {
   font-weight: 600;
+  text-decoration: none;
+}
+.neighbours a:hover {
+  text-decoration: underline;
 }
 .neighbours small {
   display: block;
   color: var(--soft);
+  font-size: 14.5px;
   font-weight: 400;
 }
 .neighbours .next {
@@ -514,6 +557,11 @@ summary {
 }
 
 /* Narrower windows and phones */
+@media (max-width: 1000px) {
+  .figure .says {
+    min-height: 2.8em; /* two lines, so that nothing jumps when the words change */
+  }
+}
 @media (max-width: 1180px) {
   body {
     grid-template-columns: 248px minmax(0, 1fr);

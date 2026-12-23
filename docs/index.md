@@ -11,10 +11,10 @@ You label examples of a behaviour, and PoseR finds it in your other videos. Pose
 New here? The quick start has a small recording that is ready for you.
 
 ![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and eight calves with their names](assets/demos/overview.gif)
-*A zebrafish larva with its body points, a bout that gets a label, the labels of a person and of a decoder, and eight calves with their names. PoseR 0.0.1b8.dev*
+*A zebrafish larva and its behaviours, then eight calves with their names. PoseR 0.0.1b8.dev*
 
 Video of the calves: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines were made with SAM 2.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Outlines: SAM 2.
 
 ## The way through PoseR
 

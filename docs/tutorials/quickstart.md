@@ -1,4 +1,4 @@
-# Quick start: from a recording to its behaviours
+# Quick start
 
 This tutorial is for people who open PoseR for the first time. You take a small recording of a zebrafish larva, let PoseR
 find out when it swam and in which direction, and check the answer against labels that a person made.

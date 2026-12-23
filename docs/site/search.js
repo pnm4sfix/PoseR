@@ -99,7 +99,8 @@ function showResults({ field, list, status }, pages, places) {
 }
 
 function writePlace(place, typed) {
-  const option = writeOption(place.address, place.page.label);
+  const { label, group } = place.page;
+  const option = writeOption(place.address, place.title === label ? group : label);
   const excerpt = chooseExcerpt(place.text, typed);
   option.append(
     make("b", {}, ...markFinds(place.title, typed)),

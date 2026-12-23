@@ -196,7 +196,6 @@
     grid-template-columns: minmax(70px, auto) repeat(var(--columns), minmax(0, 1fr));
     gap: 3px;
     align-items: center;
-    max-width: 520px;
     font-size: 14px;
     line-height: 1.25;
   }

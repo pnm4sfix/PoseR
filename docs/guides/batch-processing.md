@@ -87,7 +87,9 @@ grep ",error," results/batch_manifest.csv
 In PowerShell:
 
 ```powershell
-Import-Csv results/batch_manifest.csv | Where-Object status -eq "error" | Format-List pose_file, error
+Import-Csv results/batch_manifest.csv |
+    Where-Object status -eq "error" |
+    Format-List pose_file, error
 ```
 
 Correct the problem and run the command again with only these files. Give it another `--output` folder, because every run writes

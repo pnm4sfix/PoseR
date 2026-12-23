@@ -25,6 +25,10 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* The text stands beside the picture of the film, not beside the small words below it. */
+#start .text {
+  margin-bottom: 110px;
+}
 #start .text p {
   max-width: 34em;
   margin-bottom: 0;
@@ -35,12 +39,8 @@
   max-width: 13em;
   margin-bottom: 22px;
   color: var(--ink);
-  font-size: clamp(33px, 3.6vw, 52px);
-  line-height: 1.12;
+  font: 700 clamp(33px, 4.1vw, 60px) / 1.1 var(--title);
   text-wrap: balance;
-}
-#start .text h1 + p strong {
-  font-weight: 600;
 }
 /* The two links lead a new reader on, so they are buttons. */
 #start .text ul {
@@ -68,6 +68,10 @@
   background: var(--violet);
   color: #1b1230;
 }
+#start .text li:first-child a:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+}
 /* The whole film fits into the window, with its buttons and its caption below it. */
 #start .tour {
   width: 100%;
@@ -81,11 +85,13 @@
   width: 100%;
   box-shadow: 0 0 0 1px var(--line);
 }
-#start .tour > p {
+#start :is(figcaption, .tour > p) {
+  max-width: none;
   margin: 8px 0 0;
   color: var(--soft);
   font-size: 14px;
   line-height: 1.5;
+  text-wrap: balance;
 }
 
 @media (max-width: 700px) {
@@ -93,9 +99,11 @@
     display: block;
     padding: 30px 18px 32px;
   }
+  #start .text {
+    margin-bottom: 28px;
+  }
   #start .tour {
     max-width: none;
-    margin-top: 28px;
   }
 }
 /* On a phone that lies on its side, the two buttons are in sight at once. */

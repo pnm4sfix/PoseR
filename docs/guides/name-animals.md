@@ -163,7 +163,8 @@ for animal, points in coords.items():
     # 0 is the head, 1 the centre, 2 the tail
     x, y = np.asarray(points["x"])[1], np.asarray(points["y"])[1]
     way = np.nansum(np.hypot(np.diff(x), np.diff(y)))
-    print(f"{animal}: seen in {np.isfinite(x).mean():.0%} of the frames, went {way:,.0f} pixels")
+    seen = np.isfinite(x).mean()
+    print(f"{animal}: seen in {seen:.0%} of the frames, went {way:,.0f} pixels")
 ```
 
 **Save Session** in the **Data** panel keeps the names that you gave, but not what the network has learned: another day, you

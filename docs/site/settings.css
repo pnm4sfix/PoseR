@@ -39,7 +39,7 @@
 
   .list,
   .file {
-    align-self: start;
+    align-self: stretch;
     max-height: 560px;
     border: 1.5px solid var(--line);
     border-radius: 12px;

@@ -11,6 +11,9 @@ const VERSION = /\s*PoseR \d\S*$/;
 // The library does not know PowerShell. The rules for Bash fit its comments and texts.
 hljs.registerAliases("powershell", { languageName: "bash" });
 
+/** Code in a table with more letters than this can go on in the next line. */
+const LONGEST_NAME = 24;
+
 /**
  * Write one page.
  *
@@ -90,6 +93,7 @@ function markNote(quote) {
   if (!kind) return;
   const first = quote.querySelector("p");
   first.innerHTML = first.innerHTML.replace(/^\[!\w+\]\s*/, "");
+  if (!first.textContent) first.remove(); // the note begins with a list
   const title = make("p", { className: "kind" }, kind[0] + kind.slice(1).toLowerCase());
   quote.replaceWith(make("aside", { className: "note" }, title, ...quote.childNodes));
 }
@@ -103,6 +107,9 @@ function wrapTable(table) {
   const heads = [...(table.tHead?.rows[0].cells ?? [])];
   for (const cell of table.querySelectorAll("tbody td")) {
     cell.dataset.head = heads[cell.cellIndex]?.textContent ?? "";
+  }
+  for (const code of table.querySelectorAll("code")) {
+    code.classList.toggle("long", code.textContent.length > LONGEST_NAME);
   }
   const box = make("div", { className: "table" });
   table.replaceWith(box);

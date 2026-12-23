@@ -51,7 +51,9 @@ export async function draw(box, signal) {
   choose(steps, 0);
 
   // The figure says all of this, so nothing stands twice.
-  for (const part of [table, list.previousElementSibling, list]) part.hidden = true;
+  const caption = table.nextElementSibling;
+  const lead = list.previousElementSibling;
+  for (const part of [table, caption, lead, list]) part.hidden = true;
   const watcher = new ResizeObserver(update);
   watcher.observe(points);
   signal.addEventListener("abort", () => watcher.disconnect());
@@ -79,7 +81,6 @@ function makeStep(row, place) {
   const name = make("span", { className: "name" }, text.querySelector("a").textContent);
   const point = make("button", { id: `way-point-${place}`, role: "tab" }, dot, name);
   point.setAttribute("aria-controls", `way-panel-${place}`);
-  point.style.setProperty("--place", place);
 
   const image = picture.querySelector("img").cloneNode();
   const words = [...text.childNodes].map((node) => node.cloneNode(true));

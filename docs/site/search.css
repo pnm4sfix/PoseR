@@ -20,6 +20,13 @@
   display: flex;
   flex-direction: column;
 }
+@media (min-width: 821px) {
+  /* It opens below the header. */
+  #search {
+    margin-top: calc(var(--top) + 12px);
+    max-height: min(720px, 100dvh - var(--top) - 36px);
+  }
+}
 #search::backdrop {
   background: rgb(12 9 21 / 55%);
 }
@@ -27,6 +34,10 @@
   display: flex;
   gap: 10px;
   padding: 14px 14px 0;
+}
+#search input:focus-visible {
+  outline-offset: -1.5px; /* the ring takes the place of the border */
+  border-radius: 10px;
 }
 #search [role="status"] {
   margin: 10px 18px;
@@ -107,6 +118,7 @@ mark {
   border: 1.5px solid var(--violet);
   border-radius: 10px;
   background: var(--paper);
+  box-shadow: 0 8px 28px rgb(27 18 48 / 18%);
   font-size: 15.5px;
   line-height: 1.45;
 }

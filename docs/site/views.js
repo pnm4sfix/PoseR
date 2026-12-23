@@ -47,9 +47,15 @@ function writeFilms(pages) {
   for (const finds of films.values()) {
     if (finds[0].page !== page) {
       ({ page } = finds[0]);
-      article.append(make("h2", { id: `films-of-${page.name}` }, page.label));
+      const link = make("a", { href: makeAddress(page) }, page.label);
+      article.append(make("h2", { id: `films-of-${page.name}` }, link));
     }
-    article.append(...takeFilm(finds[0].element), writePlaces(finds));
+    // The heading links to the page already.
+    const others = finds.filter(
+      (find) => find.page !== page || find.heading.localName !== "h1",
+    );
+    article.append(...takeFilm(finds[0].element));
+    if (others.length) article.append(writePlaces(others));
   }
   return article;
 }

@@ -109,7 +109,7 @@ for b in bouts:
 
 # 4. Save a session with the labelled bouts
 session = SessionManager()
-session.behaviour_labels = {0: "other", 1: "swim", 2: "freeze"}   # the behaviours of the weak decoder
+session.behaviour_labels = {0: "other", 1: "swim", 2: "freeze"}  # of the weak decoder
 entry = session.add(Path("new_fish.h5").resolve(), Path("new_fish.mp4").resolve())
 entry.bouts = bouts
 session.save("new_fish_session.json")

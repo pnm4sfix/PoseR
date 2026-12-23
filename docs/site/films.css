@@ -83,27 +83,35 @@
   flex: 1;
   margin: 0 8px;
 }
+.film .time::before {
+  content: "";
+  position: absolute;
+  inset: 19px calc(var(--thumb) / 2);
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--violet) calc(var(--part, 0) * 100%),
+    var(--line) 0
+  );
+}
+/* A new step begins at every gap in the bar. */
 .film .time i {
   position: absolute;
-  top: 13px;
+  top: 19px;
   left: calc(var(--thumb) / 2 + var(--part) * (100% - var(--thumb)) - 1.5px);
   width: 3px;
-  height: 18px;
-  border-radius: 2px;
-  background: var(--violet);
-  pointer-events: none;
+  height: 6px;
+  background: var(--paper);
+}
+.film .time i:first-child {
+  display: none;
 }
 .film input {
-  position: relative; /* The handle lies above the marks. */
+  position: relative; /* The handle lies above the gaps. */
   display: block;
   appearance: none;
   border-radius: 6px;
-  background: linear-gradient(
-      to right,
-      var(--violet) calc(var(--part, 0) * 100%),
-      var(--line) 0
-    )
-    center / calc(100% - var(--thumb)) 6px no-repeat;
+  background: none;
 }
 .film input::-webkit-slider-thumb {
   appearance: none;
@@ -127,7 +135,7 @@
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-@container (max-width: 520px) {
+@container (max-width: 440px) {
   .film .controls {
     flex-wrap: wrap;
   }
@@ -241,6 +249,7 @@ html:has(.large[open]) {
   border: 1.5px solid var(--violet);
   border-radius: 10px;
   background: var(--paper);
+  box-shadow: 0 8px 28px rgb(27 18 48 / 30%);
   font-size: 15px;
   line-height: 1.4;
   pointer-events: none;

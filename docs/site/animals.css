@@ -206,8 +206,11 @@
 }
 
 /* The rows of a grid have a gap already. */
-:is([data-name="follow"], [data-name="looks"], [data-name="layers"]) > .title {
+:is([data-name="follow"], [data-name="looks"]) > .title {
   margin-bottom: 0;
+}
+[data-name="layers"] > .title {
+  margin-bottom: 8px;
 }
 
 /* The map of cut-outs */
@@ -374,9 +377,9 @@
     opacity: 0.3; /* the neighbours stay dark */
   }
   tfoot .impossible {
-    color: var(--violet);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--violet) 20%, var(--paper));
     font-weight: 700;
-    text-decoration: underline;
   }
 }
 

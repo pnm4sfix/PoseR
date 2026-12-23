@@ -1,20 +1,13 @@
-/* The way through PoseR: points on a dark ground, as in the viewer of PoseR. */
+/* The way through PoseR: its steps as points that are connected. */
 .figure[data-name="way"] {
   container-type: inline-size;
-  padding: 14px 18px 18px;
-  border: 0;
-  background: var(--night);
-
-  > * {
-    color-scheme: dark;
-    color: var(--ink);
-  }
+  padding-inline: 18px;
 
   .points {
     position: relative;
     display: grid;
     grid-template-columns: repeat(8, 1fr);
-    padding: 12px 0 18px;
+    padding: 4px 0 20px;
   }
   svg {
     position: absolute;
@@ -25,7 +18,6 @@
     stroke-width: 2.5;
   }
 
-  /* The points lie on a wave, like those of a fish that swims. */
   .points button {
     position: relative;
     display: grid;
@@ -36,7 +28,6 @@
     border: 0;
     background: none;
     font-size: 13.5px;
-    transform: translateY(calc(sin(var(--place) * 52deg) * 11px));
   }
   .dot {
     display: grid;
@@ -45,20 +36,16 @@
     height: 38px;
     border: 2.5px solid var(--violet);
     border-radius: 50%;
-    background: #1b1230;
+    background: var(--paper);
     font: 700 17px/1 var(--title);
   }
   .points button:hover .dot {
-    background: #4a3170;
-  }
-  [aria-selected="true"] .dot {
-    outline: 3px solid var(--violet);
-    outline-offset: 3px;
+    background: var(--ice);
   }
   [aria-selected="true"] .dot,
   .points [aria-selected="true"]:hover .dot {
-    background: var(--ink);
-    color: #1b1230;
+    background: var(--violet);
+    color: var(--paper);
   }
   [aria-selected="false"] .name {
     color: var(--soft);
@@ -103,10 +90,12 @@
   }
   [role="status"] {
     max-width: 66ch;
-    min-height: 2.9em;
     margin: 12px 0 0;
     color: var(--soft);
     line-height: 1.45;
+  }
+  [role="status"]:empty {
+    margin: 0;
   }
 }
 
