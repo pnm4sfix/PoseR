@@ -180,8 +180,8 @@ table has one row per outline:
 
 The panel reads **masks** from PNG or TIFF images. Every mask image is a file of its own, and PoseR sorts them by their names, or one
 TIFF file holds all of them. In an image, every animal has its own number, and the background is 0. Images in which every animal has its
-own colour on black work, too. The first image belongs to the first frame of the video, and the others follow at equal distances
-until the end.
+own colour on black work, too. Save them without smooth edges, and never as JPEG: every shade would count as another animal, so PoseR
+refuses such images. The first image belongs to the first frame of the video, and the others follow at equal distances until the end.
 
 It also reads `.npz` files with these arrays, for one animal each:
 

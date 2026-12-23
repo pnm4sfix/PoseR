@@ -24,9 +24,10 @@ black.
   it. If you do not write programs, ask a colleague for help and show them this list:
   - The masks are PNG or TIFF images with numbers in their names, such as `mask_0001.png`, or one TIFF file that holds them all.
   - The first image belongs to the first frame of the video. The others follow at equal distances until the end, for example one
-    every 8 frames. With one for every frame, PoseR uses two or three per second.
+    every 8 frames. With one for every frame, PoseR uses two or three per second, and more if the animals run fast.
   - In an image, every animal has its own number and the background is 0. Or every animal has its own colour, and the background is
-    black. Numbers and colours may change from image to image. The images may be smaller than the video if they have the same shape.
+    black. Never save masks as JPEG. Numbers and colours may change from image to image. The images may be smaller than the video if
+    they have the same shape.
   - Or there is one `.npz` file for each animal ([what is in them](../reference/file-formats.md#named-animals)).
 - **2 to 8 animals.** A graphics processor makes the training much faster.
 

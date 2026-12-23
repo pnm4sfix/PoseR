@@ -155,17 +155,21 @@ a mistake. Then PoseR named the other pieces.
 | Recording | Can you tell the animals apart? | Correct names, of 100 that PoseR gave | By chance |
 |-|-|-|-|
 | [8 calves](https://huggingface.co/datasets/tonyFang04/8-calves), 12 minutes | Yes, every coat is different | 97 | 13 |
+| The same calves, the whole hour | Yes | 99.9 | 13 |
 | [6 pigs](https://zenodo.org/records/18155637), 5 minutes | Hardly, all are white without marks | 100 | 17 |
-| [3 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 84 | 33 |
-| [7 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 43 | 14 |
+| [3 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 91 | 33 |
+| [7 black mice](https://zenodo.org/records/14580256), 7 minutes | No, they have no marks | 44 | 14 |
 
 - **Clear marks help most.** With only two named pieces of every calf, more than 99 of 100 names were correct. (With ten, only the
   short and difficult pieces are left for PoseR. So the share looks lower, although the same names are wrong.) After ten pieces and 14
   checked ones, no wrong name was left in the whole recording.
+- **An hour takes hardly longer than a few minutes.** For the whole hour of the calves, with 67,242 outlines, the training took 11
+  minutes on a Mac with an M4 Pro chip. For the first 12 minutes it took 8.
 - **Animals that are always in sight are easier.** In the pen of the pigs, all six can be seen all the time. So where five have
   their names, only one name is left for the sixth. The looks alone gave 83 correct names of 100, the paths did the rest.
-- **Without any mark, the looks do not help.** For the seven black mice, the network alone gave 22 correct names of 100, hardly more
-  than by chance. If you cannot tell your animals apart, PoseR cannot either.
+- **Without any mark, the looks hardly help.** For the seven black mice, the network alone gave 23 correct names of 100. By chance it
+  would be 14. The result also changes from training to training: the three mice got 84 in another one. If you cannot tell your
+  animals apart, PoseR cannot either.
 
 A person makes mistakes, so expect a little less. And these are four recordings, not a hundred: check the names in your own.
 
