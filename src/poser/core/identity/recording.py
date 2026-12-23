@@ -14,6 +14,7 @@ import numpy as np
 from ..exceptions import IdentityError
 from ..pose_estimation import PoseEstimator
 from ..schemas.identity import IdentityConfig, Masks
+from ..video import read_video
 
 log = logging.getLogger(__name__)
 
@@ -21,7 +22,6 @@ log = logging.getLogger(__name__)
 # take time and memory.
 _ENOUGH_PIXELS = 38
 _USUAL_FRAME_RATE = 20  # for a TIFF stack or a zarr array, which do not hold one
-_LOST_FRAMES = 2  # some video files promise a frame or two more than they hold
 
 
 def find_shrink(masks: Sequence[np.ndarray]) -> int:
@@ -95,6 +95,8 @@ class Recording:
     ) -> None:
         self._video = PoseEstimator()
         self.frame_count = self._video.input_load(video_path)
+        if self._video.frame_rate:  # a video file, whose length OpenCV only estimates
+            self.frame_count = len(read_video(video_path))
         self.frame_rate = self._video.frame_rate or _USUAL_FRAME_RATE
         self.frame_step = masks.frame_step or self._find_frame_step(len(masks.images))
         self._check_count(len(masks.images))
@@ -195,16 +197,13 @@ class Recording:
 
     def _find_frame_step(self, count: int) -> int:
         """Work out how many video frames lie between two mask images."""
-        for frames in range(self.frame_count, self.frame_count - _LOST_FRAMES - 1, -1):
-            # The last stretch of a video is usually shorter than the others.
-            step = max(1, math.ceil(frames / count))
-            if math.ceil(frames / step) == count:
-                break
-        if math.ceil(frames / (step + 1)) == count:
+        # The last stretch of a video is usually shorter than the others.
+        step = math.ceil(self.frame_count / count)
+        if math.ceil(self.frame_count / (step + 1)) == count:
             raise IdentityError(
-                f"{count} mask images are too few for {self.frame_count:,} frames: "
-                f"there can be one every {step} or every {step + 1} frames. Choose "
-                "all mask images of the video at once, or use a longer video."
+                f"Mask images: {count}. These are too few for {self.frame_count:,} "
+                f"frames: there can be one every {step} or every {step + 1} frames. "
+                "Choose all mask images of the video at once, or use a longer video."
             )
         return step
 
@@ -228,9 +227,7 @@ class Recording:
 
     def _check_count(self, count: int) -> None:
         """Refuse masks that cannot belong to this video."""
-        last = self.frame_count - _LOST_FRAMES
-        possible = range(last, self.frame_count + 1)
-        if count not in [math.ceil(frames / self.frame_step) for frames in possible]:
+        if math.ceil(self.frame_count / self.frame_step) != count:
             raise IdentityError(
                 f"The video has {self.frame_count:,} frames and there are "
                 f"{count:,} mask images, which do not fit together. Pick the "

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
 from pathlib import Path
 
+import av
 import cv2
 import numpy as np
 import pytest
@@ -183,15 +183,23 @@ def test_the_last_stretch_of_a_video_can_be_shorter(make_video, frames, step):
     assert recording.frame_step == step
 
 
-@pytest.mark.parametrize("promised", [900, 901, 902])
-@pytest.mark.parametrize("step", [1, 12])
-def test_a_video_can_promise_a_frame_or_two_too_many(make_video, promised, step):
-    images = np.ones((900 // step, 10, 10), np.uint8)
-    config = replace(IdentityConfig(), seconds_per_moment=0)
+@pytest.mark.parametrize("step", [1, 8])
+def test_a_video_can_have_fewer_frames_than_its_file_promises(tmp_path, step):
+    # The camera lost one frame, so by its times the video is one frame longer.
+    path = tmp_path / "gap.mkv"
+    with av.open(str(path), "w") as container:
+        stream = container.add_stream("mpeg4", rate=20)
+        stream.height, stream.width, stream.pix_fmt = 20, 20, "yuv420p"
+        for number in range(160):
+            frame = av.VideoFrame(20, 20, "yuv420p")
+            frame.pts = number + (number >= 90)
+            container.mux(stream.encode(frame))
+        container.mux(stream.encode())
+    images = np.ones((160 // step, 10, 10), np.uint8)
 
-    recording = Recording(Masks(images), make_video(promised), config)
+    recording = Recording(Masks(images), path, IdentityConfig())
 
-    assert recording.frame_step == step
+    assert (recording.frame_count, recording.frame_step) == (160, 8)
 
 
 def test_a_step_that_nobody_can_know_is_not_guessed(make_video):
