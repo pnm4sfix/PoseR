@@ -91,7 +91,7 @@ class IdentityPanel(QWidget):
         pieces_layout = QVBoxLayout(pieces_group)
         hint = QLabel(
             "Choose a piece here or click an animal in the video, then press its "
-            "number. Enter: the name is right. 0: take the name back."
+            "number. Enter: the name is correct. 0: take the name back."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet("font-size: 10px; color: grey;")
