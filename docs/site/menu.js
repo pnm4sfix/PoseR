@@ -1,47 +1,45 @@
 // The menu of all pages, the headings of the present one, and the way to the next.
 
+import { make } from "./elements.js";
 import { makeAddress } from "./pages.js";
 
-/** Write the menu of all pages and mark the present one. */
-export function writeMenu(present, pages) {
+/** Write the menu of all pages. */
+export function writeMenu(pages) {
   const menu = document.getElementById("menu");
-  menu.replaceChildren();
   for (const group of new Set(pages.map((page) => page.group))) {
-    const title = document.createElement("h2");
-    title.textContent = group;
-    const list = document.createElement("ul");
-    for (const page of pages.filter((page) => page.group === group)) {
-      const link = writeLink(page);
-      if (page === present) link.setAttribute("aria-current", "page");
-      list.append(putIn("li", link));
-    }
-    menu.append(title, list);
+    const links = pages.filter((page) => page.group === group).map(writeLink);
+    const list = make("ul", {}, ...links.map((link) => make("li", {}, link)));
+    menu.append(make("h2", {}, group), list);
+  }
+}
+
+/** Mark the present page in the menu, and move its link into sight. */
+export function markInMenu(present) {
+  for (const link of document.querySelectorAll("#menu a")) {
+    const isPresent = link.hash === makeAddress(present);
+    link.ariaCurrent = isPresent ? "page" : null;
+    if (isPresent) link.scrollIntoView({ block: "nearest" });
   }
 }
 
 /** Write the headings of a page beside it, and mark the one that is being read. */
 export function writeContents(page, article, signal) {
-  const contents = document.getElementById("contents");
-  const links = new Map();
-  for (const heading of article.querySelectorAll("h2, h3")) {
-    const link = document.createElement("a");
-    link.href = makeAddress(page, heading.id);
-    link.textContent = heading.textContent;
-    link.className = heading.localName;
-    links.set(heading, link);
-  }
-  contents.replaceChildren(...links.values());
-  const watcher = new IntersectionObserver(
-    (entries) => {
-      const visible = entries.find((entry) => entry.isIntersecting);
-      if (!visible) return;
-      for (const [heading, link] of links) {
-        link.toggleAttribute("aria-current", heading === visible.target);
-      }
-    },
-    { rootMargin: "-70px 0px -70% 0px" },
+  const headings = [...article.querySelectorAll("h2, h3")];
+  const links = headings.map(({ id, localName, textContent }) =>
+    make("a", { href: makeAddress(page, id), className: localName }, textContent),
   );
-  links.forEach((_, heading) => watcher.observe(heading));
+  document.getElementById("contents").replaceChildren(...links);
+
+  // A reader is in the part whose heading went above this line last.
+  const mark = () => {
+    const line = innerHeight * 0.3;
+    const present = headings.findLastIndex(
+      (heading) => heading.getBoundingClientRect().top < line,
+    );
+    links.forEach((link, i) => (link.ariaCurrent = i === present ? "true" : null));
+  };
+  const watcher = new IntersectionObserver(mark, { rootMargin: "0px 0px -70% 0px" });
+  headings.forEach((heading) => watcher.observe(heading));
   signal.addEventListener("abort", () => watcher.disconnect());
 }
 
@@ -49,31 +47,24 @@ export function writeContents(page, article, signal) {
 export function writeNeighbours(page, pages) {
   const texts = pages.filter(({ text }) => text);
   const place = texts.indexOf(page);
-  const box = document.createElement("nav");
-  box.className = "neighbours";
-  box.setAttribute("aria-label", "Before and next");
-  for (const [other, word] of [
-    [texts[place - 1], "Before"],
-    [texts[place + 1], "Next"],
-  ]) {
-    if (!other) continue;
-    const link = writeLink(other);
-    link.className = word.toLowerCase();
-    link.prepend(putIn("small", word));
-    box.append(link);
-  }
-  return box;
+  const before = writeNeighbour(texts[place - 1], "Before");
+  const next = writeNeighbour(texts[place + 1], "Next");
+  return make(
+    "nav",
+    { className: "neighbours", ariaLabel: "Before and next" },
+    before,
+    next,
+  );
 }
 
-function writeLink(page) {
-  const link = document.createElement("a");
-  link.href = makeAddress(page);
-  link.textContent = page.label;
+function writeNeighbour(page, word) {
+  if (!page) return "";
+  const link = writeLink(page);
+  link.className = word.toLowerCase();
+  link.prepend(make("small", {}, word));
   return link;
 }
 
-function putIn(tag, content) {
-  const element = document.createElement(tag);
-  element.append(content);
-  return element;
+function writeLink(page) {
+  return make("a", { href: makeAddress(page) }, page.label);
 }

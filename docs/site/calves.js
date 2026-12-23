@@ -1,5 +1,7 @@
 // What the figures about the eight calves share.
 
+import { make } from "./elements.js";
+
 /** The calves in the order of the data files, in the colours that PoseR gives to animals. */
 export const CALVES = [
   { name: "Belt", colour: "#e69f00" },
@@ -17,33 +19,6 @@ export async function readData(name) {
   const answer = await fetch(new URL(`data/${name}.json`, import.meta.url));
   if (!answer.ok) throw new Error(`${name}.json cannot be read (${answer.status}).`);
   return answer.json();
-}
-
-/** Make an element with its properties and what stands in it. */
-export function make(tag, properties = {}, ...content) {
-  const element = Object.assign(document.createElement(tag), properties);
-  element.append(...content);
-  return element;
-}
-
-/**
- * Make a row of buttons of which one is always pressed.
- *
- * @param {string} label What the buttons choose, for screen readers.
- * @param {string[]} words One for every button. The first one starts pressed.
- * @param {(place: number) => void} choose Gets the place of the pressed button.
- */
-export function makeChoice(label, words, choose) {
-  const row = make("div", { className: "choice", role: "group", ariaLabel: label });
-  words.forEach((word, place) => {
-    const button = make("button", { ariaPressed: place === 0 }, word);
-    button.addEventListener("click", () => {
-      for (const other of row.children) other.ariaPressed = other === button;
-      choose(place);
-    });
-    row.append(button);
-  });
-  return row;
 }
 
 /**

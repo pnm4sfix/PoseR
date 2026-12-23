@@ -5,12 +5,14 @@
   grid-template-columns: 6fr 5fr;
   align-items: center;
   gap: 10px 16px;
-  margin: 26px 0 30px;
 
   p {
     margin: 0;
   }
-  > p {
+  > .title {
+    margin-bottom: 4px;
+  }
+  > [role="status"] {
     color: var(--soft);
     font-size: 15px;
   }
@@ -141,6 +143,7 @@
     grid-template: auto auto 1fr / 1fr auto;
     align-items: center;
     padding: 6px 6px 0 16px;
+    overflow: hidden;
   }
   .file :is(.problem, pre) {
     grid-column: 1 / -1;
@@ -155,9 +158,9 @@
   pre {
     grid-row: 3;
     align-self: stretch;
-    margin: 6px 0 0 -16px;
+    margin: 6px -6px 0 -16px;
     overflow: auto;
-    border-radius: 0 0 10px 10px;
+    border-radius: 0;
   }
 }
 

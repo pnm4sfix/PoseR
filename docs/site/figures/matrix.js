@@ -2,7 +2,8 @@
 // column for each answer. The table is written so that its cells make a sentence:
 // "Clips of" + "right" + "called forward".
 
-import { readTable } from "../tables.js";
+import { make, makeChoice } from "../elements.js";
+import { foldTable, readTable } from "../tables.js";
 
 let drawn = 0; // tells the squares of several figures on one page apart
 
@@ -11,13 +12,10 @@ export async function draw(box) {
   const { head, rows } = readTable(box);
   const squares = readSquares(head, rows);
   const [unit] = head[0].split(" ");
-  const grid = document.createElement("div");
-  const seen = document.createElement("p");
-  grid.className = "matrix";
-  grid.setAttribute("role", "radiogroup");
-  grid.setAttribute("aria-label", head.join(", "));
+  const properties = { role: "radiogroup", ariaLabel: head.join(", ") };
+  const grid = make("div", { className: "matrix", ...properties });
   grid.style.setProperty("--columns", rows.length);
-  seen.className = "seen";
+  const seen = make("p", { className: "says" });
   drawn += 1;
 
   let inPercent = false;
@@ -30,7 +28,7 @@ export async function draw(box) {
     for (const square of squares) {
       square.words.textContent = inPercent ? writePercent(square) : square.count;
       square.input.checked = square === chosen;
-      square.input.setAttribute("aria-label", describe(square, unit, inPercent));
+      square.input.ariaLabel = describe(square, unit, inPercent);
     }
     seen.textContent = describe(chosen, unit, inPercent);
   };
@@ -50,12 +48,13 @@ export async function draw(box) {
       .map(({ label }) => label);
     grid.append(...writeNames("truth", [name]), ...labels);
   });
-  const switches = writeSwitch([unit, "Percent"], (word) => {
-    inPercent = word === "Percent";
+  const choice = makeChoice("What the squares say", [unit, "Percent"], (place) => {
+    inPercent = place === 1;
     show();
   });
   show();
-  box.append(switches, grid, seen);
+  box.append(choice, grid, seen);
+  foldTable(box);
 }
 
 /** Make one record of every number in the table. */
@@ -77,13 +76,10 @@ function readSquares(head, rows) {
 /** Give a square its element. The more of its row it holds, the darker it is. */
 function drawSquare(square, group) {
   const share = square.total ? square.count / square.total : 0;
-  square.label = document.createElement("label");
-  square.input = document.createElement("input");
-  square.words = document.createElement("span");
-  square.input.type = "radio";
-  square.input.name = group;
+  square.input = make("input", { type: "radio", name: group });
+  square.words = make("span");
+  square.label = make("label", {}, square.input, square.words);
   square.label.style.setProperty("--share", `${share * 100}%`);
-  square.label.append(square.input, square.words);
 }
 
 function writePercent({ count, total }) {
@@ -102,29 +98,5 @@ function describe(square, unit, inPercent) {
 }
 
 function writeNames(kind, names) {
-  return names.map((name) => {
-    const words = document.createElement("span");
-    words.className = kind;
-    words.textContent = name;
-    return words;
-  });
-}
-
-/** Write one button for each word. Exactly one of them is pressed. */
-function writeSwitch(words, choose) {
-  const row = document.createElement("div");
-  row.className = "switch";
-  for (const word of words) {
-    const button = document.createElement("button");
-    button.textContent = word;
-    button.setAttribute("aria-pressed", word === words[0]);
-    button.addEventListener("click", () => {
-      for (const other of row.children) {
-        other.setAttribute("aria-pressed", other === button);
-      }
-      choose(word);
-    });
-    row.append(button);
-  }
-  return row;
+  return names.map((name) => make("span", { className: kind }, name));
 }

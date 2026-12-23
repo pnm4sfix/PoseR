@@ -1,5 +1,6 @@
 // Turns every GIF of a page into a film that a reader can stop, move and see step by step.
 
+import { make } from "./elements.js";
 import { canReadFrames, loadFrames, readSize } from "./film-frames.js";
 
 /** A film is loaded when it is so near to the window. */
@@ -72,11 +73,8 @@ class Film {
   constructor(image, signal) {
     this.#address = image.src;
     this.#signal = signal;
-    this.box = document.createElement("div");
-    this.box.className = "film";
-    this.box.role = "group";
-    this.box.ariaLabel = "Film";
-    this.box.innerHTML = PARTS;
+    const properties = { className: "film", role: "group", ariaLabel: "Film" };
+    this.box = make("div", { ...properties, innerHTML: PARTS });
     this.#canvas = this.box.querySelector("canvas");
     this.#canvas.ariaLabel = image.alt;
     this.#slider = this.box.querySelector("input");
@@ -104,7 +102,7 @@ class Film {
   #writeMarks() {
     this.#slider.max = this.#duration;
     for (const step of this.#steps) {
-      const mark = document.createElement("i");
+      const mark = make("i");
       mark.style.setProperty("--part", this.#starts[step] / this.#duration);
       this.#slider.before(mark);
     }

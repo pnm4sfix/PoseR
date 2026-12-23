@@ -1,6 +1,8 @@
 // Connects the pink numbers in a picture of a panel with the rows of the table below it.
 // Where the numbers are is stored nowhere: they are found by their colour.
 
+import { make } from "./elements.js";
+
 /** The pink of the circles, and how far a pixel may be from it. */
 const PINK = [217, 139, 230];
 const TOLERANCE = 16;
@@ -26,9 +28,8 @@ export async function connectNumbers(image, frame, signal) {
   await image.decode(); // waits until the picture, which loads late, is there
   const circles = sortCircles(findCircles(image));
   if (signal.aborted || circles.length !== rows.length) return;
-  const words = document.createElement("div");
-  words.className = "words";
-  words.ariaHidden = "true"; // every button has the same words as its name
+  // Hidden from screen readers, because every button has the same words as its name.
+  const words = make("div", { className: "words", ariaHidden: true });
   const buttons = circles.map((circle, index) =>
     makeButton(circle, rows[index], image),
   );
@@ -119,9 +120,8 @@ function sortCircles(circles) {
 
 /** Lay a button over a circle. Its name is the row of the table. */
 function makeButton(circle, row, image) {
-  const button = document.createElement("button");
-  button.className = "number";
-  button.ariaLabel = [...row.cells].map((cell) => cell.textContent.trim()).join(", ");
+  const name = [...row.cells].map((cell) => cell.textContent.trim()).join(", ");
+  const button = make("button", { className: "number", ariaLabel: name });
   button.style.left = `${(circle.x / image.naturalWidth) * 100}%`;
   button.style.top = `${(circle.y / image.naturalHeight) * 100}%`;
   button.style.width = `${(circle.size / image.naturalWidth) * 100}%`;
@@ -166,9 +166,7 @@ function markTogether(buttons, rows, words, signal) {
 /** Write what the row says below its number, on the side where there is more room. */
 function placeWords(words, button, row) {
   const [, name, ...rest] = [...row.cells].map((cell) => cell.textContent.trim());
-  const title = document.createElement("strong");
-  title.textContent = name;
-  words.replaceChildren(title, ` ${rest.join(" ")}`);
+  words.replaceChildren(make("strong", {}, name), ` ${rest.join(" ")}`);
   const isLeft = button.offsetLeft < words.offsetParent.clientWidth / 2;
   const edge = button.offsetLeft - button.offsetWidth / 2;
   words.style.left = isLeft ? `${edge}px` : "auto";

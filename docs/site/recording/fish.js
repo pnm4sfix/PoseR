@@ -1,6 +1,6 @@
 // Draws the points of the fish and the lines between them.
 
-import { make, makeSvg } from "./elements.js";
+import { make, makeSvg } from "../elements.js";
 
 /**
  * @typedef {object} Place Where the fish is drawn, and how.

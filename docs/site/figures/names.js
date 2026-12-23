@@ -1,8 +1,11 @@
 // The chance of every name for eight calves that are in the video at one moment.
 
-import { CALVES, make, makeChoice, makeCutOut, readData } from "../calves.js";
+import { CALVES, makeCutOut, readData } from "../calves.js";
+import { make, makeChoice } from "../elements.js";
 
 const SHEET = { file: "names.webp", columns: 4, rows: 2 };
+
+export const title = "Who is who in one moment?";
 
 /** Draw the table, and mark the names that are chosen one by one or all together. */
 export async function draw(box) {

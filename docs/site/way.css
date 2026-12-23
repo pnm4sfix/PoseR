@@ -1,9 +1,8 @@
 /* The way through PoseR: points on a dark ground, as in the viewer of PoseR. */
 .figure[data-name="way"] {
   container-type: inline-size;
-  margin: 26px 0 30px;
   padding: 14px 18px 18px;
-  border-radius: 12px;
+  border: 0;
   background: var(--night);
 
   > * {
@@ -79,7 +78,7 @@
   .panel {
     grid-area: 1 / 1;
     display: grid;
-    grid-template-columns: 3fr 2fr;
+    grid-template-columns: 1fr 1fr;
     gap: 24px;
     font-size: 16.5px;
     line-height: 1.5;
@@ -95,21 +94,19 @@
     margin: 0;
   }
 
-  .choices {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+  .group {
     margin-top: 18px;
   }
-  .choices button {
+  .group button {
     padding: 6px 14px;
     font-size: 15px;
   }
-  .choices p {
-    margin: 0 0 0 auto;
+  [role="status"] {
+    max-width: 66ch;
+    min-height: 2.9em;
+    margin: 12px 0 0;
     color: var(--soft);
-    font-size: 15px;
+    line-height: 1.45;
   }
 }
 

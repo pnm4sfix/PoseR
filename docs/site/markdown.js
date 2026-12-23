@@ -1,6 +1,7 @@
 // Turns the Markdown of a page into the document that the browser shows, by the rules
 // of GitHub, where the same files are read as they are.
 
+import { make, makeCopyButton } from "./elements.js";
 import { makeAddress } from "./pages.js";
 
 const REPOSITORY = "https://github.com/pnm4sfix/PoseR/blob/main/docs/";
@@ -14,14 +15,14 @@ const REPOSITORY = "https://github.com/pnm4sfix/PoseR/blob/main/docs/";
  *   has become an empty <div class="figure" data-name="pieces">.
  */
 export function writePage(page, pages) {
-  const article = document.createElement("article");
+  const article = make("article", { innerHTML: marked.parse(page.text) });
   article.dataset.page = page.name;
-  article.innerHTML = marked.parse(page.text);
   nameHeadings(article);
   article.querySelectorAll("a[href]").forEach((link) => pointLink(link, page, pages));
   article.querySelectorAll("img").forEach((image) => framePicture(image, page));
   article.querySelectorAll("blockquote").forEach(markNote);
   article.querySelectorAll("table").forEach(wrapTable);
+  article.querySelectorAll("p > em:only-child").forEach(markCaption);
   article.querySelectorAll("pre > code").forEach(colourCode);
   placeFigures(article);
   return article;
@@ -50,9 +51,9 @@ export function nameHeading(text) {
 function pointLink(link, page, pages) {
   const target = new URL(link.getAttribute("href"), REPOSITORY + page.path);
   const path = target.href.replace(target.hash, "");
-  const other = pages.find((other) => REPOSITORY + other.path === path);
-  if (other) {
-    link.href = makeAddress(other, decodeURIComponent(target.hash.slice(1)));
+  const ours = pages.find((other) => REPOSITORY + other.path === path);
+  if (ours) {
+    link.href = makeAddress(ours, decodeURIComponent(target.hash.slice(1)));
   } else {
     link.href = target.href;
     link.target = "_blank";
@@ -68,48 +69,37 @@ function framePicture(image, page) {
   const paragraph = image.closest("p");
   const caption = paragraph?.querySelector(":scope > em:last-child");
   if (!caption) return;
-  const figure = document.createElement("figure");
-  const words = document.createElement("figcaption");
-  words.append(...caption.childNodes);
-  figure.append(image, words);
-  paragraph.replaceWith(figure);
+  const words = make("figcaption", {}, ...caption.childNodes);
+  paragraph.replaceWith(make("figure", {}, image, words));
 }
 
 /** Turn > [!NOTE] into a box, as GitHub does. */
 function markNote(quote) {
   const [, kind] = quote.textContent.trim().match(/^\[!(\w+)\]/) ?? [];
   if (!kind) return;
-  const note = document.createElement("aside");
-  note.className = `note ${kind.toLowerCase()}`;
-  note.append(...quote.childNodes);
-  const first = note.querySelector("p");
+  const first = quote.querySelector("p");
   first.innerHTML = first.innerHTML.replace(/^\[!\w+\]\s*/, "");
-  const title = document.createElement("p");
-  title.className = "kind";
-  title.textContent = kind[0] + kind.slice(1).toLowerCase();
-  note.prepend(title);
-  quote.replaceWith(note);
+  const title = make("p", { className: "kind" }, kind[0] + kind.slice(1).toLowerCase());
+  quote.replaceWith(make("aside", { className: "note" }, title, ...quote.childNodes));
 }
 
 /** Let a wide table scroll by itself, and leave out a header without words. */
 function wrapTable(table) {
   if (table.tHead && !table.tHead.textContent.trim()) table.tHead.remove();
-  const box = document.createElement("div");
-  box.className = "table";
+  const box = make("div", { className: "table" });
   table.replaceWith(box);
   box.append(table);
 }
 
+/** A paragraph in italics is the caption of the table above it. */
+function markCaption({ parentElement, textContent }) {
+  if (parentElement.textContent === textContent) parentElement.className = "caption";
+}
+
 function colourCode(code) {
   hljs.highlightElement(code);
-  const button = document.createElement("button");
+  const button = makeCopyButton(() => code.textContent);
   button.className = "copy";
-  button.textContent = "Copy";
-  button.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(code.textContent);
-    button.textContent = "Copied";
-    setTimeout(() => (button.textContent = "Copy"), 1500);
-  });
   code.parentElement.append(button);
 }
 
@@ -121,8 +111,7 @@ function placeFigures(article) {
   for (const comment of comments) {
     const [, name] = comment.data.match(/^\s*figure:\s*([\w-]+)\s*$/) ?? [];
     if (!name) continue;
-    const box = document.createElement("div");
-    box.className = "figure";
+    const box = make("div", { className: "figure" });
     box.dataset.name = name;
     comment.replaceWith(box);
   }

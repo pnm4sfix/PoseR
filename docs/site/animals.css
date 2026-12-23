@@ -8,21 +8,10 @@
   [data-name="layers"],
   [data-name="names"]
 ) {
-  margin: 26px 0 34px;
-  font-size: 15px;
-  line-height: 1.4;
-
-  .choice,
   .controls {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-  }
-  .says {
-    min-height: 2.8em; /* two lines, so that nothing jumps when the words change */
-    margin: 12px 0 0;
-    font-size: 16px;
-    font-variant-numeric: tabular-nums;
   }
   .cut-out,
   .cut-out div {
@@ -130,10 +119,17 @@
   .bars {
     position: relative;
     height: 132px;
-    border-right: 1px solid var(--line);
-    border-left: 1px solid var(--line);
-    /* Bars after the present moment are not there yet. */
-    clip-path: inset(0 calc((1 - var(--now) / var(--length)) * 100%) 0 0);
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--ice);
+  }
+  /* What comes after the present moment is not known yet. */
+  .bars::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 calc(var(--now) / var(--length) * 100%);
+    border-left: 2px solid var(--ink);
+    background: color-mix(in srgb, var(--ice) 82%, transparent);
   }
   .bars i {
     position: absolute;
@@ -209,6 +205,11 @@
   }
 }
 
+/* The rows of a grid have a gap already. */
+:is([data-name="follow"], [data-name="looks"], [data-name="layers"]) > .title {
+  margin-bottom: 0;
+}
+
 /* The map of cut-outs */
 [data-name="looks"] {
   display: grid;
@@ -272,7 +273,7 @@
   gap: 6px 10px;
   align-items: end;
 
-  > b:nth-child(5),
+  > b:nth-of-type(5),
   .print,
   > input {
     margin-left: 8px;
@@ -414,7 +415,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
 
-    > b:nth-child(5) {
+    > b:nth-of-type(5) {
       display: none;
     }
     > b {

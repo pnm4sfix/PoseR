@@ -1,8 +1,11 @@
 // Eight calves as they stand in the video. A slider turns them and takes the floor away.
 
-import { CALVES, make, makeCutOut, readData } from "../calves.js";
+import { CALVES, makeCutOut, readData } from "../calves.js";
+import { make } from "../elements.js";
 
 const SHEET = { file: "cutouts.webp", columns: 4, rows: 2 };
+
+export const title = "Turn the calves and cut them out";
 
 /** Draw the calves and the slider. The style sheet turns them by the share that it sets. */
 export async function draw(box) {

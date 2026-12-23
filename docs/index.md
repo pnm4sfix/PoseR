@@ -89,9 +89,8 @@ You have a decoder: a network that recognises your behaviours.
 
 **6. Let it find behaviours** in the **Inference** panel
 
-Every frame of a recording has a behaviour, and the **Ethogram** panel shows them all. The upper row shows the labels of a
-person, grey where there is none. The lower row shows those of the decoder. This decoder has no label for rest, so its labels
-count only inside the bouts.
+Every frame of a recording has a behaviour. The **Ethogram** panel shows them all: the labels of a person above, those of the
+decoder below.
 
 [Predict behaviours](guides/predict-behaviours.md)
 
@@ -103,8 +102,7 @@ count only inside the bouts.
 
 **7. Check it** in the **Metrics** panel
 
-You know how often the decoder agrees with a person, and what it mixes up. Here it agrees in 58 of 61 bouts. It took the other
-3, turns to the right, for swimming forward.
+You know how often the decoder agrees with a person, and what it mixes up.
 
 [Check a decoder](guides/check-a-decoder.md)
 
@@ -116,8 +114,7 @@ You know how often the decoder agrees with a person, and what it mixes up. Here 
 
 **8. Name the animals of a group** in the **Identity** panel
 
-Every animal with an outline has its name, in the whole video. PoseR found the names that have a number. The calves are
-named after their coats: Belt has a black belt, Spots has many black spots, and Rear is black with a white rear end.
+Every animal with an outline has its name, in the whole video. PoseR found the names that have a number.
 
 [Name every animal](guides/name-animals.md)
 
@@ -127,19 +124,18 @@ named after their coats: Belt has a black belt, Spots has many black spots, and 
 
 *What the window shows in every step. PoseR 0.0.1b8.dev*
 
-Steps 1 to 5 teach PoseR your behaviours, and steps 6 and 7 use what it has learned. Step 8 is for videos of several animals. It
-needs only step 1, and the outline of every animal from another program.
+Steps 1 to 5 teach PoseR your behaviours, and steps 6 and 7 use what it has learned.
 
 You do not have to do every step:
 
 - With pose files from DeepLabCut or SLEAP, leave out step 2.
-- With a trained decoder, leave out steps 3 to 5. If it has no label for rest, like the one in the pictures, find the bouts
-  (step 3) too, because its labels count only inside them.
-- To check a decoder in step 7, you need the bouts and labels of steps 3 and 4 for at least one recording.
+- With a trained decoder, leave out steps 3 to 5. If it has no label for rest, like the one in the pictures, do step 3 too. To
+  check it in step 7, you need the labels of step 4 for at least one recording.
+- With one animal in every video, leave out step 8. For a group, this step needs only step 1, and the outline of every animal
+  from another program.
 
-In the film and in step 6, the labels of the person come from the published file of this recording. The **Ethogram** cannot open
-this file, so it was converted, with grey for every frame without a label. Your own labels from the **Annotation** panel look
-different: there, the frames outside your bouts are called `other` and are red.
+In the film and in step 6, the person gave no label where the upper strip is grey. Your own labels from the **Annotation**
+panel look different: there, the frames outside your bouts are called `other` and are red.
 
 ## What do you want to do?
 

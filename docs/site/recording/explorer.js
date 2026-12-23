@@ -1,7 +1,7 @@
 // The parts that every figure of the recording has: the two strips, the fish, the
 // buttons that play a bout, and a line that says what is seen now.
 
-import { make, makeButton, makeButtons } from "./elements.js";
+import { make, makeButton, makeGroup } from "../elements.js";
 import { makeFish } from "./fish.js";
 import { Moment } from "./moment.js";
 import { findNeighbour, findStretch } from "./recording.js";
@@ -44,11 +44,12 @@ export class Explorer {
     );
     this.#timeline = makeTimeline(recording, this.#moment, subject.makePicture);
     this.#fish = makeFish(recording, subject.fishSize);
-    const player = makeButtons("Bout", [
+    const player = makeGroup(
+      "Bout",
       makeButton("Previous", () => this.#playNeighbour(-1)),
       this.#playButton,
       makeButton("Next", () => this.#playNeighbour(1)),
-    ]);
+    );
     player.classList.add("player");
     /** Below the fish. A figure can add its own buttons. */
     this.side = make("div", { className: "side" }, this.#fish.element);

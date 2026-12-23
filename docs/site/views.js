@@ -1,6 +1,7 @@
 // Overviews that are put together from all other pages while the site runs, so that
 // nothing is written twice.
 
+import { make, makeButton } from "./elements.js";
 import { writePage } from "./markdown.js";
 import { makeAddress } from "./pages.js";
 
@@ -46,7 +47,7 @@ function writeFilms(pages) {
   for (const finds of films.values()) {
     if (finds[0].page !== page) {
       ({ page } = finds[0]);
-      article.append(writeTitle("h2", page.label, `films-of-${page.name}`));
+      article.append(make("h2", { id: `films-of-${page.name}` }, page.label));
     }
     article.append(...takeFilm(finds[0].element), writePlaces(finds));
   }
@@ -64,9 +65,12 @@ function takeFilm(image) {
 /** Write the page with every code block of the docs, and what chooses among them. */
 function writeExamples(pages) {
   const examples = collect("pre", pages).map((find) => {
-    const box = document.createElement("section");
-    box.className = "example";
-    box.append(writePlaces([find]), find.element);
+    const box = make(
+      "section",
+      { className: "example" },
+      writePlaces([find]),
+      find.element,
+    );
     const [, language] =
       find.element.firstElementChild.className.match(/language-(\w+)/);
     return {
@@ -81,8 +85,7 @@ function writeExamples(pages) {
 }
 
 function writeFilter(examples) {
-  const form = document.createElement("div");
-  form.className = "filter";
+  const form = make("div", { className: "filter" });
   form.innerHTML = `
     <div role="group" aria-label="Kind of example"></div>
     <label>With the words <input type="search" autocapitalize="none" spellcheck="false"></label>
@@ -106,13 +109,11 @@ function writeFilter(examples) {
   };
 
   for (const kind of [ALL, ...new Set(KINDS.values()), OUTPUT]) {
-    const button = document.createElement("button");
-    button.textContent = kind;
-    button.addEventListener("click", () => {
+    const choose = () => {
       filter.kind = kind;
       update();
-    });
-    kinds.append(button);
+    };
+    kinds.append(makeButton(kind, choose));
   }
   field.addEventListener("input", () => {
     filter.words = field.value;
@@ -138,28 +139,16 @@ function collect(selector, pages) {
 
 /** Link to every place where something stands. */
 function writePlaces(finds) {
-  const box = document.createElement("p");
-  box.className = "places";
-  for (const { page, heading } of finds) {
+  const links = finds.map(({ page, heading }) => {
     const isTop = heading.localName === "h1";
-    const link = document.createElement("a");
-    link.href = makeAddress(page, isTop ? "" : heading.id);
-    link.textContent = isTop ? page.label : `${page.label}: ${heading.textContent}`;
-    box.append(link);
-  }
-  return box;
+    const words = isTop ? page.label : `${page.label}: ${heading.textContent}`;
+    return make("a", { href: makeAddress(page, isTop ? "" : heading.id) }, words);
+  });
+  return make("p", { className: "places" }, ...links);
 }
 
 function startArticle(name, title) {
-  const article = document.createElement("article");
+  const article = make("article", {}, make("h1", { id: `all-${name}` }, title));
   article.dataset.page = name;
-  article.append(writeTitle("h1", title, `all-${name}`));
   return article;
-}
-
-function writeTitle(tag, text, id) {
-  const title = document.createElement(tag);
-  title.id = id;
-  title.textContent = text;
-  return title;
 }

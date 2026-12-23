@@ -104,6 +104,11 @@ export class Recording {
   }
 }
 
+/** Write the number of a frame as the pages do: 12,951. */
+export function writeFrame(frame) {
+  return Math.round(frame).toLocaleString("en");
+}
+
 /** Find the stretch that holds a frame. */
 export function findStretch(stretches, frame) {
   return stretches.find(({ start, stop }) => start <= frame && frame < stop);

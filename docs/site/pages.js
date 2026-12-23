@@ -59,6 +59,7 @@ export function makeAddress(page, heading = "") {
 /** Find the page and the heading of an address. The start page answers for all others. */
 export function readAddress(address, pages) {
   const [name, ...heading] = decodeURIComponent(address).replace(/^#/, "").split("--");
-  const page = pages.find((page) => page.name === name);
-  return page ? { page, heading: heading.join("--") } : { page: pages[0], heading: "" };
+  const named = pages.find((page) => page.name === name);
+  if (!named) return { page: pages[0], heading: "" };
+  return { page: named, heading: heading.join("--") };
 }

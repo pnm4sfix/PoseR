@@ -1,12 +1,14 @@
 // Two calves meet and part, a third one stays where it is, and their pieces grow.
 
-import { make, readData, showTile } from "../calves.js";
+import { readData, showTile } from "../calves.js";
+import { make, makeButton, makeSvg } from "../elements.js";
 
 const SHEET = { file: "follow.webp", columns: 8, rows: 5 };
 const TILE = { width: 368, height: 381 };
 const SECONDS_PER_MOMENT = 0.4;
 const FIRST_MOMENT = 17; // the calves touch, and some pieces have ended
-const SVG = "http://www.w3.org/2000/svg";
+
+export const title = "Two calves meet. Which piece goes on?";
 
 /**
  * Draw the video, the outlines of three calves on it, and their pieces.
@@ -22,10 +24,8 @@ export async function draw(box, signal) {
       "Calves from above. Two of them meet and part, a third one stays in its place.",
   });
   const outlines = moments[0].map(() => new Outline());
-  const drawing = document.createElementNS(SVG, "svg");
-  drawing.setAttribute("viewBox", `0 0 ${TILE.width} ${TILE.height}`);
-  drawing.append(...outlines.map((outline) => outline.group));
-  picture.append(drawing);
+  const drawing = { viewBox: `0 0 ${TILE.width} ${TILE.height}` };
+  picture.append(makeSvg("svg", drawing, ...outlines.map(({ group }) => group)));
   const bars = makeBars(moments);
   const line = make("p", { className: "says", ariaLive: "polite" });
   const show = (moment) => {
@@ -45,12 +45,10 @@ export async function draw(box, signal) {
 /** The outline of one calf, with the number of its piece. */
 class Outline {
   constructor() {
-    this.group = document.createElementNS(SVG, "g");
-    this.shape = document.createElementNS(SVG, "polygon");
-    this.circle = document.createElementNS(SVG, "circle");
-    this.number = document.createElementNS(SVG, "text");
-    this.circle.setAttribute("r", 14);
-    this.group.append(this.shape, this.circle, this.number);
+    this.shape = makeSvg("polygon");
+    this.circle = makeSvg("circle", { r: 14 });
+    this.number = makeSvg("text");
+    this.group = makeSvg("g", {}, this.shape, this.circle, this.number);
   }
 
   show({ piece, outline }, isNew) {
@@ -105,7 +103,6 @@ function describe(moments, moment) {
 
 function makeControls(count, show, signal) {
   const slider = make("input", { type: "range", max: count - 1, ariaLabel: "Time" });
-  const button = make("button", {}, "Play");
   let timer = 0;
   const go = (moment) => {
     slider.value = moment;
@@ -121,7 +118,7 @@ function makeControls(count, show, signal) {
     if (slider.valueAsNumber === count - 1) stop();
     else go(slider.valueAsNumber + 1);
   };
-  button.addEventListener("click", () => {
+  const button = makeButton("Play", () => {
     if (timer) {
       stop();
       return;

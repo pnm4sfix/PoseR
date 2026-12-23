@@ -1,9 +1,12 @@
 // All pieces of the video as bars: without names, with the examples, and with all names.
 
-import { CALVES, make, makeChoice, readData } from "../calves.js";
+import { CALVES, readData } from "../calves.js";
+import { make, makeChoice, makeToggle } from "../elements.js";
 
 const MINUTE = 60;
 const STAGES = { unnamed: 0, examples: 1, named: 2 };
+
+export const title = "From pieces without names to a row for every calf";
 
 /** Draw the pieces, and say what is known about the one that is pointed at. */
 export async function draw(box) {
@@ -11,11 +14,9 @@ export async function draw(box) {
   findFreeRows(pieces);
   const plot = new Plot(pieces);
   const count = pieces.filter((piece) => piece.example).length;
-  const zoom = make("button", { ariaPressed: false }, "Only the first minute");
-  zoom.addEventListener("click", () => {
-    zoom.ariaPressed = zoom.ariaPressed !== "true";
-    plot.showLength(zoom.ariaPressed === "true" ? MINUTE : plot.wholeLength);
-  });
+  const zoom = makeToggle("Only the first minute", false, (isMinute) =>
+    plot.showLength(isMinute ? MINUTE : plot.wholeLength),
+  );
   const stages = makeChoice(
     "Names of the pieces",
     ["Without names", `${count} examples`, "All names"],

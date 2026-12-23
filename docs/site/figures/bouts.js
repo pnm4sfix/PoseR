@@ -1,16 +1,10 @@
 // The curve of the movement in the test recording, and the bouts that PoseR finds in it
 // with the threshold that the reader chooses.
 
-import {
-  make,
-  makeButton,
-  makeButtons,
-  makeSvg,
-  writeFrame,
-} from "../recording/elements.js";
+import { make, makeButton, makeGroup, makeSvg } from "../elements.js";
 import { Explorer } from "../recording/explorer.js";
 import { placeInMiddle } from "../recording/places.js";
-import { findStretch, loadRecording } from "../recording/recording.js";
+import { findStretch, loadRecording, writeFrame } from "../recording/recording.js";
 import { makeRow } from "../recording/timeline.js";
 
 const BOUTS_OF_THE_PAGE = [1, 7, 14, 30]; // their numbers with threshold 2
@@ -18,6 +12,8 @@ const FIRST_FRAME = 6401; // in bout 14, which has the highest hill
 const THRESHOLDS = { min: 2, max: 31, step: 0.5, value: 10 };
 const TOP = 1.12; // of the picture of the curve, in the unit of the curve
 const FISH_SIZE = { width: 150, height: 150 };
+
+export const title = "Move the threshold and see which bouts are left";
 
 /** Let the reader move the threshold and play the bouts. */
 export async function draw(box, signal) {
@@ -40,11 +36,10 @@ export async function draw(box, signal) {
     signal,
   );
   const jumps = BOUTS_OF_THE_PAGE.map((number) => {
-    const button = makeButton(number, () => explorer.play(bouts[number - 1]));
-    button.ariaLabel = `Play bout ${number}`;
-    return button;
+    const play = () => explorer.play(bouts[number - 1]);
+    return makeButton(number, play, { ariaLabel: `Play bout ${number}` });
   });
-  explorer.controls.append(makeButtons("Play bout", jumps));
+  explorer.controls.append(makeGroup("Play bout", ...jumps));
 
   const count = make("output");
   const chooser = makeThreshold(count, (value) => {

@@ -1,5 +1,6 @@
 // The search: a field in a dialog, and the best places of all pages below it.
 
+import { make } from "./elements.js";
 import {
   chooseExcerpt,
   cutAtFinds,
@@ -32,8 +33,8 @@ export async function attachSearch(pages) {
   parts.field.addEventListener("input", update);
   parts.field.addEventListener("keydown", (event) => moveByKey(event, parts.list));
   parts.list.addEventListener("click", (event) => {
-    const option = event.target.closest("a");
-    if (option) leaveTo(option, event, parts.dialog);
+    const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey;
+    if (event.target.closest("a") && !isNewTab) parts.dialog.close();
   });
 
   for await (const more of readPlaces(pages)) places.push(...more);
@@ -41,9 +42,7 @@ export async function attachSearch(pages) {
 }
 
 function writeDialog(name) {
-  const dialog = document.createElement("dialog");
-  dialog.id = "search";
-  dialog.setAttribute("aria-label", name);
+  const dialog = make("dialog", { id: "search", ariaLabel: name });
   dialog.innerHTML = `
     <div class="field">
       <input role="combobox" aria-expanded="true" aria-controls="found"
@@ -102,41 +101,31 @@ function showResults({ field, list, status }, pages, places) {
 
 function writePlace(place, typed) {
   const option = writeOption(place.address, place.page.label);
-  const title = document.createElement("b");
-  title.append(...markFinds(place.title, typed));
-  const excerpt = document.createElement("span");
-  excerpt.append(...markFinds(chooseExcerpt(place.text, typed), typed));
-  option.append(title, excerpt);
+  const excerpt = chooseExcerpt(place.text, typed);
+  option.append(
+    make("b", {}, ...markFinds(place.title, typed)),
+    make("span", {}, ...markFinds(excerpt, typed)),
+  );
   return option;
 }
 
 function writePageOption(page) {
   const option = writeOption(makeAddress(page), page.group);
-  const title = document.createElement("b");
-  title.textContent = page.label;
-  option.append(title);
+  option.append(make("b", {}, page.label));
   return option;
 }
 
 /** Write one line of the list. The words above its title say where it belongs. */
 function writeOption(address, above) {
-  const option = document.createElement("a");
-  option.role = "option";
-  option.href = address;
-  option.tabIndex = -1; // the field keeps the focus, the arrow keys move through the list
-  const small = document.createElement("small");
-  small.textContent = above;
-  option.append(small);
-  return option;
+  // The field keeps the focus, and the arrow keys move through the list.
+  const properties = { role: "option", href: address, tabIndex: -1 };
+  return make("a", properties, make("small", {}, above));
 }
 
 function markFinds(text, typed) {
-  return cutAtFinds(text, typed).map((piece, place) => {
-    if (place % 2 === 0) return piece;
-    const mark = document.createElement("mark");
-    mark.textContent = piece;
-    return mark;
-  });
+  return cutAtFinds(text, typed).map((piece, place) =>
+    place % 2 ? make("mark", {}, piece) : piece,
+  );
 }
 
 function moveByKey(event, list) {
@@ -159,22 +148,4 @@ function choose(list, option) {
   const field = document.querySelector("[aria-controls=found]");
   field.setAttribute("aria-activedescendant", option.id);
   option.scrollIntoView({ block: "nearest" });
-}
-
-/** Close the search and go on reading at the chosen place, also with the keyboard. */
-function leaveTo(option, event, dialog) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey) return; // opens a new tab
-  dialog.close();
-  const focusTarget = () => {
-    const [, heading] = decodeURIComponent(option.hash).split(/--(.*)/);
-    const target = document.getElementById(heading) ?? document.querySelector("main");
-    target.tabIndex = -1;
-    target.focus({ preventScroll: true });
-  };
-  addEventListener("hashchange", focusTarget, { once: true });
-  if (option.hash === location.hash) {
-    // The browser reports no change then, but the reader may have scrolled away. The key
-    // that chose the place has to be over first, because keys end the way to a heading.
-    setTimeout(() => dispatchEvent(new Event("hashchange")));
-  }
 }

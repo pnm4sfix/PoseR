@@ -1,7 +1,8 @@
 // Draws a table as lines. The first column holds the steps from left to right, every
 // other column is a line. The numbers beside the names belong to the chosen step.
 
-import { readNumber, readTable } from "../tables.js";
+import { make, makeSvg } from "../elements.js";
+import { foldTable, readNumber, readTable } from "../tables.js";
 
 const HEIGHT = 340; // of the picture, in pixels
 const NAME_HEIGHT = 24; // of a name at the end of a line
@@ -21,10 +22,8 @@ export async function draw(box) {
   placeNames(lines);
 
   const plot = drawPlot(lines, steps.length);
-  const scale = document.createElement("div");
-  scale.className = "steps";
-  scale.setAttribute("role", "radiogroup");
-  scale.setAttribute("aria-label", head[0]);
+  const properties = { className: "steps", role: "radiogroup", ariaLabel: head[0] };
+  const scale = make("div", properties);
   const inputs = steps.map((step, i) => addStep(scale, step, i / (steps.length - 1)));
 
   const choose = (chosen) => {
@@ -39,7 +38,7 @@ export async function draw(box) {
   inputs.forEach((input, i) => {
     const seen = lines.filter(({ numbers }) => numbers[i] !== null);
     const words = seen.map(({ name, numbers }) => `${name} ${numbers[i]}`);
-    input.setAttribute("aria-label", `${steps[i]}. ${words.join(", ")}`);
+    input.ariaLabel = `${steps[i]}. ${words.join(", ")}`;
     input.addEventListener("change", () => choose(i));
   });
   const chooseNearest = (event) => {
@@ -52,11 +51,11 @@ export async function draw(box) {
   const complete = rows.findLastIndex((row) => row.every(Boolean));
   choose(Math.max(complete, 0));
 
-  const picture = document.createElement("div");
-  picture.className = "curves";
-  const [height, width] = ["Correct names, of 100", head[0]].map(writeAxis);
-  picture.append(height, plot, scale, width);
-  box.append(picture);
+  const [height, width] = ["Correct names, of 100", head[0]].map((words) =>
+    make("p", { className: "axis" }, words),
+  );
+  box.append(make("div", { className: "curves" }, height, plot, scale, width));
+  foldTable(box);
 }
 
 const placeNumber = (number) => HEIGHT * (1 - number / FULL);
@@ -75,25 +74,27 @@ function placeNames(lines) {
 }
 
 function drawPlot(lines, stepCount) {
-  const plot = document.createElement("div");
-  plot.className = "plot";
+  const levels = LEVELS.map(drawLevel);
+  const plot = make(
+    "div",
+    { className: "plot" },
+    ...levels,
+    drawLines(lines, stepCount),
+  );
   plot.style.height = `${HEIGHT}px`;
-  plot.append(...LEVELS.map(drawLevel), drawLines(lines, stepCount));
   for (const line of lines) plot.append(...drawPoints(line), writeName(line));
   return plot;
 }
 
 function drawLevel(level) {
-  const line = document.createElement("div");
-  line.className = "level";
+  const line = make("div", { className: "level" }, level);
   line.style.top = `${placeNumber(level)}px`;
-  line.textContent = level;
   return line;
 }
 
 /** Draw all lines, each with a thin one that leads to its name. */
 function drawLines(lines, stepCount) {
-  const picture = makeShape("svg", {
+  const picture = makeSvg("svg", {
     viewBox: `0 0 100 ${HEIGHT}`,
     preserveAspectRatio: "none",
     "aria-hidden": "true",
@@ -104,28 +105,20 @@ function drawLines(lines, stepCount) {
       number === null ? [] : [`${place(i)},${placeNumber(number)}`],
     );
     picture.append(
-      makeShape("polyline", {
+      makeSvg("polyline", {
         points: `${place(last)},${end} 100,${end} 107,${nameAt}`,
       }),
-      makeShape("polyline", { points: corners.join(" "), stroke: colour }),
+      makeSvg("polyline", { points: corners.join(" "), stroke: colour }),
     );
   }
   return picture;
-}
-
-function makeShape(kind, attributes) {
-  const shape = document.createElementNS("http://www.w3.org/2000/svg", kind);
-  for (const [name, value] of Object.entries(attributes))
-    shape.setAttribute(name, value);
-  return shape;
 }
 
 /** Make the points of a line. Where a number is missing, there is no point. */
 function drawPoints(line) {
   line.points = line.numbers.map((number, i) => {
     if (number === null) return null;
-    const point = document.createElement("div");
-    point.className = "point";
+    const point = make("div", { className: "point" });
     point.style.left = `${(i / (line.numbers.length - 1)) * 100}%`;
     point.style.top = `${placeNumber(number)}px`;
     point.style.background = line.colour;
@@ -135,30 +128,18 @@ function drawPoints(line) {
 }
 
 function writeName(line) {
-  const name = document.createElement("div");
-  name.className = "line-name";
+  line.value = make("b");
+  const name = make("div", { className: "line-name" }, line.value, line.name);
   name.style.top = `${line.nameAt}px`;
   name.style.setProperty("--colour", line.colour);
-  line.value = document.createElement("b");
-  name.append(line.value, line.name);
   return name;
 }
 
 /** Add a step to the scale below the picture. It can be chosen there with the keys. */
 function addStep(scale, step, share) {
-  const label = document.createElement("label");
-  const input = document.createElement("input");
-  input.type = "radio";
-  input.name = "curves-step";
+  const input = make("input", { type: "radio", name: "curves-step" });
+  const label = make("label", {}, input, step);
   label.style.left = `${share * 100}%`;
-  label.append(input, step);
   scale.append(label);
   return input;
-}
-
-function writeAxis(text) {
-  const name = document.createElement("p");
-  name.className = "axis";
-  name.textContent = text;
-  return name;
 }

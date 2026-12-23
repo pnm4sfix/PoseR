@@ -1,7 +1,7 @@
 // The way through PoseR as connected points, like the body points of an animal. All words
-// and pictures come from the table and the sentences below the figure.
+// and pictures come from the table and the list below the figure.
 
-const SVG = "http://www.w3.org/2000/svg";
+import { make, makeGroup, makeSvg, makeToggle } from "../elements.js";
 
 /**
  * Show one step of the way at a time, and which steps a reader can leave out.
@@ -11,153 +11,125 @@ const SVG = "http://www.w3.org/2000/svg";
  */
 export async function draw(box, signal) {
   const table = box.nextElementSibling;
+  const list = findList(table);
   const steps = [...table.querySelectorAll("tr")].map(makeStep);
-  const choices = findChoices(table).map(makeButton);
+  const choices = [...list.children].map(readChoice);
 
-  const line = document.createElementNS(SVG, "path");
-  const drawing = document.createElementNS(SVG, "svg");
-  drawing.setAttribute("aria-hidden", "true");
-  drawing.append(line);
-  const points = makeBox("points", ...steps.map((step) => step.point));
-  points.setAttribute("role", "tablist");
-  points.setAttribute("aria-label", findTitle(box));
-  points.prepend(drawing);
-  const count = document.createElement("p");
-  count.setAttribute("role", "status");
-  box.append(
-    points,
-    makeBox("panels", ...steps.map((step) => step.panel)),
-    makeBox("choices", ...choices.map((choice) => choice.button), count),
+  const line = makeSvg("path");
+  const drawing = makeSvg("svg", { "aria-hidden": true }, line);
+  const points = make(
+    "div",
+    { className: "points", role: "tablist", ariaLabel: "The steps" },
+    drawing,
+    ...steps.map(({ point }) => point),
   );
-
+  const note = make("p", { role: "status" });
   const update = () => {
     const left = markLeftOut(steps, choices);
     line.setAttribute("d", connect(left, drawing.getBoundingClientRect()));
-    count.textContent = `${left.length} of ${steps.length} steps`;
+    const notes = choices
+      .filter(({ isChosen }) => isChosen)
+      .map((choice) => choice.note);
+    note.textContent = `${left.length} of ${steps.length} steps. ${notes.join(" ")}`;
   };
-  for (const { button } of choices) {
-    button.addEventListener("click", () => {
-      button.setAttribute("aria-pressed", button.ariaPressed !== "true");
+  const toggles = choices.map((choice) =>
+    makeToggle(choice.words, false, (isChosen) => {
+      choice.isChosen = isChosen;
       update();
-    });
-  }
+    }),
+  );
+  const panels = steps.map(({ panel }) => panel);
+  box.append(
+    points,
+    make("div", { className: "panels" }, ...panels),
+    makeGroup("I have", ...toggles),
+    note,
+  );
   listenToPoints(steps);
   choose(steps, 0);
-  table.hidden = true;
+
+  // The figure says all of this, so nothing stands twice.
+  for (const part of [table, list.previousElementSibling, list]) part.hidden = true;
   const watcher = new ResizeObserver(update);
   watcher.observe(points);
   signal.addEventListener("abort", () => watcher.disconnect());
 }
 
-function makeBox(name, ...content) {
-  const element = document.createElement("div");
-  element.className = name;
-  element.append(...content);
-  return element;
+/** Find the list that says which steps can be left out. */
+function findList(table) {
+  let next = table;
+  while (next.localName !== "ul") next = next.nextElementSibling;
+  return next;
 }
 
-/** Return the words of the heading above the figure. */
-function findTitle(box) {
-  let before = box;
-  while (before.localName !== "h2") before = before.previousElementSibling;
-  return before.textContent;
+/** Read a sentence such as "With a trained decoder, leave out steps 3 to 5." */
+function readChoice(item) {
+  const [, words, first, last = first, note] = item.textContent
+    .replace(/\s+/g, " ")
+    .match(/^With (.+), leave out steps? (\d)(?: to (\d))?\. ?(.*)$/);
+  return { words, first, last, note, isChosen: false };
 }
 
 /** Make the point and the panel of a step. The link to its guide gives the short name. */
 function makeStep(row, place) {
   const [picture, text] = row.cells;
-  const point = document.createElement("button");
-  point.id = `way-point-${place}`;
-  point.setAttribute("role", "tab");
+  const dot = make("span", { className: "dot" }, place + 1);
+  const name = make("span", { className: "name" }, text.querySelector("a").textContent);
+  const point = make("button", { id: `way-point-${place}`, role: "tab" }, dot, name);
   point.setAttribute("aria-controls", `way-panel-${place}`);
   point.style.setProperty("--place", place);
-  const dot = document.createElement("span");
-  dot.className = "dot";
-  dot.textContent = place + 1;
-  const name = document.createElement("span");
-  name.className = "name";
-  name.textContent = text.querySelector("a").textContent;
-  point.append(dot, " ", name);
 
-  const words = [...text.childNodes].map((node) => node.cloneNode(true));
   const image = picture.querySelector("img").cloneNode();
-  const panel = makeBox("panel", image, makeBox("text", ...words));
-  panel.id = `way-panel-${place}`;
-  panel.setAttribute("role", "tabpanel");
+  const words = [...text.childNodes].map((node) => node.cloneNode(true));
+  const panel = make(
+    "div",
+    { className: "panel", id: `way-panel-${place}`, role: "tabpanel" },
+    image,
+    make("div", { className: "text" }, ...words),
+  );
   panel.setAttribute("aria-labelledby", point.id);
   return { number: place + 1, point, dot, panel };
 }
 
 /** Let a click, the arrow keys, Home and End choose a step. */
 function listenToPoints(steps) {
-  for (const [place, { point }] of steps.entries()) {
+  const last = steps.length - 1;
+  steps.forEach(({ point }, place) => {
+    const before = Math.max(place - 1, 0);
+    const next = Math.min(place + 1, last);
+    const targets = {
+      ArrowLeft: before,
+      ArrowUp: before,
+      ArrowRight: next,
+      ArrowDown: next,
+      Home: 0,
+      End: last,
+    };
     point.addEventListener("click", () => choose(steps, place));
     point.addEventListener("keydown", (event) => {
-      const last = steps.length - 1;
-      const targets = {
-        ArrowLeft: Math.max(place - 1, 0),
-        ArrowUp: Math.max(place - 1, 0),
-        ArrowRight: Math.min(place + 1, last),
-        ArrowDown: Math.min(place + 1, last),
-        Home: 0,
-        End: last,
-      };
       if (!(event.key in targets)) return;
       event.preventDefault();
       choose(steps, targets[event.key]);
       steps[targets[event.key]].point.focus();
     });
-  }
+  });
 }
 
 /** Show the panel of one step and hide the others. */
 function choose(steps, chosen) {
-  for (const [place, { point, panel }] of steps.entries()) {
-    point.setAttribute("aria-selected", place === chosen);
+  steps.forEach(({ point, panel }, place) => {
+    point.ariaSelected = place === chosen;
     point.tabIndex = place === chosen ? 0 : -1;
     panel.hidden = place !== chosen;
-  }
-}
-
-/**
- * Find the sentences below the table that say who can leave out a step.
- *
- * @returns {{words: string, first: number, last: number, isNeeded: boolean}[]} What a
- *   reader can have, and the steps that go with it: they are needed only with it, or
- *   only without it.
- */
-function findChoices(table) {
-  const choices = [];
-  let next = table.nextElementSibling;
-  for (; next && next.localName !== "h2"; next = next.nextElementSibling) {
-    for (const item of next.querySelectorAll("li")) {
-      const [, words, first, last = first] =
-        item.textContent.match(/^(.+), leave out steps? (\d)(?: to (\d))?/) ?? [];
-      if (words) choices.push({ words, first, last, isNeeded: false });
-    }
-    const [, step, group] = next.textContent.match(/Step (\d) is for ([^.]+)\./) ?? [];
-    if (!step) continue;
-    const words = group[0].toUpperCase() + group.slice(1);
-    choices.push({ words, first: step, last: step, isNeeded: true });
-  }
-  return choices;
-}
-
-/** Make the button of a choice. At the start, no step is left out. */
-function makeButton(choice) {
-  const button = document.createElement("button");
-  button.textContent = choice.words;
-  button.setAttribute("aria-pressed", choice.isNeeded);
-  return { ...choice, button };
+  });
 }
 
 /** Mark the points that the choices leave out, and return the other steps. */
 function markLeftOut(steps, choices) {
   const isLeftOut = ({ number }) =>
-    choices.some(({ first, last, isNeeded, button }) => {
-      const isPressed = button.ariaPressed === "true";
-      return number >= first && number <= last && isPressed !== isNeeded;
-    });
+    choices.some(
+      ({ first, last, isChosen }) => isChosen && number >= first && number <= last,
+    );
   for (const step of steps) {
     step.point.classList.toggle("left-out", isLeftOut(step));
     step.point.ariaDescription = isLeftOut(step) ? "left out" : null;

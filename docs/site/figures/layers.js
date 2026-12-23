@@ -1,16 +1,19 @@
 // What the layers of the network make of three pictures, and the fingerprints at the end.
 
-import { CALVES, make, readData, showTile } from "../calves.js";
+import { CALVES, readData, showTile } from "../calves.js";
+import { make } from "../elements.js";
 
 const STAGES = ["Cut-out", "Layer 1", "Layer 2", "Layer 3"];
 const SHEET = { file: "layers.png", columns: STAGES.length, rows: 3 };
 const FIRST_NUMBER = 5;
 
+export const title = "What the network makes of three pictures";
+
 /** Draw a row for every picture, and mark one number in all fingerprints. */
 export async function draw(box) {
   const pictures = await readData("layers");
-  const titles = [...STAGES, `Fingerprint, ${pictures[0].numbers.length} numbers`];
-  box.append(...titles.map((title) => make("b", {}, title)));
+  const heads = [...STAGES, `Fingerprint, ${pictures[0].numbers.length} numbers`];
+  box.append(...heads.map((words) => make("b", {}, words)));
   const prints = pictures.map(({ numbers }) => makePrint(numbers));
   pictures.forEach((picture, row) => {
     box.append(make("p", {}, describe(picture, row)));

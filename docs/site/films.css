@@ -138,7 +138,7 @@
 }
 
 /* Pictures: a click opens a large one */
-.picture {
+.framed {
   position: relative;
   display: block;
   width: fit-content;
@@ -188,7 +188,7 @@ html:has(.large[open]) {
 }
 
 /* The numbers in a picture and the rows of its table */
-.picture .number {
+.framed .number {
   position: absolute;
   min-height: 0;
   aspect-ratio: 1;
@@ -198,17 +198,17 @@ html:has(.large[open]) {
   background: none;
   transform: translate(-50%, -50%);
 }
-.picture .number::before {
+.framed .number::before {
   content: ""; /* A finger needs more room than the circle has. */
   position: absolute;
   inset: -2px -14px;
 }
-.picture .number.marked {
+.framed .number.marked {
   box-shadow:
     0 0 0 3px #ffffff,
     0 0 0 6px var(--violet);
 }
-.picture .words {
+.framed .words {
   position: absolute;
   z-index: 1;
   width: max-content;
@@ -221,7 +221,7 @@ html:has(.large[open]) {
   line-height: 1.4;
   pointer-events: none;
 }
-.picture .words strong {
+.framed .words strong {
   display: block;
 }
 .numbered td:first-child {

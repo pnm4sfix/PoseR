@@ -1,7 +1,8 @@
 // Two strips: the whole recording, and below it the part around the present frame.
 // Both can be dragged with a mouse or a finger and moved with the arrow keys.
 
-import { make, writeFrame } from "./elements.js";
+import { make } from "../elements.js";
+import { writeFrame } from "./recording.js";
 
 const STEP_IN_ALL = 40; // frames that an arrow key moves on the whole recording
 const STEP_IN_PART = 4;

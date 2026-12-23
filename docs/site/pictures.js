@@ -1,5 +1,6 @@
 // Lets a reader see a picture large, and connects the numbers in it with their table.
 
+import { make } from "./elements.js";
 import { connectNumbers } from "./picture-numbers.js";
 
 /** If the window makes a picture less than so many times wider than the page does, it is
@@ -32,25 +33,17 @@ export function attachPictures(article, signal) {
 
 /** Put a picture into a button, and both into a box that has room for its numbers. */
 function framePicture(image) {
-  const frame = document.createElement("span");
-  const button = document.createElement("button");
-  frame.className = "picture";
-  button.className = "enlarge";
-  button.ariaHasPopup = "dialog";
+  const button = make("button", { className: "enlarge", ariaHasPopup: "dialog" });
+  const frame = make("span", { className: "framed" }, button);
   image.replaceWith(frame);
   button.append(image);
-  frame.append(button);
   return frame;
 }
 
 /** Make the window for one large picture. Escape and a click close it. */
 function makeDialog(signal) {
-  const dialog = document.createElement("dialog");
-  dialog.className = "large";
-  dialog.ariaLabel = "Large picture";
-  const close = document.createElement("button");
-  close.textContent = "Close";
-  dialog.append(close, new Image());
+  const properties = { className: "large", ariaLabel: "Large picture" };
+  const dialog = make("dialog", properties, make("button", {}, "Close"), new Image());
   dialog.addEventListener("click", () => dialog.close(), { signal });
   return dialog;
 }

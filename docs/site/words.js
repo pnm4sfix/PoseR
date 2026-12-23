@@ -1,6 +1,7 @@
 // Explains the words of PoseR where they stand. The meanings come from the table at the
 // end of index.md.
 
+import { make } from "./elements.js";
 import { writePage } from "./markdown.js";
 
 const TABLE = "#words-on-these-pages + .table";
@@ -68,11 +69,8 @@ function markFirst(text, wanted) {
   if (!find) return null;
   const word = find[1].toLowerCase().replace(/\s+/g, " ");
   wanted.delete(word);
-  const mark = document.createElement("span");
-  mark.className = "word";
+  const mark = make("span", { className: "word", role: "button", tabIndex: 0 });
   mark.dataset.word = word;
-  mark.role = "button";
-  mark.tabIndex = 0;
   const found = text.splitText(find.index);
   const rest = found.splitText(find[0].length);
   found.replaceWith(mark);
@@ -89,10 +87,7 @@ function writePattern(words) {
 
 /** Show one meaning at a time, by pointing, by focus or by a tap. */
 function attachBox(article, signal) {
-  const box = document.createElement("div");
-  box.id = "meaning";
-  box.role = "tooltip";
-  box.hidden = true;
+  const box = make("div", { id: "meaning", role: "tooltip", hidden: true });
   document.body.append(box);
   let leaving; // time to move the mouse from the word into the box
 

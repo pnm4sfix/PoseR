@@ -1,7 +1,7 @@
 // What a person and the decoder say about the test recording, frame by frame, and what
 // the decoder gets of the fish.
 
-import { make, makeButton, makeButtons, writeFrame } from "../recording/elements.js";
+import { make, makeButton, makeChoice, makeGroup } from "../elements.js";
 import { Explorer } from "../recording/explorer.js";
 import {
   listClip,
@@ -10,7 +10,7 @@ import {
   placeForDecoder,
   placeInMiddle,
 } from "../recording/places.js";
-import { findStretch, loadRecording } from "../recording/recording.js";
+import { findStretch, loadRecording, writeFrame } from "../recording/recording.js";
 import { makeRow } from "../recording/timeline.js";
 
 const FIRST_FRAME = 6408; // the fish turns, as in the picture on the page
@@ -28,6 +28,8 @@ const PLACES = {
   "Moved to the middle": moveToMiddle,
   "As the decoder gets it": showForDecoder,
 };
+
+export const title = "Compare the answers of a person and the decoder";
 
 /** Let the reader compare the answers and see the fish as the decoder does. */
 export async function draw(box, signal) {
@@ -51,7 +53,7 @@ export async function draw(box, signal) {
   const jumps = bouts
     .filter((bout) => bout.differs)
     .map((bout) => makeButton(writeFrame(bout.start), () => explorer.play(bout)));
-  explorer.controls.append(makeButtons("The answers differ at frame", jumps));
+  explorer.controls.append(makeGroup("The answers differ at frame", ...jumps));
   explorer.redraw();
   explorer.goTo(FIRST_FRAME);
   box.classList.add("recording");
@@ -142,12 +144,10 @@ class View {
     this.#recording = recording;
     this.#onChange = onChange;
     signal.addEventListener("abort", () => cancelAnimationFrame(this.#next));
-    this.element = makeButtons("Show the fish", []);
-    for (const [words, place] of Object.entries(PLACES)) {
-      const button = makeButton(words, () => this.#choose(place, button));
-      button.ariaPressed = place === this.#place;
-      this.element.append(button);
-    }
+    const name = "Show the fish";
+    const places = Object.values(PLACES);
+    const choice = makeChoice(name, Object.keys(PLACES), (i) => this.#move(places[i]));
+    this.element = make("div", { className: "view" }, name, choice);
   }
 
   /** Find out where the fish is drawn in a frame, and what is shown behind it. */
@@ -163,10 +163,8 @@ class View {
     return { place, others };
   }
 
-  #choose(place, button) {
-    for (const other of this.element.querySelectorAll("button")) {
-      other.ariaPressed = other === button;
-    }
+  /** Let the fish go from the present place to another one. */
+  #move(place) {
     this.#placeBefore = this.#place;
     this.#place = place;
     const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;

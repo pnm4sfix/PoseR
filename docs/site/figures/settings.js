@@ -1,6 +1,7 @@
 // Finds the settings of a training and writes a decoder_config.yml with those that a
 // reader changes. All settings come from the tables of the page.
 
+import { make, makeButton, makeCopyButton } from "../elements.js";
 import { makeField } from "../fields.js";
 import { REFUSED, writeFile } from "../values.js";
 
@@ -14,16 +15,15 @@ import { REFUSED, writeFile } from "../values.js";
  * @property {unknown} value What the reader has chosen, undefined for the default.
  */
 
+export const title = "Write your own decoder_config.yml";
+
 /** Let the reader find settings, change them and copy the file. */
 export async function draw(box) {
   const settings = readSettings(box.parentElement);
-  const search = document.createElement("input");
-  search.type = "search";
-  search.placeholder = "Find a setting";
-  search.autocapitalize = "off";
-  search.setAttribute("aria-label", search.placeholder);
-  const count = document.createElement("p");
-  count.setAttribute("role", "status");
+  const words = "Find a setting";
+  const properties = { type: "search", placeholder: words, ariaLabel: words };
+  const search = make("input", { ...properties, autocapitalize: "off" });
+  const count = make("p", { role: "status" });
   const file = makeFile();
 
   const update = () => {
@@ -34,19 +34,18 @@ export async function draw(box) {
   const rows = settings.map((setting) => makeRow(setting, update));
   search.addEventListener("input", () => find(search.value.trim(), rows, count));
 
-  const list = document.createElement("div");
-  list.className = "list";
-  for (const section of new Set(settings.map((setting) => setting.section))) {
-    const group = document.createElement("section");
-    const title = document.createElement("p");
-    title.className = "section";
-    title.textContent = section;
-    const members = rows.filter((row) => row.setting.section === section);
-    group.append(...(section ? [title] : []), ...members.map((row) => row.element));
-    list.append(group);
-  }
+  const sections = new Set(settings.map((setting) => setting.section));
+  const groups = [...sections].map((section) => makeSection(section, rows));
+  const list = make("div", { className: "list" }, ...groups);
   box.append(search, count, list, file.element);
   update();
+}
+
+/** Put the settings of a section below its name. Those at the start of the file have none. */
+function makeSection(section, rows) {
+  const name = section && make("p", { className: "section" }, section);
+  const members = rows.filter((row) => row.setting.section === section);
+  return make("section", {}, name, ...members.map((row) => row.element));
 }
 
 /** Read the tables. A section has the name that stands in the file as its heading. */
@@ -87,22 +86,10 @@ function findProblem(setting, settings) {
 
 /** Make the part of the list with the name, the meaning and the field of a setting. */
 function makeRow(setting, update) {
-  const element = document.createElement("div");
-  element.className = "setting";
   const id = `setting-${setting.name}`;
-  const name = document.createElement("label");
-  name.htmlFor = id;
-  name.textContent = setting.name;
-  const meaning = document.createElement("p");
-  meaning.id = `${id}-meaning`;
-  meaning.textContent = setting.meaning;
-  const problem = document.createElement("p");
-  problem.id = `${id}-problem`;
-  problem.className = "problem";
-  const reset = document.createElement("button");
-  reset.textContent = "Default";
-  reset.setAttribute("aria-label", `Default for ${setting.name}`);
-
+  const name = make("label", { htmlFor: id }, setting.name);
+  const meaning = make("p", { id: `${id}-meaning` }, setting.meaning);
+  const problem = make("p", { id: `${id}-problem`, className: "problem" });
   const field = makeField(setting);
   field.input.id = id;
   field.input.setAttribute("aria-describedby", `${meaning.id} ${problem.id}`);
@@ -114,17 +101,19 @@ function makeRow(setting, update) {
   field.input.addEventListener("change", () => {
     if (setting.value === undefined) field.show(setting.usual);
   });
-  reset.addEventListener("click", () => {
+  const reset = makeButton("Default", () => {
     setting.value = undefined;
     field.show(setting.usual);
     field.input.focus();
     update();
   });
+  reset.ariaLabel = `Default for ${setting.name}`;
 
-  element.append(name, meaning, field.input, reset, problem);
+  const parts = [name, meaning, field.input, reset, problem];
+  const element = make("div", { className: "setting" }, ...parts);
   const showProblem = (words) => {
     problem.textContent = words;
-    field.input.setAttribute("aria-invalid", Boolean(words));
+    field.input.ariaInvalid = Boolean(words);
     element.classList.toggle("changed", setting.value !== undefined);
     reset.hidden = setting.value === undefined;
   };
@@ -151,28 +140,17 @@ function find(text, rows, count) {
 
 /** Make the view of the file with its button. */
 function makeFile() {
-  const element = document.createElement("div");
-  element.className = "file";
-  const name = document.createElement("p");
-  name.className = "section";
-  name.textContent = "decoder_config.yml";
-  const copy = document.createElement("button");
-  copy.textContent = "Copy";
-  const code = document.createElement("code");
-  code.className = "language-yaml";
-  const page = document.createElement("pre");
-  page.tabIndex = 0;
-  page.append(code);
-  const problems = document.createElement("p");
-  problems.className = "problem";
-  problems.setAttribute("role", "status");
-  element.append(name, copy, problems, page);
-
-  copy.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(code.textContent);
-    copy.textContent = "Copied";
-    setTimeout(() => (copy.textContent = "Copy"), 1500);
-  });
+  const code = make("code", { className: "language-yaml" });
+  const copy = makeCopyButton(() => code.textContent);
+  const problems = make("p", { className: "problem", role: "status" });
+  const element = make(
+    "div",
+    { className: "file" },
+    make("p", { className: "section" }, "decoder_config.yml"),
+    copy,
+    problems,
+    make("pre", { tabIndex: 0 }, code),
+  );
   const show = (settings, rows) => {
     const isGood = ({ value }) => value !== undefined && value !== REFUSED;
     const changed = settings.filter(isGood);

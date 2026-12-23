@@ -1,7 +1,8 @@
 // A map of 1,200 cut-outs, before and after the training. Close points look alike to the
 // network.
 
-import { CALVES, make, makeChoice, readData, showTile } from "../calves.js";
+import { CALVES, readData, showTile } from "../calves.js";
+import { make, makeChoice, makeToggle } from "../elements.js";
 
 const SHEET = { file: "looks.webp", columns: 40, rows: 30 };
 const FIRST_CHOICE = 512;
@@ -13,6 +14,8 @@ const DIRECTIONS = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
+
+export const title = "Pictures that look alike to the network lie close together";
 
 /** Draw the map, and beside it the chosen picture with the most similar ones. */
 export async function draw(box, signal) {
@@ -40,10 +43,8 @@ export async function draw(box, signal) {
       map.travel(signal);
     },
   );
-  const names = make("button", { ariaPressed: true }, "Real names");
-  names.addEventListener("click", () => {
-    state.hasNames = !state.hasNames;
-    names.ariaPressed = state.hasNames;
+  const names = makeToggle("Real names", state.hasNames, (hasNames) => {
+    state.hasNames = hasNames;
     show();
   });
   const controls = make("div", { className: "controls" }, training, names);

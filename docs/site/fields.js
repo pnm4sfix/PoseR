@@ -1,5 +1,6 @@
 // The fields in which a reader changes a setting.
 
+import { make } from "./elements.js";
 import { REFUSED, readValue, writeText } from "./values.js";
 
 /**
@@ -15,9 +16,7 @@ export function makeField(setting) {
 }
 
 function makeSwitch({ usual }) {
-  const input = document.createElement("input");
-  input.type = "checkbox";
-  input.setAttribute("role", "switch");
+  const input = make("input", { type: "checkbox", role: "switch" });
   return {
     input,
     show: (value) => (input.checked = value),
@@ -26,9 +25,8 @@ function makeSwitch({ usual }) {
 }
 
 function makeChoice({ usual, allowed }) {
-  const input = document.createElement("select");
   const values = JSON.parse(`[${allowed}]`);
-  input.append(...values.map((value) => new Option(value)));
+  const input = make("select", {}, ...values.map((value) => new Option(value)));
   return {
     input,
     show: (value) => (input.value = value),
@@ -42,10 +40,8 @@ function makeChoice({ usual, allowed }) {
  */
 function makeTextField({ usual, allowed }) {
   const hasLines = allowed.endsWith("lines");
-  const input = document.createElement(hasLines ? "textarea" : "input");
-  input.placeholder = allowed;
-  input.spellcheck = false;
-  input.autocapitalize = "off";
+  const properties = { placeholder: allowed, spellcheck: false, autocapitalize: "off" };
+  const input = make(hasLines ? "textarea" : "input", properties);
   if (/^(whole )?number(?!:)/.test(allowed) && !allowed.includes("text")) {
     input.type = "number";
     input.min = allowed.match(/(?:at least|above) (\S+?)(?:,|$)/)?.[1] ?? "";
