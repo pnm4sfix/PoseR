@@ -24,10 +24,10 @@ export async function draw(box, signal) {
       "Calves from above. Two of them meet and part, a third one stays in its place.",
   });
   const outlines = moments[0].map(() => new Outline());
-  const drawing = { viewBox: `0 0 ${TILE.width} ${TILE.height}` };
+  const drawing = { viewBox: `0 0 ${TILE.width} ${TILE.height}`, "aria-hidden": true };
   picture.append(makeSvg("svg", drawing, ...outlines.map(({ group }) => group)));
   const bars = makeBars(moments);
-  const line = make("p", { className: "says", ariaLive: "polite" });
+  const line = make("p", { className: "says" });
   const show = (moment) => {
     showTile(picture, SHEET, moment);
     outlines.forEach((outline, row) => {
@@ -37,9 +37,8 @@ export async function draw(box, signal) {
     bars.style.setProperty("--now", moment + 1);
     line.textContent = describe(moments, moment);
   };
-  const controls = makeControls(moments.length, show, signal);
+  const controls = makeControls(moments, show, signal);
   box.append(picture, make("div", { className: "side" }, bars, line, controls));
-  show(FIRST_MOMENT);
 }
 
 /** The outline of one calf, with the number of its piece. */
@@ -101,12 +100,15 @@ function describe(moments, moment) {
   return changes.join(" ") || "No doubt now. All three pieces go on.";
 }
 
-function makeControls(count, show, signal) {
-  const slider = make("input", { type: "range", max: count - 1, ariaLabel: "Time" });
+/** Make the button and the slider. The slider also says to a screen reader what is seen. */
+function makeControls(moments, show, signal) {
+  const last = moments.length - 1;
+  const slider = make("input", { type: "range", max: last, ariaLabel: "Time" });
   let timer = 0;
   const go = (moment) => {
+    const seconds = (moment * SECONDS_PER_MOMENT).toFixed(1);
     slider.value = moment;
-    slider.ariaValueText = `${(moment * SECONDS_PER_MOMENT).toFixed(1)} seconds`;
+    slider.ariaValueText = `${seconds} seconds. ${describe(moments, moment)}`;
     show(moment);
   };
   const stop = () => {
@@ -115,7 +117,7 @@ function makeControls(count, show, signal) {
     button.textContent = "Play";
   };
   const step = () => {
-    if (slider.valueAsNumber === count - 1) stop();
+    if (slider.valueAsNumber === last) stop();
     else go(slider.valueAsNumber + 1);
   };
   const button = makeButton("Play", () => {
@@ -123,7 +125,7 @@ function makeControls(count, show, signal) {
       stop();
       return;
     }
-    if (slider.valueAsNumber === count - 1) go(0);
+    if (slider.valueAsNumber === last) go(0);
     button.textContent = "Stop";
     timer = setInterval(step, SECONDS_PER_MOMENT * 1000);
   });
@@ -132,6 +134,6 @@ function makeControls(count, show, signal) {
     go(slider.valueAsNumber);
   });
   signal.addEventListener("abort", stop);
-  slider.value = FIRST_MOMENT;
+  go(FIRST_MOMENT);
   return make("div", { className: "controls" }, button, slider);
 }

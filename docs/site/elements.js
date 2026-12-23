@@ -23,6 +23,11 @@ export function makeSvg(tag, attributes = {}, ...content) {
   return element;
 }
 
+/** Write a text that is read aloud after every change, but only if it did change. */
+export function say(element, words) {
+  if (element.textContent !== words) element.textContent = words;
+}
+
 export function makeButton(words, onClick, properties = {}) {
   const button = make("button", properties, words);
   button.addEventListener("click", onClick);

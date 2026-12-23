@@ -1,6 +1,6 @@
 // The search: a field in a dialog, and the best places of all pages below it.
 
-import { make } from "./elements.js";
+import { make, say } from "./elements.js";
 import {
   chooseExcerpt,
   cutAtFinds,
@@ -51,7 +51,7 @@ function writeDialog(name) {
       <button>Close</button>
     </div>
     <p role="status"></p>
-    <div id="found" role="listbox"></div>`;
+    <div id="found" role="listbox" tabindex="-1"></div>`;
   const field = dialog.querySelector("input");
   const list = dialog.querySelector("#found");
   field.setAttribute("aria-label", name);
@@ -83,15 +83,14 @@ function showResults({ field, list, status }, pages, places) {
   const found = findPlaces(typed, places);
   if (found.length) {
     const all = found.length === 1 ? "1 place" : `${found.length} places`;
-    status.textContent = found.length > MOST ? `${all}, the best ${MOST} first` : all;
+    say(status, found.length > MOST ? `${all}, the best ${MOST} first` : all);
     list.replaceChildren(
       ...found.slice(0, MOST).map((place) => writePlace(place, typed)),
     );
   } else {
     const near = typed ? findNearestPages(typed, pages) : pages;
-    status.textContent = typed
-      ? "No place has all these words. These pages are the nearest:"
-      : `${pages.length} pages`;
+    const none = "No place has all these words. These pages are the nearest:";
+    say(status, typed ? none : `${pages.length} pages`);
     list.replaceChildren(...near.map(writePageOption));
   }
   Array.from(list.children, (option, place) => (option.id = `found-${place}`));

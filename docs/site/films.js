@@ -2,6 +2,7 @@
 
 import { make } from "./elements.js";
 import { canReadFrames, loadFrames, readSize } from "./film-frames.js";
+import { addStopButton } from "./gifs.js";
 
 /** A film is loaded when it is so near to the window. */
 const NEAR = "600px";
@@ -19,7 +20,7 @@ const NEAR_A_MARK = 0.01;
 const LONGEST_MOVE = 0.1;
 
 const PARTS = `
-  <canvas role="img" tabindex="0"></canvas>
+  <canvas role="img" tabindex="-1"></canvas>
   <div class="controls">
     <button class="play" aria-label="Play" disabled></button>
     <button class="before" aria-label="Step before" title="Step before" disabled></button>
@@ -39,8 +40,12 @@ const PARTS = `
  * @param {AbortSignal} signal Fires when the reader leaves the page.
  */
 export function attachFilms(article, signal) {
-  if (!canReadFrames) return;
-  for (const image of article.querySelectorAll('img[src$=".gif"]')) {
+  const images = article.querySelectorAll('img[src$=".gif"]');
+  if (!canReadFrames) {
+    images.forEach(addStopButton);
+    return;
+  }
+  for (const image of images) {
     const film = new Film(image, signal);
     image.replaceWith(film.box);
     film.start().catch((error) => {
@@ -126,7 +131,11 @@ class Film {
       this.#speed = this.#speed === 1 ? 0.5 : 1;
       event.currentTarget.ariaPressed = this.#speed === 0.5;
     });
-    listen("input", "input", () => this.#goTo(this.#readSlider()));
+    listen("input", "focus", () => this.#tellTime());
+    listen("input", "input", () => {
+      this.#goTo(this.#readSlider());
+      this.#tellTime();
+    });
     // The menu of the right button swallows its release, so it must not hold the film.
     listen("input", "pointerdown", ({ button }) => this.#hold(button === 0));
     listen("input", "pointerup", () => this.#hold(false));
@@ -143,6 +152,7 @@ class Film {
     else if (event.key === " " && !event.target.matches("button")) {
       if (!event.repeat) this.#play(!this.#wantsToPlay);
     } else return;
+    this.#tellTime();
     event.preventDefault();
   }
 
@@ -254,7 +264,12 @@ class Film {
     this.box.querySelector(".now").textContent =
       `${time} / ${writeTime(this.#duration)}`;
     // A screen reader would read every change of this aloud while the film plays.
-    if (!this.#isMoving()) this.#slider.ariaValueText = time;
+    if (!this.#isMoving()) this.#tellTime();
+  }
+
+  /** Tell a screen reader the time. */
+  #tellTime() {
+    this.#slider.ariaValueText = writeTime(this.#time);
   }
 }
 

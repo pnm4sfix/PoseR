@@ -35,9 +35,20 @@ export function attachMenuButton() {
     button.textContent = isOpen ? "Close" : "Menu";
     if (isOpen) showPresentLink();
   };
-  button.addEventListener("click", () => open(!menu.classList.contains("open")));
+  button.addEventListener("click", () => {
+    open(!menu.classList.contains("open"));
+    menu.querySelector("[aria-current]").focus(); // does nothing when the menu is closed
+  });
   // Every way to another page closes it: its links, the name in the header, the search, Back.
   addEventListener("click", (event) => event.target.closest("a") && open(false));
   addEventListener("hashchange", () => open(false));
-  addEventListener("keydown", (event) => event.key === "Escape" && open(false));
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu.classList.contains("open")) return;
+    button.focus();
+    open(false);
+  });
+  // The menu covers the page, so it closes when the key Tab goes on to something behind it.
+  addEventListener("focusin", ({ target }) => {
+    if (!target.closest("header, #menu")) open(false);
+  });
 }

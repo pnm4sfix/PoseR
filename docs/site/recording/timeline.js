@@ -54,6 +54,7 @@ export function makeTimeline(recording, moment, makePicture) {
 }
 
 function makeStrip(picture, lastFrame, onMove) {
+  picture.element.ariaHidden = true; // the slider says what is seen in it
   const cursor = make("div", { className: "cursor" });
   const slider = make("input", { type: "range", max: lastFrame });
   slider.addEventListener("input", () => onMove(slider.valueAsNumber));

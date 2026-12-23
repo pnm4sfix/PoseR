@@ -238,9 +238,9 @@
   strong {
     font: 700 34px/1.2 var(--title);
   }
-  h4 {
+  h3 {
     margin: 14px 0 6px;
-    font-size: 15px;
+    font: 700 15px/1.4 var(--body);
   }
   .thumbs {
     display: grid;
@@ -439,7 +439,10 @@
     }
   }
   [data-name="names"] {
+    overflow-x: auto; /* with a large zoom, the numbers need more room than there is */
+
     table {
+      min-width: 318px;
       border-spacing: 2px;
       font-size: 13px;
     }

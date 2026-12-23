@@ -144,6 +144,11 @@
   }
 }
 
+/* In Safari, a film is a GIF with one button. */
+img + button {
+  margin-top: 8px;
+}
+
 /* Pictures: a click opens a large one */
 .framed {
   position: relative;

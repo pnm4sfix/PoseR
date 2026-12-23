@@ -42,7 +42,7 @@ function framePicture(image) {
 
 /** Make the window for one large picture. Escape and a click close it. */
 function makeDialog(signal) {
-  const properties = { className: "large", ariaLabel: "Large picture" };
+  const properties = { className: "large", ariaLabel: "Large picture", tabIndex: -1 };
   const dialog = make("dialog", properties, make("button", {}, "Close"), new Image());
   dialog.addEventListener("click", () => dialog.close(), { signal });
   return dialog;
@@ -57,6 +57,7 @@ async function enlarge(image, click, dialog) {
   const fitting = Math.min(innerWidth / shown.width, innerHeight / shown.height);
   dialog.classList.toggle("full", fitting < WORTH_IT);
   dialog.showModal();
+  dialog.focus(); // and not its button, so that the arrow keys move the picture
   await large.decode(); // only then does it have a size
   // The place that was clicked comes to the middle. A key has no place.
   const isKey = click.detail === 0;

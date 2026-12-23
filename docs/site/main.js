@@ -46,7 +46,7 @@ function showPage() {
   const target = document.getElementById(left?.heading ?? heading);
   if (target) keepInView(target, left?.below ?? 0);
   else scrollTo({ top: 0, behavior: "instant" });
-  return target || main;
+  return target || document.querySelector("h1");
 }
 
 /** Write into the history which heading a reader has passed last, and how far. */

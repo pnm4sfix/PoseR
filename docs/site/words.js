@@ -99,7 +99,7 @@ function attachBox(article, signal) {
   const show = (event) => {
     const word = event.target.closest(".word");
     if (!word) return;
-    clearTimeout(leaving);
+    hide();
     box.replaceChildren(...meanings.get(word.dataset.word).cloneNode(true).childNodes);
     box.hidden = false;
     word.setAttribute("aria-describedby", box.id);
@@ -108,6 +108,9 @@ function attachBox(article, signal) {
   const hide = () => {
     clearTimeout(leaving);
     box.hidden = true;
+    // The box soon holds the meaning of another word.
+    const word = article.querySelector(".word[aria-describedby]");
+    word?.removeAttribute("aria-describedby");
   };
   const hideSoon = () => {
     clearTimeout(leaving);

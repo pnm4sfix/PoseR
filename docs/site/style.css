@@ -80,7 +80,7 @@ a:hover {
   border-radius: 4px;
 }
 /* These get the focus only so that the keyboard goes on from there. */
-:is(main, h2, h3):focus-visible {
+:is(main, h1, h2, h3):focus-visible {
   outline: none;
 }
 button {
@@ -109,6 +109,11 @@ input[type="range"] {
   cursor: pointer;
 }
 
+::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
 /* The header */
 .skip {
   position: absolute;
@@ -134,6 +139,7 @@ header {
   background: var(--paper);
 }
 header .name {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -250,6 +256,7 @@ article {
 }
 article > :is(p, ul, ol, details, .note, .neighbours) {
   max-width: 72ch;
+  overflow-wrap: break-word; /* or a long path makes the page wider than a phone */
 }
 h1,
 h2,
@@ -523,6 +530,19 @@ summary {
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+}
+/* Some people let the computer replace the colours of all pages, for example with a
+   contrast theme of Windows. Figures and films keep theirs, because they mean something. */
+@media (forced-colors: active) {
+  :is(.figure, .film) {
+    forced-color-adjust: none;
+    background: var(--paper);
+  }
+  :is(button[aria-pressed="true"], #menu a[aria-current]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }
 @media print {

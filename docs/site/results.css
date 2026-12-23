@@ -204,6 +204,7 @@
     padding: 0 2px 5px;
     color: var(--soft);
     text-align: center;
+    hyphens: auto;
   }
   .truth {
     padding-right: 8px;

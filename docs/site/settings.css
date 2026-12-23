@@ -22,7 +22,7 @@
     width: 100%;
     min-height: 44px;
     padding: 8px 12px;
-    border: 1.5px solid var(--line);
+    border: 1.5px solid var(--soft);
     border-radius: 10px;
     background: var(--paper);
     color: var(--ink);
@@ -31,10 +31,6 @@
   textarea {
     height: 110px;
     resize: vertical;
-  }
-  ::placeholder {
-    color: var(--soft);
-    opacity: 1;
   }
   .setting [aria-invalid="true"] {
     border-color: var(--ink);
@@ -52,6 +48,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 16px;
+    scroll-padding-top: 140px; /* The name of the section must not cover a field. */
   }
   .list > section:not(:has(.setting:not([hidden]))) {
     display: none;

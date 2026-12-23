@@ -2,7 +2,7 @@
 // network.
 
 import { CALVES, readData, showTile } from "../calves.js";
-import { make, makeChoice, makeToggle } from "../elements.js";
+import { make, makeChoice, makeToggle, say } from "../elements.js";
 
 const SHEET = { file: "looks.webp", columns: 40, rows: 30 };
 const FIRST_CHOICE = 512;
@@ -75,9 +75,9 @@ class Side {
         "times, the most similar picture from another piece shows the same calf. " +
           `Only this one is counted here, for ${count} pictures.`,
       ),
-      make("h4", {}, "Chosen picture"),
+      make("h3", {}, "Chosen picture"),
       this.chosen,
-      make("h4", {}, "Most similar to it"),
+      make("h3", {}, "Most similar to it"),
       this.similar,
     );
   }
@@ -95,7 +95,7 @@ class Side {
       (picture) => pictures[listSimilar(picture, state)[0]].calf === picture.calf,
     );
     const share = Math.round((100 * right.length) / pictures.length);
-    this.share.textContent = `${share} of 100`;
+    say(this.share, `${share} of 100`);
     const { chosen } = state;
     const similar = listSimilar(pictures[chosen], state);
     this.chosen.replaceChildren(make("div", {}, ...makeThumb(pictures, chosen, state)));

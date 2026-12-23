@@ -1,7 +1,7 @@
 // Finds the settings of a training and writes a decoder_config.yml with those that a
 // reader changes. All settings come from the tables of the page.
 
-import { make, makeButton, makeCopyButton } from "../elements.js";
+import { make, makeButton, makeCopyButton, say } from "../elements.js";
 import { makeField } from "../fields.js";
 import { REFUSED, writeFile } from "../values.js";
 
@@ -140,7 +140,7 @@ function find(text, rows, count) {
     element.hidden = !isFound && !problem.textContent;
     shown += !element.hidden;
   }
-  count.textContent = `${shown} of ${rows.length} settings`;
+  say(count, `${shown} of ${rows.length} settings`);
 }
 
 /** Make the view of the file with its button. */
@@ -165,9 +165,8 @@ function makeFile() {
     delete code.dataset.highlighted;
     hljs.highlightElement(code);
     const wrong = rows.filter((row) => row.problem.textContent);
-    problems.textContent = wrong
-      .map((row) => `${row.setting.name}: ${row.problem.textContent}`)
-      .join("\n");
+    const words = wrong.map((row) => `${row.setting.name}: ${row.problem.textContent}`);
+    say(problems, words.join("\n"));
     copy.disabled = wrong.length > 0;
   };
   return { element, show };
