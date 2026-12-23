@@ -68,6 +68,14 @@ def test_two_outlines_that_merge_leave_doubt(cage):
     assert _track(cage, places) == [0, 1, 2]
 
 
+def test_a_match_that_is_not_the_nearest_one_leaves_doubt(cage):
+    # The first one walks, the second one hides, and a third one comes out below. The
+    # first and the third were linked, and the second and the first.
+    places = {0: [(50, 40), (50, 26)], 1: [(58, 40), (50, 54)]}
+
+    assert _track(cage, places) == [0, 1, 2, 3]
+
+
 def test_two_candidates_at_almost_the_same_distance_leave_doubt(cage):
     # The animal of the first moment can be either of the two of the second one.
     places = {0: [(50, 40)], 1: [(50, 28), (50, 54)]}

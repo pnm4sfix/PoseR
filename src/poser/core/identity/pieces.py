@@ -93,17 +93,17 @@ class PieceTracker:
             (previous[row], current[column])
             for row, column in zip(*linear_sum_assignment(distance))
             if distance[row, column] != _IMPOSSIBLE
-            and not self._is_doubtful(distance[row], doubt_ratio)
-            and not self._is_doubtful(distance[:, column], doubt_ratio)
+            and not self._is_doubtful(distance[row], column, doubt_ratio)
+            and not self._is_doubtful(distance[:, column], row, doubt_ratio)
         ]
 
-    def _is_doubtful(self, distances: np.ndarray, doubt_ratio: float) -> bool:
-        """Check whether a second candidate is almost as close as the best one."""
-        if len(distances) < 2:
-            return False
-        best, second = np.sort(distances)[:2]
-        limit = doubt_ratio * max(best, self._config.noise_distance)
-        return second <= min(limit, self._config.max_step_distance)
+    def _is_doubtful(
+        self, distances: np.ndarray, chosen: int, doubt_ratio: float
+    ) -> bool:
+        """Check whether another candidate is closer, or almost as close."""
+        limit = doubt_ratio * max(distances[chosen], self._config.noise_distance)
+        others = np.delete(distances, chosen)
+        return (others <= min(limit, self._config.max_step_distance)).any()
 
     def _find_touching(self) -> np.ndarray:
         """Mark the pictures in which the animal touches another one."""
