@@ -16,71 +16,71 @@ This file is an example for zebrafish with four behaviours. You can leave out ev
 value from the tables below. Body points and behaviours are counted from 0.
 
 ```yaml
-species: zebrafish  # a note for yourself, PoseR does not use it
-run_name: zebrafish_v1  # The folder of this training
-output_dir: poser_runs  # not used by poser train and the Train panel: poser train has --output for this
+species: zebrafish
+run_name: zebrafish_v1
+output_dir: poser_runs
 
 model:
-  architecture: st_gcn_3block  # a name from: poser model list
-  layout: zebrafish  # The skeleton: a name from poser skeleton list, or pairs of connected body points such as [[0, 1], [1, 2]]. "auto" connects every point with every other one
-  num_class: 4  # Number of behaviours, "other" included
-  num_nodes: 9  # Number of body points. A named skeleton brings its own number; "auto" takes it from the training files
-  in_channels: 3  # Values per body point, as C in data. If the two differ, the smaller one counts
-  edge_importance_weighting: true  # Let the network learn how much each connection between body points matters
-  dropout: 0.5  # Share of values in the middle of the network that are left out at random while it trains
+  architecture: st_gcn_3block
+  layout: zebrafish
+  num_class: 4
+  num_nodes: 9
+  in_channels: 3
+  edge_importance_weighting: true
+  dropout: 0.5
 
 data:
-  fps: 25  # Frames per second of the video
-  T: 100  # Length in frames of the piece that is cut out around a frame or from the middle of a bout
-  T2: 100  # Length in frames of the clip that the network sees. A shorter piece is repeated, a longer one is cut
-  C: 3  # 2 is x and y, 3 is x, y and confidence
-  M: 1  # Animals per clip. Leave it at 1: labelled bouts hold one animal each
-  denominator: 100.0  # Used by T_method "window" only. Not larger than fps
-  confidence_threshold: 0.6  # Points below it count as missing, and detected bouts with a lower median are left out
-  center_data: true  # Move the animal to the middle, so that its place in the picture does not matter
-  align_data: true  # Turn the animal so that its head points up at the start of the clip
-  center_node: 5  # The body point that is moved to the middle. Without center_node and head_node, both come from a named skeleton
-  head_node: 0  # The body point that is turned to point up. If it is the same as center_node, the animal is not turned
-  transforms: [center, align, pad]  # Steps for every clip, in any order: "center", "align", "flipy" (mirror y), "pad" (repeat), "pad_flip" (repeat forwards and backwards)
-  labels_to_ignore: []  # Names of behaviours to leave out of training
-  ideal_sample_no: null  # Number of clips in one epoch, if weighted_random_sampler is on. null takes as many as there are for training
-  T_method: pad  # "pad" cuts pieces of T frames, "window" cuts pieces of 2 * int(fps / denominator) frames
+  fps: 25
+  T: 100
+  T2: 100
+  C: 3
+  M: 1
+  denominator: 100.0
+  confidence_threshold: 0.6
+  center_data: true
+  align_data: true
+  center_node: 5
+  head_node: 0
+  transforms: [center, align, pad]
+  labels_to_ignore: []
+  ideal_sample_no: null
+  T_method: pad
 
 trainer:
-  max_epochs: 200  # Most epochs of a training. In one epoch the network sees as many clips as there are for training
-  batch_size: 32  # Number of clips the network sees at a time. A smaller number needs less memory
-  val_split: 0.2  # Share of the clips that is kept apart to check the decoder during training
-  accelerator: auto  # What computes, for example "cpu", "gpu" or "mps". "auto" lets PyTorch Lightning choose
-  devices: auto  # How many of these devices are used. "auto" lets PyTorch Lightning choose
-  precision: "32"  # Bits per number. The two "mixed" values use 16 bits where possible
-  early_stopping_patience: 20  # Stop when the validation loss has not improved for this many epochs
-  gradient_clip_val: 1.0  # Largest size of one learning step's gradient. 0 sets no limit
-  log_every_n_steps: 10  # Write to the training log after this many batches
-  seed: 42  # Start of the random numbers, which also choose the clips that are kept apart
-  weighted_random_sampler: true  # Show rare behaviours as often as common ones
-  class_weights: null  # One weight above 0 for each behaviour, such as [1.0, 2.5, 1.0, 1.0], on top of weighted_random_sampler
+  max_epochs: 200
+  batch_size: 32
+  val_split: 0.2
+  accelerator: auto
+  devices: auto
+  precision: "32"
+  early_stopping_patience: 20
+  gradient_clip_val: 1.0
+  log_every_n_steps: 10
+  seed: 42
+  weighted_random_sampler: true
+  class_weights: null
 
 optimiser:
-  learning_rate: 0.001  # Size of the learning steps
-  weight_decay: 0.0001  # How strongly large weights in the network are held back
-  scheduler: cosine  # How the learning rate changes: "cosine", "step", "reduce_on_plateau" or "none"
-  warmup_epochs: 5  # Used by "cosine" only
-  auto_lr: false  # Search for a learning rate before the training and use it instead of learning_rate
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  scheduler: cosine
+  warmup_epochs: 5
+  auto_lr: false
 
 augmentation:
-  rotate: true  # Turn the animal
-  rotate_max_deg: 30.0  # Largest turn to either side, in degrees
-  jitter: true  # Shift every body point on its own
-  jitter_sigma: 2.0  # Largest shift, in pixels
-  scale: true  # Make the animal smaller or larger
-  scale_range: [0.0, 3.0]  # Smallest and largest factor
-  shear: false  # Slant the animal
-  shear_max: 1.0  # Largest slant
-  roll: false  # Shift the clip in time
-  fragment: false  # Repeat a short piece of the clip
+  rotate: true
+  rotate_max_deg: 30.0
+  jitter: true
+  jitter_sigma: 2.0
+  scale: true
+  scale_range: [0.0, 3.0]
+  shear: false
+  shear_max: 1.0
+  roll: false
+  fragment: false
 
 behaviour_schema:
-  labels:  # Number and name of every behaviour, as in the Annotation panel. 0 is every frame outside a bout
+  labels:
     0: other
     1: swim
     2: freeze
@@ -103,7 +103,7 @@ The network and the skeleton it works on. [Skeletons](skeletons.md) explains the
 
 | Setting | Default | Allowed values | Meaning |
 |-|-|-|-|
-| `architecture` | `"st_gcn_3block"` | text | Registered architecture name |
+| `architecture` | `"st_gcn_3block"` | text | A name from: poser model list |
 | `layout` | `"auto"` | text or list of pairs of numbers | The skeleton: a name from poser skeleton list, or pairs of connected body points such as [[0, 1], [1, 2]]. "auto" connects every point with every other one |
 | `in_channels` | `3` | whole number at least 1 | Values per body point, as C in data. If the two differ, the smaller one counts |
 | `num_class` | `2` | whole number at least 2 | Number of behaviours, "other" included |

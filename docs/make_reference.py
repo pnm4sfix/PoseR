@@ -25,11 +25,11 @@ from poser.core.schemas.training import TrainingConfig
 
 DOCS = Path(__file__).parent
 # The descriptions of these settings in the code are wrong or incomplete, so the table
-# takes the comment of the example, as for settings without a description.
+# takes the comment of the example in the template, as for settings without a description.
 EXPLAINED_IN_EXAMPLE = {
     *("T", "T2", "C", "M", "denominator", "center_node", "head_node", "transforms"),
     *("ideal_sample_no", "T_method", "output_dir", "run_name", "species", "auto_lr"),
-    *("layout", "weighted_random_sampler", "class_weights"),
+    *("layout", "weighted_random_sampler", "class_weights", "architecture"),
 }
 
 
@@ -68,7 +68,9 @@ def write_configuration_page() -> str:
         for name, section in sections.items()
     }
     tables["general"] = _write_table(TrainingConfig, set(sections), comments)
-    return _fill_template("configuration", tables)
+    page = _fill_template("configuration", tables)
+    # The tables below the example say what its lines mean.
+    return re.sub(r"^( *\w+:.*?)  # .+$", r"\1", page, flags=re.M)
 
 
 def _write_table(
