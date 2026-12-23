@@ -65,6 +65,16 @@ def test_the_page_finds_all_its_files():
     assert wanted <= there
 
 
+def test_the_page_asks_no_other_server():
+    page = _read(DOCS / "index.html")
+    styles = "\n".join(_read(file) for file in SITE.glob("*.css"))
+    texts = "\n".join(_read(file) for file in DOCS.rglob("*.md"))
+
+    assert not re.search(r'<(?:link|script)[^>]*"https?:', page)
+    assert not re.search(r"(?:url\(|@import)[^;]*https?:", styles)
+    assert not re.search(r"!\[[^\]]*\]\(http|<img[^>]*http", texts)
+
+
 def test_every_data_file_is_used():
     code = "\n".join(_read(file) for file in SITE.rglob("*.js"))
     code += "\n".join(_read(file) for file in SITE.rglob("*.css"))

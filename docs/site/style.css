@@ -1,3 +1,29 @@
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("vendor/atkinson-next.woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("vendor/atkinson-next-italic.woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("vendor/atkinson-mono.woff2");
+}
+@font-face {
+  font-family: Oxanium;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("vendor/oxanium.woff2");
+}
+
 /* The colours come from the logo: violet letters, a pink and blue fish on pale ice. */
 :root {
   color-scheme: light dark;
