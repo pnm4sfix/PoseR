@@ -1,0 +1,37 @@
+# Commands in the terminal
+
+<!-- Written by docs/make_reference.py. Change docs/templates/cli.txt or the help texts in the code, not this page. -->
+
+This page is for people who use PoseR in the terminal: it lists every `poser` command with all its options.
+
+PoseR prints the same help for a command when you add `--help`, for example `poser train --help`.
+
+## Options that many commands share
+
+These options have the same meaning in every command that lists them under this name.
+
+| Option | Meaning |
+|-|-|
+| `--config` or `-c` | The `decoder_config.yml` with the settings, see [Configuration](configuration.md) |
+| `--checkpoint` or `-w` | The trained decoder. `poser batch --mode pose_estimation` takes a pose model here |
+| `--output` or `-o` | Where the result is saved. Without it, PoseR uses a folder of its own, see [Where generated files are saved](file-formats.md#where-generated-files-are-saved) |
+| `--epochs` or `-e` | The most rounds of training |
+| `--verbose` or `-v` | Show more messages about what PoseR is doing |
+| `--help` | Show the help of the command |
+
+A short name can stand for something else in another command: `-n` is `--name` in `poser train` and `--individuals`
+in `poser batch`.
+
+## If the graphics card runs out of memory
+
+`poser predict` and `poser batch` decode 64 clips at a time. If the graphics card has too little memory for that, set
+the environment variable `POSER_INFERENCE_BATCH_SIZE` to 16 or less:
+
+```console
+$$ export POSER_INFERENCE_BATCH_SIZE=16
+```
+
+In the Windows PowerShell, type `$$env:POSER_INFERENCE_BATCH_SIZE = 16`. The Inference panel follows this variable
+too, if you start napari from the same terminal. `poser predict-npy` has its own option for this, `--batch 16`.
+
+$commands
