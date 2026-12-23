@@ -36,6 +36,20 @@ def test_the_result_of_a_job_is_handed_over(runner, qtbot):
     assert runner._status.text() == "Counting …"
 
 
+def test_the_bar_is_there_only_while_a_job_runs(runner, qtbot):
+    # After a finished training it stood at 0%, as if nothing had happened.
+    def job():
+        yield IdentityProgress("Counting", 0.5)
+
+    assert runner._progress.isHidden()
+
+    runner.run(job(), lambda _result: None)
+    assert not runner._progress.isHidden()
+    _wait_for_the_end(runner, qtbot)
+
+    assert runner._progress.isHidden()
+
+
 @pytest.mark.parametrize("error", [IdentityError, RuntimeError, ValueError])
 def test_every_error_is_shown_and_ends_the_job(runner, qtbot, error):
     # napari reports no RuntimeError of a generator, so the buttons stayed grey.

@@ -7,7 +7,7 @@ from collections.abc import Callable, Generator
 from typing import Any
 
 from napari.qt.threading import GeneratorWorker, thread_worker
-from qtpy.QtCore import Signal
+from qtpy.QtCore import Qt, Signal
 from qtpy.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from poser.core.exceptions import IdentityError, PoseRError
@@ -28,9 +28,17 @@ class JobRunner(QWidget):
         self._worker: GeneratorWorker | None = None  # the job running now, if any
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        # Both keep their place, so that the buttons below never move.
         self._progress = QProgressBar()
+        policy = self._progress.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self._progress.setSizePolicy(policy)
+        self._progress.hide()
         self._status = QLabel("")
         self._status.setWordWrap(True)
+        self._status.setAlignment(Qt.AlignTop)
+        # Room for three lines: with the margins of napari they are as high as four.
+        self._status.setMinimumHeight(4 * self._status.fontMetrics().lineSpacing())
         layout.addWidget(self._progress)
         layout.addWidget(self._status)
 
@@ -58,6 +66,7 @@ class JobRunner(QWidget):
         worker.errored.connect(self._on_errored)
         worker.finished.connect(self._on_finished)
         self._worker = worker
+        self._progress.show()
         self.busy_changed.emit(True)
         worker.start()
 
@@ -76,6 +85,7 @@ class JobRunner(QWidget):
 
     def _on_finished(self) -> None:
         self._worker = None
+        self._progress.hide()
         self._progress.setRange(0, 100)
         self._progress.setValue(0)
         self.busy_changed.emit(False)
