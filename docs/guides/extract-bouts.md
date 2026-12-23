@@ -61,7 +61,7 @@ video, the number under the viewer can be lower.
 ### Choose the settings
 
 - **Method.** Start with `orthogonal`. It looks for changes of direction. `egocentric` looks for any movement of the body
-  points around the centre, and adds 20 frames before and after each bout.
+  points around the centre, and makes every bout longer.
   [How PoseR finds bouts](../explanation/bout-detection.md) explains both.
 - **FPS.** The panel starts at 25 and does not read the number from your files. The highest number is 500. If it is far
   too low, movements are cut into pieces, and points that only tremble become bouts.

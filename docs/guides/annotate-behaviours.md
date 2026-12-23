@@ -130,8 +130,8 @@ Then open the session in napari: click **Load Session** in the **Data** panel an
 - You can also press the number of a behaviour instead of its button. This works after a click in the panel. After a click on
   the play button or in the video, napari takes the keys: click the same bout once more, then press the number. Behaviours
   from 10 on have only a button.
-- napari plays 10 frames per second. Click the play button with the right mouse button, type another number beside
-  **frames per second** and press Enter. In the film it is 50.
+- Does the video play too slowly? [Change the speed](extract-bouts.md#let-poser-find-the-bouts). In the film it is 50 frames per
+  second.
 - A new behaviour gets the highest number in use plus one. Removing a behaviour does not change the numbers of the others.
 - Use the same names in all recordings. Training matches behaviours by name.
 - The **Ethogram** panel draws your labels along the recording, in the row **Annotations**.

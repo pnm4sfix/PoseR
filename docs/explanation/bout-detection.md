@@ -77,18 +77,13 @@ frames wide. Smoothing makes a hill wider than the movement. So a bout begins a 
 after it. With **egocentric**, PoseR adds 20 more frames on both sides. If the tops of two hills are less than half a second
 apart, only the higher one counts.
 
-At the end, the **Analysis** panel leaves out bouts that are shorter than **Min frames** or longer than **Max frames**. Commands
-and Python keep them.
+At the end, the **Analysis** panel leaves out bouts that are shorter than **Min frames** or longer than **Max frames**.
 
 ## What this means for your settings
 
-- **FPS**: always the real frame rate of the video.
-- **Center node index**: a body point in the middle of the animal that is found well. Body points are counted from 0. All
-  others are measured from this one, so if it trembles, the whole body seems to move. Bout 1 of the test recording is such a
-  case. In its frames, 145 to 302, the fish rests, but the centre trembles by about one pixel.
-- **Threshold**: start with the number that is there, 2 for **orthogonal** and 7 for **egocentric**. If PoseR finds bouts where
-  nothing happens, go up. With 5, for example, bout 1 of the test recording is gone. If PoseR misses movements that you see,
-  go down.
+[Choose the settings](../guides/extract-bouts.md#choose-the-settings) says how to set each of them. The **Center node index** needs
+care: all other points are measured from this one, so if it trembles, the whole body seems to move. Bout 1 of the test recording
+is such a case. In its frames, 145 to 302, the fish rests, but the centre trembles by about one pixel.
 
 ## When it does not work
 

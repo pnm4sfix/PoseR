@@ -142,8 +142,8 @@ pd.concat(tables).to_csv("all_bouts.csv", index=False)
 
 ## Good to know
 
-- A batch does not use the settings of the **Analysis** panel. It always finds bouts with the method `orthogonal` and a
-  threshold of 2, and keeps short and long bouts too.
+- A batch does not use the settings of the **Analysis** panel. It always finds bouts with the method `orthogonal` and the
+  [start value](extract-bouts.md#choose-the-settings) of its threshold, and keeps short and long bouts too.
 - PoseR needs the frame rate to find bouts. It takes `fps` from `decoder_config.yml`, if that file is in the folder or you give it
   with `--config`. Otherwise it takes the one stored in the decoder. If there is none, it assumes 25 and says so.
 - Decoders trained with earlier versions of PoseR also need the `T` of their `decoder_config.yml`.
