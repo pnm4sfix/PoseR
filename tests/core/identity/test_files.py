@@ -79,6 +79,18 @@ def test_mask_images_are_read_in_the_order_of_their_names(tmp_path):
     np.testing.assert_array_equal(masks.images, images)
 
 
+def test_animals_can_have_colours_instead_of_numbers(tmp_path):
+    colours = np.zeros((4, 6, 3), np.uint8)
+    colours[0], colours[2, 3:] = (0, 200, 10), (255, 0, 0)
+    Image.fromarray(colours).save(tmp_path / "1.png")
+
+    [image] = read_mask_files([tmp_path / "1.png"]).images
+
+    assert image[0].tolist() == [1] * 6
+    assert image[2].tolist() == [0] * 3 + [2] * 3
+    assert not image[[1, 3]].any()
+
+
 def test_one_tiff_file_can_hold_all_mask_images(tmp_path):
     images = np.arange(3 * 5 * 6, dtype=np.uint16).reshape(3, 5, 6) * 9
     tifffile.imwrite(tmp_path / "masks.tif", images, photometric="minisblack")
@@ -88,13 +100,25 @@ def test_one_tiff_file_can_hold_all_mask_images(tmp_path):
     np.testing.assert_array_equal(masks.images, images)
 
 
+def test_large_mask_images_are_made_smaller_while_they_are_read(tmp_path):
+    # 600 images of a camera with 12 million dots would need 15 GB.
+    image = np.zeros((600, 800), np.uint8)
+    image[100:200, 100:300] = 1
+    for number in range(2):
+        Image.fromarray(image).save(tmp_path / f"{number}.png")
+
+    masks = read_mask_files(sorted(tmp_path.glob("*.png")))
+
+    np.testing.assert_array_equal(masks.images[1], image[::6, ::6])
+
+
 def test_a_picture_that_is_no_mask_is_named(tmp_path):
     mask, other = tmp_path / "1.png", tmp_path / "2.png"
     Image.fromarray(np.ones((9, 9), np.uint8)).save(mask)
 
-    Image.fromarray(np.ones((9, 9, 3), np.uint8)).save(other)
-    with pytest.raises(IdentityError, match="2.png is not a mask image"):
-        read_mask_files([mask, other])
+    tifffile.imwrite(tmp_path / "chances.tif", np.full((9, 9), 0.5, np.float32))
+    with pytest.raises(IdentityError, match="chances.tif is not a mask image"):
+        read_mask_files([tmp_path / "chances.tif"])
     Image.fromarray(np.ones((9, 8), np.uint8)).save(other)
     with pytest.raises(IdentityError, match="2.png has another size"):
         read_mask_files([mask, other])

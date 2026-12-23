@@ -23,6 +23,17 @@ _ENOUGH_PIXELS = 38
 _USUAL_FRAME_RATE = 20  # for a TIFF stack or a zarr array, which do not hold one
 
 
+def find_shrink(masks: np.ndarray) -> int:
+    """Work out how much smaller mask images can be and still show the bodies well."""
+    sample = masks[:: max(1, len(masks) // 50)]
+    sizes = np.concatenate([np.bincount(mask.ravel())[1:] for mask in sample])
+    if not sizes.any():  # the sample shows no animal
+        return 1
+    # An animal is a bit more than twice as long as it is wide.
+    length = 1.7 * np.sqrt(np.median(sizes[sizes > 0]))
+    return max(1, int(length // _ENOUGH_PIXELS))
+
+
 def compare_outlines(before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, ...]:
     """Compare every outline of a mask image with every one of another image.
 
@@ -82,7 +93,7 @@ class Recording:
         self.pixel_scale = self._find_pixel_scale(masks.images)
         self.pixel_offset = (self.pixel_scale - 1) / 2
         skip = self._find_skip(masks.images, config)
-        shrink = self._find_shrink(masks.images)
+        shrink = find_shrink(masks.images)
         self.masks = masks.images[::skip, ::shrink, ::shrink]
         self.frame_step *= skip
         self.pixel_scale *= shrink
@@ -223,17 +234,6 @@ class Recording:
                 "that were made from this video."
             )
         return scale
-
-    @staticmethod
-    def _find_shrink(masks: np.ndarray) -> int:
-        """Work out how much smaller the masks can be and still show the bodies well."""
-        sample = masks[:: max(1, len(masks) // 50)]
-        sizes = np.concatenate([np.bincount(mask.ravel())[1:] for mask in sample])
-        if not sizes.any():  # the sample shows no animal
-            return 1
-        # An animal is a bit more than twice as long as it is wide.
-        length = 1.7 * np.sqrt(np.median(sizes[sizes > 0]))
-        return max(1, int(length // _ENOUGH_PIXELS))
 
     def _measure(self, picture: int) -> None:
         """Find the middle, direction and length of one outline."""
