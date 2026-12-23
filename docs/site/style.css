@@ -407,6 +407,7 @@ summary {
   #search-button {
     gap: 0;
   }
+  #search-button span span,
   #search-button kbd,
   header a[href^="http"] {
     display: none;

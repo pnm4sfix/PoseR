@@ -14,54 +14,62 @@
   overflow: clip;
 }
 #start > * {
-  position: relative;
   color-scheme: dark;
   color: var(--ink);
 }
-#start canvas {
-  position: absolute;
-  top: 50%;
-  left: -2%;
-  width: 62%;
-  transform: translateY(-50%);
-  opacity: 0.18;
-}
+/* The name stands in the header, right above. Only screen readers need it twice. */
 #start h1 {
-  margin-bottom: 0.2em;
-  color: var(--pink);
-  font-size: clamp(64px, 10.5vw, 148px);
-  line-height: 1;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-#start .words p {
+#start .text p {
   max-width: 34em;
+  margin-bottom: 0;
+  color: var(--soft);
   text-wrap: pretty;
 }
-#start .words p:first-of-type {
-  font-size: clamp(17.5px, 1.6vw, 21px);
-  line-height: 1.5;
-}
-/* The links in the last sentence lead a new reader on, so they look like buttons. */
-#start .words p:last-child {
-  margin: 0;
-  line-height: 54px;
+#start .text h1 + p {
+  max-width: 13em;
+  margin-bottom: 22px;
+  color: var(--ink);
+  font-size: clamp(33px, 3.6vw, 52px);
+  line-height: 1.12;
   text-wrap: balance;
 }
-#start .words p:last-child a {
-  display: inline-block;
-  padding: 0 18px;
+#start .text h1 + p strong {
+  font-weight: 600;
+}
+/* The two links lead a new reader on, so they are buttons. */
+#start .text ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 32px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+#start .text li {
+  margin: 0;
+}
+#start .text li a {
+  display: block;
+  padding: 0 24px;
   border: 1.5px solid var(--violet);
   border-radius: 10px;
   font-weight: 600;
-  line-height: 43px;
+  line-height: 49px;
   text-decoration: none;
 }
-#start .words p:last-child a:hover,
-#start .words p:last-child a:first-of-type {
+#start .text li:first-child a,
+#start .text li a:hover {
   background: var(--violet);
   color: #1b1230;
 }
 /* The whole film fits into the window, with its buttons and its caption below it. */
-#start .film {
+#start .tour {
   width: 100%;
   max-width: max(380px, 100vh - 280px);
   justify-self: end;
@@ -73,7 +81,7 @@
   width: 100%;
   box-shadow: 0 0 0 1px var(--line);
 }
-#start .film > p {
+#start .tour > p {
   margin: 8px 0 0;
   color: var(--soft);
   font-size: 14px;
@@ -85,13 +93,7 @@
     display: block;
     padding: 30px 18px 32px;
   }
-  #start canvas {
-    top: 0;
-    left: 12%;
-    width: 110%;
-    transform: none;
-  }
-  #start .film {
+  #start .tour {
     max-width: none;
     margin-top: 28px;
   }

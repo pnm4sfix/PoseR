@@ -1,11 +1,14 @@
 # PoseR
 
-PoseR finds out what animals do in videos. It is an addition (a plugin) to [napari](https://napari.org), a free program that shows
-videos and images. These pages are for everyone who films animals and wants to know what they do, when they do it, and which
-animal did it.
+**See what your animals do, when they do it, and which one did it.**
 
-**New here?** [Install PoseR](guides/install.md), then follow the [quick start](tutorials/quickstart.md) with a small
-recording that is ready for you.
+PoseR finds the behaviours in your videos. It is an addition (a plugin) to [napari](https://napari.org), a free
+program that shows videos and images.
+
+- [Install PoseR](guides/install.md)
+- [Quick start](tutorials/quickstart.md)
+
+New here? The quick start has a small recording that is ready for you.
 
 ![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and eight calves with their names](assets/demos/overview.gif)
 *A zebrafish larva with its body points, a bout that gets a label, the labels of a person and of a decoder, and eight calves with their names. PoseR 0.0.1b8.dev*
