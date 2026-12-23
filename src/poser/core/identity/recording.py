@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 # take time and memory.
 _ENOUGH_PIXELS = 38
 _USUAL_FRAME_RATE = 20  # for a TIFF stack or a zarr array, which do not hold one
+_LOST_FRAMES = 2  # some video files promise a frame or two more than they hold
 
 
 def find_shrink(masks: Sequence[np.ndarray]) -> int:
@@ -95,7 +96,7 @@ class Recording:
         self._video = PoseEstimator()
         self.frame_count = self._video.input_load(video_path)
         self.frame_step = masks.frame_step or self._find_frame_step(len(masks.images))
-        self._check_masks(masks.images)
+        self._check_count(len(masks.images))
         self.pixel_scale = self._find_pixel_scale(masks)
         self.pixel_offset = (self.pixel_scale - 1) / 2
         skip = self._find_skip(masks.images, config)
@@ -192,12 +193,16 @@ class Recording:
 
     def _find_frame_step(self, count: int) -> int:
         """Work out how many video frames lie between two mask images."""
-        # The last stretch of a video is usually shorter than the others.
-        step = math.ceil(self.frame_count / count)
-        if math.ceil(self.frame_count / (step + 1)) == count:
+        for frames in range(self.frame_count, self.frame_count - _LOST_FRAMES - 1, -1):
+            # The last stretch of a video is usually shorter than the others.
+            step = max(1, math.ceil(frames / count))
+            if math.ceil(frames / step) == count:
+                break
+        if math.ceil(frames / (step + 1)) == count:
             raise IdentityError(
-                f"There are only {count} mask images, too few to tell if there is one "
-                f"every {step} or every {step + 1} frames. Use a longer video."
+                f"{count} mask images are too few for {self.frame_count:,} frames: "
+                f"there can be one every {step} or every {step + 1} frames. Choose "
+                "all mask images of the video at once, or use a longer video."
             )
         return step
 
@@ -220,12 +225,14 @@ class Recording:
             skip //= 2
         return skip
 
-    def _check_masks(self, images: np.ndarray) -> None:
+    def _check_count(self, count: int) -> None:
         """Refuse masks that cannot belong to this video."""
-        if math.ceil(self.frame_count / self.frame_step) != len(images):
+        last = self.frame_count - _LOST_FRAMES
+        possible = range(last, self.frame_count + 1)
+        if count not in [math.ceil(frames / self.frame_step) for frames in possible]:
             raise IdentityError(
                 f"The video has {self.frame_count:,} frames and there are "
-                f"{len(images):,} mask images, which do not fit together. Pick the "
+                f"{count:,} mask images, which do not fit together. Pick the "
                 "masks that were made from this video."
             )
 

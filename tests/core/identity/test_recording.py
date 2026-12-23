@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -146,6 +147,17 @@ def test_the_last_stretch_of_a_video_can_be_shorter(make_video, frames, step):
     images = np.ones((math.ceil(frames / step), 10, 10), np.uint8)
 
     recording = Recording(Masks(images), make_video(frames), IdentityConfig())
+
+    assert recording.frame_step == step
+
+
+@pytest.mark.parametrize("promised", [900, 901, 902])
+@pytest.mark.parametrize("step", [1, 12])
+def test_a_video_can_promise_a_frame_or_two_too_many(make_video, promised, step):
+    images = np.ones((900 // step, 10, 10), np.uint8)
+    config = replace(IdentityConfig(), seconds_per_moment=0)
+
+    recording = Recording(Masks(images), make_video(promised), config)
 
     assert recording.frame_step == step
 
