@@ -7,8 +7,11 @@ animal did it.
 **New here?** [Install PoseR](guides/install.md), then follow the [quick start](tutorials/quickstart.md) with a small
 recording that is ready for you.
 
-![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and four mice with their names](assets/demos/overview.gif)
-*A zebrafish larva with its body points, a bout that gets a label, the labels of a person and of a decoder, and drawn mice with their names. PoseR 0.0.1b8.dev*
+![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and eight calves with their names](assets/demos/overview.gif)
+*A zebrafish larva with its body points, a bout that gets a label, the labels of a person and of a decoder, and eight calves with their names. PoseR 0.0.1b8.dev*
+
+Video of the calves: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines were made with SAM 2.
 
 ## The way through PoseR
 
@@ -103,12 +106,13 @@ You know how often the decoder agrees with a person, and what it mixes up. Here 
 </td>
 </tr>
 <tr>
-<td width="45%"><img src="assets/ui/step-8-identity.png" width="360" alt="Four drawn mice with coloured outlines and their names"></td>
+<td width="45%"><img src="assets/ui/step-8-identity.png" width="360" alt="Eight calves with coloured outlines and their names"></td>
 <td>
 
 **8. Name the animals of a group** in the **Identity** panel
 
-Every animal with an outline has its name, in the whole video. PoseR found the names that have a number.
+Every animal with an outline has its name, in the whole video. PoseR found the names that have a number. The calves are
+named after their coats: Belt has a black belt, Spots has many black spots, and Rear is black with a white rear end.
 
 [Name every animal](guides/name-animals.md)
 
@@ -116,7 +120,7 @@ Every animal with an outline has its name, in the whole video. PoseR found the n
 </tr>
 </table>
 
-*What the window shows in every step. The mice in step 8 are drawn. PoseR 0.0.1b8.dev*
+*What the window shows in every step. PoseR 0.0.1b8.dev*
 
 Steps 1 to 5 teach PoseR your behaviours, and steps 6 and 7 use what it has learned. Step 8 is for videos of several animals. It
 needs only step 1, and the outline of every animal from another program.

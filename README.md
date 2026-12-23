@@ -12,8 +12,11 @@
 A deep learning toolbox for decoding animal behaviour, as a plugin for [napari](https://napari.org), a free program that shows
 videos and images.
 
-![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and four mice with their names](docs/assets/demos/overview.gif)
-*What does the animal do, and which animal is it? The two coloured rows show a whole recording: above the labels of a person, grey where there is none, and below those of a trained decoder. The mice are drawn. PoseR 0.0.1b8.dev*
+![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and eight calves with their names](docs/assets/demos/overview.gif)
+*What does the animal do, and which animal is it? The two coloured rows show a whole recording: above the labels of a person, grey where there is none, and below those of a trained decoder. The calves are named after their coats. A person named each of them in two pieces of the video, and PoseR named them in all others. PoseR 0.0.1b8.dev*
+
+Video of the calves: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines were made with SAM 2.
 
 PoseR finds the body points of animals in videos, or reads them from DeepLabCut and SLEAP. You label some examples of a
 behaviour, PoseR learns them and finds them in all other recordings. In groups, it also learns which animal is which, if you
