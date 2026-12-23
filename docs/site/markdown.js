@@ -94,9 +94,16 @@ function markNote(quote) {
   quote.replaceWith(make("aside", { className: "note" }, title, ...quote.childNodes));
 }
 
-/** Let a wide table scroll by itself, and leave out a header without words. */
+/**
+ * Let a wide table scroll by itself, and leave out a header without words. Every cell gets
+ * the word above its column, which a phone shows beside it.
+ */
 function wrapTable(table) {
   if (table.tHead && !table.tHead.textContent.trim()) table.tHead.remove();
+  const heads = [...(table.tHead?.rows[0].cells ?? [])];
+  for (const cell of table.querySelectorAll("tbody td")) {
+    cell.dataset.head = heads[cell.cellIndex]?.textContent ?? "";
+  }
   const box = make("div", { className: "table" });
   table.replaceWith(box);
   box.append(table);

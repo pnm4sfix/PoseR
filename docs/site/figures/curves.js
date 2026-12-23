@@ -4,8 +4,7 @@
 import { make, makeSvg } from "../elements.js";
 import { foldTable, readNumber, readTable } from "../tables.js";
 
-const HEIGHT = 340; // of the picture, in pixels
-const NAME_HEIGHT = 24; // of a name at the end of a line
+const NAME_HEIGHT = 10; // of a name at the end of a line, in percent of the picture
 const FULL = 100; // the highest possible number
 const LEVELS = [0, 25, 50, 75, 100];
 const COLOURS = ["#d55e00", "#e69f00", "#cc79a7", "#0072b2", "#56b4e9"];
@@ -58,7 +57,8 @@ export async function draw(box) {
   foldTable(box);
 }
 
-const placeNumber = (number) => HEIGHT * (1 - number / FULL);
+/** How far below the upper edge a number stands, in percent of the picture. */
+const placeNumber = (number) => 100 * (1 - number / FULL);
 
 /** Give every line the place of its name: beside its end, but never on another name. */
 function placeNames(lines) {
@@ -81,21 +81,20 @@ function drawPlot(lines, stepCount) {
     ...levels,
     drawLines(lines, stepCount),
   );
-  plot.style.height = `${HEIGHT}px`;
   for (const line of lines) plot.append(...drawPoints(line), writeName(line));
   return plot;
 }
 
 function drawLevel(level) {
   const line = make("div", { className: "level" }, level);
-  line.style.top = `${placeNumber(level)}px`;
+  line.style.top = `${placeNumber(level)}%`;
   return line;
 }
 
 /** Draw all lines, each with a thin one that leads to its name. */
 function drawLines(lines, stepCount) {
   const picture = makeSvg("svg", {
-    viewBox: `0 0 100 ${HEIGHT}`,
+    viewBox: "0 0 100 100",
     preserveAspectRatio: "none",
     "aria-hidden": "true",
   });
@@ -120,7 +119,7 @@ function drawPoints(line) {
     if (number === null) return null;
     const point = make("div", { className: "point" });
     point.style.left = `${(i / (line.numbers.length - 1)) * 100}%`;
-    point.style.top = `${placeNumber(number)}px`;
+    point.style.top = `${placeNumber(number)}%`;
     point.style.background = line.colour;
     return point;
   });
@@ -130,7 +129,7 @@ function drawPoints(line) {
 function writeName(line) {
   line.value = make("b");
   const name = make("div", { className: "line-name" }, line.name, line.value);
-  name.style.top = `${line.nameAt}px`;
+  name.style.top = `${line.nameAt}%`;
   name.style.setProperty("--colour", line.colour);
   return name;
 }

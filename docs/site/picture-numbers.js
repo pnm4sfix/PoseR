@@ -163,12 +163,12 @@ function markTogether(buttons, rows, words, signal) {
   });
 }
 
-/** Write what the row says below its number, but not over the edge of the picture. */
+/** Write what the row says below its number, but never over the edge of the picture. */
 function placeWords(words, button, row) {
   const [, name, ...rest] = [...row.cells].map((cell) => cell.textContent.trim());
   words.replaceChildren(make("strong", {}, name), ` ${rest.join(" ")}`);
-  const edge = button.offsetLeft - button.offsetWidth / 2;
+  const left = button.offsetLeft - button.offsetWidth / 2;
   const room = words.offsetParent.clientWidth - words.offsetWidth;
-  words.style.left = `${Math.min(edge, room)}px`;
+  words.style.left = `${Math.max(0, Math.min(left, room))}px`;
   words.style.top = `${button.offsetTop + button.offsetHeight / 2 + 8}px`;
 }

@@ -24,6 +24,9 @@
   border-color: transparent;
   background: none;
 }
+.film button[hidden] {
+  display: none;
+}
 .film button:hover {
   background: var(--ice);
 }
@@ -94,7 +97,6 @@
   position: relative; /* The handle lies above the marks. */
   display: block;
   appearance: none;
-  touch-action: pan-y; /* or else the browser takes a finger away from the handle */
   border-radius: 6px;
   background: linear-gradient(
       to right,
@@ -178,6 +180,9 @@ img + button {
   background: var(--night);
   cursor: zoom-out;
 }
+.large[open] {
+  display: grid;
+}
 .large img {
   width: 100%;
   height: 100%;
@@ -188,7 +193,14 @@ img + button {
   width: auto;
   max-width: none;
   height: auto;
-  margin: 0 auto;
+  margin: auto;
+}
+/* The pictures have twice as many pixels as they need, so on a small screen their full size
+   is far too large. */
+@media (max-width: 820px) {
+  .large.full img {
+    width: max(860px, 150vw);
+  }
 }
 .large button {
   position: fixed;

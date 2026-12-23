@@ -6,6 +6,7 @@ import { writeFrame } from "./recording.js";
 
 const STEP_IN_ALL = 40; // frames that an arrow key moves on the whole recording
 const STEP_IN_PART = 4;
+const SIDEWAYS = 8; // pixels after which a finger does not scroll but drags
 
 /**
  * @typedef {object} Picture What a strip shows.
@@ -83,18 +84,27 @@ function makeStrip(picture, lastFrame, onMove) {
   return { element, surface, slider, picture, mark };
 }
 
-/** Let a mouse or a finger choose a place, as a share of the width. */
+/**
+ * Let a mouse or a finger choose a place, as a share of the width. A finger may want to
+ * scroll the page, so it counts only when it moves sideways or when it is lifted.
+ */
 function letDrag(surface, slider, onMove) {
-  const move = (event) => {
-    if (!event.buttons) return;
+  let start = null; // where the finger came down, until it has moved sideways
+  const choose = ({ clientX }) => {
     const { left, width } = surface.getBoundingClientRect();
-    onMove(Math.min(Math.max((event.clientX - left) / width, 0), 1));
+    onMove(Math.min(Math.max((clientX - left) / width, 0), 1));
+    start = null;
   };
   surface.addEventListener("pointerdown", (event) => {
     surface.setPointerCapture(event.pointerId);
-    move(event);
+    if (event.pointerType === "mouse") choose(event);
+    else start = event.clientX;
   });
-  surface.addEventListener("pointermove", move);
+  surface.addEventListener("pointermove", (event) => {
+    const isStill = start !== null && Math.abs(event.clientX - start) < SIDEWAYS;
+    if (event.buttons && !isStill) choose(event);
+  });
+  surface.addEventListener("pointerup", (event) => start !== null && choose(event));
   // A press takes the focus away. Give it to the slider, so that the arrow keys go on.
   surface.addEventListener("mousedown", (event) => {
     event.preventDefault();

@@ -107,6 +107,7 @@ input[type="range"] {
   margin: 0;
   accent-color: var(--violet);
   cursor: pointer;
+  touch-action: pan-y; /* A finger that moves sideways belongs to the slider. */
 }
 
 ::placeholder {
@@ -145,7 +146,7 @@ header .name {
   gap: 11px;
   margin-right: auto;
   color: var(--violet);
-  font: 700 27px/1 var(--title);
+  font: 700 27px/44px var(--title);
   text-decoration: none;
 }
 header .name img {
@@ -282,6 +283,9 @@ ul,
 ol {
   margin: 0 0 17px;
 }
+:is(p, li, figcaption) {
+  text-wrap: pretty; /* no single word in the last line */
+}
 ul,
 ol {
   padding-left: 1.35em;
@@ -338,7 +342,7 @@ code {
   overflow-wrap: anywhere;
 }
 td code {
-  overflow-wrap: normal; /* a name stays whole, a list may go on in the next line */
+  overflow-wrap: break-word; /* a long call breaks between its parts, but a name does not */
 }
 pre {
   position: relative;
@@ -367,9 +371,27 @@ pre:hover .copy,
 .copy:focus-visible {
   opacity: 1;
 }
+/* On a touch screen the button is always there. Code that has no room beside it begins
+   below it. */
 @media (hover: none) {
   .copy {
     opacity: 1;
+  }
+  .copy::before {
+    content: ""; /* A finger needs more room than the button has. */
+    position: absolute;
+    inset: -6px;
+  }
+  pre:has(.copy)::before {
+    content: "";
+    float: right;
+    width: 54px;
+    height: 24px;
+  }
+  pre:has(.copy) code {
+    display: flow-root;
+    min-width: max-content;
+    line-height: 1.7;
   }
 }
 .hljs-comment {
@@ -406,11 +428,17 @@ pre:hover .copy,
 }
 details {
   margin: 18px 0;
-  padding: 13px 20px;
+  padding: 0 20px;
   border: 1.5px solid var(--line);
   border-radius: 12px;
 }
+details[open] {
+  padding-bottom: 13px;
+}
+/* The whole box opens and closes it, not only the words. */
 summary {
+  margin: 0 -20px;
+  padding: 13px 20px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -426,12 +454,14 @@ summary {
 }
 .figure:empty {
   visibility: hidden;
+  min-height: 560px; /* so that the text below hardly moves when the figure is there */
 }
 .figure > .title {
   grid-column: 1 / -1;
   margin: 0 0 14px;
   color: var(--ink);
   font: 700 19px/1.25 var(--title);
+  text-wrap: balance;
 }
 .figure .says {
   min-height: 2.8em; /* two lines, so that nothing jumps when the words change */
@@ -450,12 +480,16 @@ summary {
   color: var(--soft);
 }
 .figure > details {
-  margin: 14px 0 0;
+  margin: 4px 0 -8px;
   padding: 0;
   border: 0;
 }
+.figure > details summary {
+  margin: 0;
+  padding: 12px 0;
+}
 .figure > details .table {
-  margin: 8px 0 0;
+  margin: 0 0 12px;
 }
 
 .neighbours {
@@ -488,7 +522,7 @@ summary {
     display: none;
   }
 }
-@media (max-width: 820px) {
+@media (max-width: 960px) {
   body {
     display: block;
     font-size: 17px;
@@ -515,9 +549,20 @@ summary {
     inset: var(--top) 0 0;
     z-index: 15;
     background: var(--paper);
+    overscroll-behavior: contain;
   }
   #menu.open {
     display: block;
+  }
+  /* The page behind the menu stays where it is. */
+  html:has(#menu.open) {
+    overflow: hidden;
+  }
+  #menu li {
+    margin: 0;
+  }
+  #menu a {
+    padding-block: 12px;
   }
   /* A figure needs the whole width. */
   .figure {
@@ -525,6 +570,48 @@ summary {
     padding-inline: var(--side);
     border-inline: 0;
     border-radius: 0;
+  }
+}
+/* A table with code in its cells is wider than a phone. There, every row becomes a list,
+   in which each cell stands behind the word of its column. */
+@media (max-width: 620px) {
+  table {
+    font-size: 15px;
+  }
+  th {
+    font-size: 13.5px;
+  }
+  th,
+  td {
+    padding-right: 12px;
+  }
+  :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .table:has(thead):has(td code) {
+    :is(table, tbody, tr, td) {
+      display: block;
+    }
+    thead,
+    td:empty {
+      display: none;
+    }
+    tr {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    td {
+      padding: 2px 0;
+      border: 0;
+    }
+    td:first-child {
+      font-weight: 600;
+    }
+    td:nth-child(n + 2):not(:nth-child(2):last-child)::before {
+      content: attr(data-head) ": ";
+      color: var(--soft);
+      font-size: 14.5px;
+    }
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -66,8 +66,8 @@ function writeDialog(name) {
 
 function openDialog({ dialog, field }, update) {
   if (dialog.open) return;
-  update();
   dialog.showModal();
+  update(); // after it is shown, because a closed list cannot go back to its start
   field.select();
 }
 

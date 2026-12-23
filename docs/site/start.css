@@ -98,6 +98,13 @@
     margin-top: 28px;
   }
 }
+/* On a phone that lies on its side, the two buttons are in sight at once. */
+@media (max-height: 500px) {
+  #start {
+    align-items: start;
+    padding-top: 22px;
+  }
+}
 article > h2:first-child {
   margin-top: 0;
 }

@@ -281,9 +281,13 @@
     .explorer {
       grid-template: "timeline" "side" "line" "controls" / 1fr;
     }
+    /* Small enough that the strip, the fish and the buttons fit on a phone together. */
     .fish {
-      max-width: 270px;
+      max-width: 200px;
       margin: 0 auto;
+    }
+    .view .choice {
+      flex-direction: row;
     }
     .explorer .line {
       min-height: 4.2em;

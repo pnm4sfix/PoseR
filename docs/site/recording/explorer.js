@@ -109,7 +109,10 @@ export class Explorer {
 
   #playNeighbour(direction) {
     const frame = this.#presentBout?.start ?? this.#moment.frame;
-    const bout = findNeighbour(this.#subject.listBouts(), frame, direction);
+    const bouts = this.#subject.listBouts();
+    // After the last bout comes the first again.
+    const bout =
+      findNeighbour(bouts, frame, direction) ?? bouts.at(direction < 0 ? -1 : 0);
     if (bout) this.play(bout);
   }
 

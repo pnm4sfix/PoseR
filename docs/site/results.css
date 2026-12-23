@@ -94,6 +94,7 @@
     margin: 0 190px 0 46px;
   }
   .plot {
+    height: 340px;
     touch-action: pan-y;
   }
   svg {
@@ -271,6 +272,9 @@
     .plot,
     .steps {
       margin: 0 160px 0 34px;
+    }
+    .plot {
+      height: 240px;
     }
     .level {
       left: -34px;

@@ -132,6 +132,9 @@ mark {
   position: static; /* so that the button to copy stands above the code, not on it */
   margin-top: 0;
 }
+.example pre::before {
+  content: none;
+}
 .example .copy {
   top: 0;
   right: 0;

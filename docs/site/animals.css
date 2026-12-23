@@ -394,8 +394,22 @@
   [data-name="looks"] {
     grid-template-columns: minmax(0, 1fr);
   }
-  [data-name="looks"] .thumbs {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* The result of the training stands right below its buttons, above the map. */
+  [data-name="looks"] {
+    .side {
+      display: contents;
+    }
+    canvas,
+    h4,
+    .thumbs {
+      order: 1;
+    }
+    h4 {
+      margin: 0;
+    }
+    .thumbs {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
   [data-name="cutouts"] {
     .controls {
@@ -420,11 +434,12 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
 
-    > b:nth-of-type(5) {
-      display: none;
-    }
     > b {
       font-size: 13px;
+    }
+    > b:nth-of-type(5) {
+      grid-column: 1 / -1;
+      margin-left: 0;
     }
     > label,
     .print,
@@ -443,7 +458,7 @@
 
     table {
       min-width: 318px;
-      border-spacing: 2px;
+      border-spacing: 1px;
       font-size: 13px;
     }
     tr > :first-child {

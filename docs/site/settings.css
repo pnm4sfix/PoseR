@@ -166,9 +166,11 @@
   }
 }
 
+/* On a phone, room stays beside the list, so that a finger can also move the page. */
 @container (max-width: 600px) {
-  .figure[data-name="settings"] > div {
+  .figure[data-name="settings"] > :is(.list, .file) {
     grid-column: 1 / -1;
-    max-height: 420px;
+    max-height: 45dvh;
+    overscroll-behavior: auto;
   }
 }
