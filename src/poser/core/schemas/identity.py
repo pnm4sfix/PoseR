@@ -29,7 +29,7 @@ class IdentityConfig:
     motion_doubt_ratio: float = 3.0  # stricter, used only to measure movement
 
     # Pictures
-    views_per_picture: int = 8  # video frames between two moments that show it
+    views_per_picture: int = 8  # video frames around the moment, if there are so many
 
     # Head direction
     clear_motion: float = 0.1  # movement along the body that shows the head

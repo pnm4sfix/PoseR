@@ -83,6 +83,7 @@ class Recording:
         angle: Direction of the long body axis in degrees, (P,).
         length, body_length: Body length of each picture, (P,), and the usual one.
         frame_step: Video frames from one moment to the next.
+        frame_rate: Video frames per second, if the file tells the truth.
         pixel_scale, pixel_offset: Size of a mask pixel, and the middle of the first.
 
     Raises:
@@ -94,6 +95,7 @@ class Recording:
     ) -> None:
         self._video = PoseEstimator()
         self.frame_count = self._video.input_load(video_path)
+        self.frame_rate = self._video.frame_rate or _USUAL_FRAME_RATE
         self.frame_step = masks.frame_step or self._find_frame_step(len(masks.images))
         self._check_count(len(masks.images))
         self.pixel_scale = self._find_pixel_scale(masks)
@@ -213,8 +215,7 @@ class Recording:
         can be wrong, as in a time-lapse, and some animals are fast. So the steps get
         smaller until the typical outline still lies on itself.
         """
-        rate = self._video.frame_rate or _USUAL_FRAME_RATE
-        skip = int(config.seconds_per_moment * rate / self.frame_step)
+        skip = int(config.seconds_per_moment * self.frame_rate / self.frame_step)
         while skip > 1:
             best = []
             for i in range(0, len(images) - skip, max(1, len(images) // 100)):

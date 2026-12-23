@@ -49,16 +49,23 @@ def _mark_side(image: np.ndarray) -> tuple[bool, bool]:
     return bool(column > image.shape[1] / 2), bool(row < image.shape[0] / 2)
 
 
-@pytest.mark.parametrize(("step", "count"), [(8, 8), (30, 8), (2, 3), (1, 1)])
-def test_the_views_lie_between_two_moments(cage, step, count):
-    # In a slow film, 4 frames later is another scene and not another view.
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (8, [-3, -2, -1, 0, 1, 2, 3, 4]),
+        (2, [-1, 0, 1]),
+        (1, [0]),
+        # With one mask per second, most views showed the floor or another animal.
+        (20, [-3, -2, -1, 0, 1, 2, 3, 4]),
+    ],
+)
+def test_the_views_stay_close_to_the_moment(cage, step, expected):
     recording = Recording(Masks(cage.masks), cage.video_path, IdentityConfig())
     recording.frame_step = step
 
     builder = CropBuilder(IdentityConfig(), recording, np.arange(len(recording)))
 
-    assert len(builder._offsets) == count
-    assert -step / 2 <= min(builder._offsets) <= 0 <= max(builder._offsets) <= step / 2
+    assert builder._offsets == expected
 
 
 @pytest.mark.parametrize("angle", [0, 40, 95, 170, 230, 300])
