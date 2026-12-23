@@ -115,7 +115,8 @@ python -m http.server
 | `site/figures/` | What readers can try out: one file for each figure |
 | `site/data/` | What the figures show. `make_recording.py` writes the part about the test recording |
 
-**A page.** Write the Markdown file and link to it from `index.md`. The menu is made of these links.
+**A page.** Write the Markdown file into one of the folders that are there, and link to it from `index.md`. The menu is made of
+these links. A new folder needs a name in `GROUPS` in `site/pages.js`.
 
 **A figure.** Write `site/figures/<name>.js` with a function `draw(box, signal)` that fills the box, and put
 `<!-- figure: <name> -->` on a line of its own into the Markdown. GitHub does not show this comment, so the text around it has

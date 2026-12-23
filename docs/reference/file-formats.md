@@ -146,7 +146,8 @@ picture `<name>.png`, and two tables:
 - `<name>_metrics.csv` with one row per behaviour and the columns `precision`, `recall`, `f1` and `support`. The last two rows hold,
   in the column `f1`, the accuracy and the balanced accuracy. [Check a decoder](../guides/check-a-decoder.md#what-the-numbers-mean)
   explains all of them.
-- `<name>_matrix.csv` with one row per true behaviour and one column per predicted behaviour.
+- `<name>_matrix.csv` with one row per true behaviour and one column per predicted behaviour. It holds numbers of bouts, also if
+  the picture shows percent.
 
 ## Sessions
 

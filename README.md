@@ -59,7 +59,7 @@ for bout in bouts:
 ## Documentation
 
 - [**Start here**](docs/index.md): what PoseR can do, with a picture of every step, and the way to all other pages
-- [**How well does it work?**](docs/explanation/results.md) All numbers that were measured
+- [**How well does it work?**](docs/explanation/results.md): how often its answers were correct in public recordings
 
 ## Contributing
 

@@ -35,8 +35,8 @@ black.
 
 ## 1. Open the outlines
 
-Open **Plugins → PoseR → PoseR — Data**, add the video and activate it. Close this panel with the cross in its title: the video
-stays open, and the next panel gets the room. Then open **Plugins → PoseR → PoseR — Identity**.
+Open **Plugins → PoseR → PoseR — Data**, add the video and open it with a double-click. Close this panel with the cross in its
+title: the video stays open, and the next panel gets the room. Then open **Plugins → PoseR → PoseR — Identity**.
 
 ![Opening the mask images, and typing the names of the eight calves](../assets/demos/name-animals-1-masks.gif)
 *Steps 1 and 2: outlines and names. This barn has no hiding place, so the film ends before step 3. PoseR 0.0.1b8.dev*
@@ -72,8 +72,9 @@ A **picture** is one outline: a piece of 14 pictures follows its animal through 
 4. Or click an animal in the video and press its number. The view then stays where it is. **0** takes a name back.
 
 Go on until every animal has about ten pieces: ten lines with its name and a ✓. The longest ones are at the top of the list and
-help the most. The table counts pictures, not pieces: here, ten pieces are 1,335 to 1,784 pictures for each calf. Calves rest a
-lot. Animals that run more have shorter pieces. Fewer than ten can be enough: for the film at the top of this page, two of each calf were.
+help the most. The column **Examples** in the panel counts pictures, not pieces: here, ten pieces are 1,335 to 1,784 pictures for
+each calf. Calves rest a lot. Animals that run more have shorter pieces. Fewer than ten can be enough: the film at the top of this
+page needed only two of each calf.
 
 > [!TIP]
 > - **The mark is out of sight:** press **▶** below the video, or move the slider a little. The small arrows at its ends go frame
@@ -186,8 +187,8 @@ open the masks again and train once more, as long as the first time. So export b
 
 ## Good to know
 
-- The number beside a name goes from 0 to 1 and puts the pieces in order. It is not the chance that the name is
-  correct ([what it means](../explanation/identity.md#what-the-number-beside-a-name-means)).
+- The number beside a name goes from 0 to 1. It is not the chance that the name is correct
+  ([what it means](../explanation/identity.md#what-the-number-beside-a-name-means)).
 - Between two masks, the positions lie on a straight line. While an animal is hidden they are empty. That is good enough for
   places and distances, but too coarse for the automatic bout detection of the **Analysis** panel.
 - A decoder reads only the body points that it learned from. So the **Inference** panel can decode the saved file only with a
