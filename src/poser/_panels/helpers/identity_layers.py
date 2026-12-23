@@ -139,10 +139,17 @@ class IdentityLayers(QObject):
         self._shows_heads = True
 
     def go_to(self, piece: int) -> None:
-        """Move the viewer to the middle of a piece."""
-        step = self.project.pipeline.recording.frame_step
-        start = self.project.start_frame[piece]
-        self._viewer.dims.set_point(0, start + self.project.length[piece] // 2 * step)
+        """Move the viewer to the middle of a piece, also in a near view."""
+        pipeline = self.project.pipeline
+        recording = pipeline.recording
+        pictures = np.flatnonzero(pipeline.piece == piece)
+        picture = pictures[len(pictures) // 2]
+        self._viewer.dims.set_point(0, recording.moment[picture] * recording.frame_step)
+        dots = np.argwhere(recording.outline(picture))
+        top_left, bottom_right = self._outlines.corner_pixels[:, 1:]  # what is in sight
+        if (dots < top_left).any() or (dots > bottom_right).any():
+            x, y = recording.center[picture]
+            self._viewer.camera.center = (0, y, x)
 
     def is_on_screen(self, piece: int) -> bool:
         """Tell whether a piece is seen in the frame that the viewer shows."""

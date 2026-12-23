@@ -120,6 +120,22 @@ def test_a_question_mark_shows_which_animal_is_meant(layers):
     assert layers._names.features["label"][:3].tolist() == ["", "", "A1"]
 
 
+def test_a_near_view_follows_to_the_chosen_animal(layers):
+    # Marks are small, so people look from near, and the next animal was out of sight.
+    layers._outlines.corner_pixels = np.array([[0, 0, 0], [0, 99, 159]])  # all of it
+    layers._viewer.camera.center = (0, 7, 7)
+    layers.go_to(1)
+    assert layers._viewer.camera.center == (0, 7, 7)
+
+    # The middle of the second animal is in line 50, so half of it is cut off here.
+    layers._outlines.corner_pixels = np.array([[0, 0, 0], [0, 51, 159]])
+    layers.go_to(1)
+
+    _, y, x = layers._viewer.camera.center
+    frame = layers._viewer.dims.point[0]
+    assert layers.project.pipeline.find_piece(frame, x, y) == 1
+
+
 def test_no_dot_covers_the_marks_before_the_heads_are_found(layers):
     # In the middle of the body it lay on the very marks that a person looks for.
     layers.refresh(chosen=0)
