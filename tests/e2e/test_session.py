@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -11,6 +12,7 @@ import cv2
 import numpy as np
 import pandas as pd
 import torch
+import yaml
 from qtpy.QtWidgets import QPushButton
 from ultralytics import YOLO
 
@@ -375,37 +377,37 @@ def _browse(panel, module, button: int, path: Path, monkeypatch) -> None:
 
 
 def test_results_are_never_shown_or_scored_for_another_recording(
-    viewer, open_panel, recording, monkeypatch
+    viewer, open_panel, tmp_path, monkeypatch
 ):
     data = open_panel("data")
     session = get_session(viewer)
-    session.add(recording / "test_video.avi_poser_coords.h5")
-    session.add(recording / "test_DLC_file.h5")
+    for name in ("fish1", "fish2"):
+        session.add(_write_pose(tmp_path / f"{name}.csv"))
+        np.save(tmp_path / f"{name}_predictions.npy", np.repeat([1, 2], 10))
+    np.save(tmp_path / "fish1_labels.npy", np.repeat([0, 1, 0, 1], 5))
+    names = {"labels": {0: "other", 1: "swim", 2: "turn"}}
+    (tmp_path / "fish1_schema.json").write_text(json.dumps(names["labels"]))
+    config = tmp_path / "decoder_config.yml"
+    config.write_text(yaml.safe_dump({"behaviour_schema": names}))
     data._refresh_table()
     _click(data, "Next Pending ▶")
     ethogram = open_panel("ethogram")
     metrics = open_panel("metrics")
-    predictions = recording / "test_video.avi_poser_coords_predictions.npy"
+    predictions = tmp_path / "fish1_predictions.npy"
     _browse(ethogram, ethogram_panel, 1, predictions, monkeypatch)
-    for button, path in enumerate(
-        (
-            predictions,
-            recording / "test_classification_file.h5",
-            recording / "decoder_config.yml",
-        )
-    ):
+    for button, path in enumerate((predictions, tmp_path / "fish1_labels.npy", config)):
         _browse(metrics, metrics_panel, button, path, monkeypatch)
 
     _click(data, "Activate")  # the same file again
-    assert "Pred: cls0" in _frame_status(ethogram)
-    assert "accuracy 0.951" in metrics._summary.text()
+    assert "Pred: swim" in _frame_status(ethogram)
+    assert "accuracy 0.500" in metrics._summary.text()  # one of the two bouts
 
     _click(data, "Next Pending ▶")
     assert "Pred: —" in _frame_status(ethogram)
     assert "accuracy" not in metrics._summary.text()
 
     # These were scored against the hand labels of the first recording.
-    predictions = recording / "test_DLC_file_predictions.npy"
+    predictions = tmp_path / "fish2_predictions.npy"
     _browse(metrics, metrics_panel, 0, predictions, monkeypatch)
     assert "accuracy" not in metrics._summary.text()
     _click(metrics, "Score")
