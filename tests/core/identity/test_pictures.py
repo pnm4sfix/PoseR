@@ -79,6 +79,20 @@ def test_a_mark_on_the_left_side_stays_on_the_left(tmp_path, angle):
     assert is_in_front == is_up
 
 
+def test_a_mask_that_was_made_smaller_lies_on_the_animal(tmp_path):
+    # It was half a mask pixel too far to the right and too low.
+    outline, path = _still_animal(tmp_path, angle=0, zoom=4)
+    recording = Recording(Masks(outline, FRAME_STEP), path, IdentityConfig())
+    builder = CropBuilder(IdentityConfig(), recording, np.zeros(1, int))
+    floor = 60
+
+    animal = builder._cut_animal(next(recording.iter_frames()), 0, 0) != floor
+    mask = builder._cut_mask(0)
+
+    middles = [np.argwhere(image).mean(axis=0) for image in (animal, mask)]
+    np.testing.assert_allclose(*middles, atol=1)
+
+
 def test_the_surroundings_are_zero_in_the_pictures_without_background(cage):
     pictures = _build(cage.masks, cage.video_path)
 

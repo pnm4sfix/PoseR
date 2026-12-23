@@ -146,7 +146,10 @@ class CropBuilder:
         outline = self._recording.outline(picture).astype(np.uint8)
         scale, nearest = self._recording.pixel_scale, cv2.INTER_NEAREST
         large = cv2.resize(outline, None, fx=scale, fy=scale, interpolation=nearest)
-        center = self._recording.center[picture]
+        # Enlarged, a mask pixel fills a square. Its middle lies a bit to the right of
+        # and below the place in the video that the pixel stands for.
+        shift = (scale - 1) / 2 - self._recording.pixel_offset
+        center = self._recording.center[picture] + shift
         return self._turn_and_cut(large, picture, center, nearest) > 0
 
     def _turn_and_cut(
