@@ -119,5 +119,5 @@ says only `weights`, it is a folder inside the folder in which you started napar
 
 ## Next
 
+- New here? Follow the [quick start](../tutorials/quickstart.md) with the test data
 - [Load your data](load-data.md)
-- [From a recording to its behaviours](../tutorials/quickstart.md), with the test data

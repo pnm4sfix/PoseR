@@ -1,21 +1,26 @@
 # PoseR
 
-PoseR finds out what animals do in videos. It is an addition (a plugin) to [napari](https://napari.org), a free program that shows
-videos and images. These pages are for everyone who films animals and wants to know what they do, when they do it, and which
-animal did it.
+**See what your animals do, when they do it, and which animal is which.**
 
-**New here?** [Install PoseR](guides/install.md), then follow the [quick start](tutorials/quickstart.md) with a small
-recording that is ready for you.
+You label examples of a behaviour, and PoseR finds it in your other videos. PoseR is an addition (a plugin) to
+[napari](https://napari.org), a free program that shows videos and images.
+
+- [Install PoseR](guides/install.md)
+- [Quick start](tutorials/quickstart.md)
+
+New here? The quick start has a small recording that is ready for you.
 
 ![A tour of PoseR in napari: body points on a zebrafish larva, a bout that gets a label, the behaviours of a whole recording, and eight calves with their names](assets/demos/overview.gif)
-*A zebrafish larva with its body points, a bout that gets a label, the labels of a person and of a decoder, and eight calves with their names. PoseR 0.0.1b8.dev*
+*A zebrafish larva and its behaviours, then eight calves with their names. PoseR 0.0.1b8.dev*
 
 Video of the calves: [8-Calves](https://huggingface.co/datasets/tonyFang04/8-calves), Fang, Hannuna and Campbell,
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The outlines were made with SAM 2.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Outlines: SAM 2.
 
 ## The way through PoseR
 
 Each step is done in one of PoseR's panels, and has a guide.
+
+<!-- figure: way -->
 
 <table>
 <tr>
@@ -58,7 +63,7 @@ You have a list of bouts: the stretches in which the animal moved.
 <td width="45%"><img src="assets/ui/step-4-label.png" width="360" alt="The list of bouts, some of them with the label right or forward"></td>
 <td>
 
-**4. Label them** in the **Annotation** panel
+**4. Label the bouts** in the **Annotation** panel
 
 Your bouts have labels: the names of the behaviours that you saw.
 
@@ -82,11 +87,10 @@ You have a decoder: a network that recognises your behaviours.
 <td width="45%"><img src="assets/ui/step-6-ethogram.png" width="360" alt="Two coloured strips: the labels of a person above, mostly grey, and those of the decoder below, in every frame"></td>
 <td>
 
-**6. Let it find behaviours** in the **Inference** panel
+**6. Let the decoder find behaviours** in the **Inference** panel
 
-Every frame of a recording has a behaviour, and the **Ethogram** panel shows them all. The upper row shows the labels of a
-person, grey where there is none. The lower row shows those of the decoder. This decoder has no label for rest, so its labels
-count only inside the bouts.
+Every frame of a recording has a behaviour. The **Ethogram** panel shows them all: the labels of a person above, grey where
+there is none, and those of the decoder below.
 
 [Predict behaviours](guides/predict-behaviours.md)
 
@@ -96,10 +100,9 @@ count only inside the bouts.
 <td width="45%"><img src="assets/ui/step-7-check.png" width="360" alt="A table with the labels of a person in its rows and those of the decoder in its columns"></td>
 <td>
 
-**7. Check it** in the **Metrics** panel
+**7. Check the decoder** in the **Metrics** panel
 
-You know how often the decoder agrees with a person, and what it mixes up. Here it agrees in 58 of 61 bouts. It took the other
-3, turns to the right, for swimming forward.
+You know how often the decoder agrees with a person, and what it mixes up.
 
 [Check a decoder](guides/check-a-decoder.md)
 
@@ -111,8 +114,8 @@ You know how often the decoder agrees with a person, and what it mixes up. Here 
 
 **8. Name the animals of a group** in the **Identity** panel
 
-Every animal with an outline has its name, in the whole video. PoseR found the names that have a number. The calves are
-named after their coats: Belt has a black belt, Spots has many black spots, and Rear is black with a white rear end.
+Every animal has its name, in the whole video. Before this step you need only step 1, and the outline of every animal from
+another program.
 
 [Name every animal](guides/name-animals.md)
 
@@ -122,19 +125,14 @@ named after their coats: Belt has a black belt, Spots has many black spots, and 
 
 *What the window shows in every step. PoseR 0.0.1b8.dev*
 
-Steps 1 to 5 teach PoseR your behaviours, and steps 6 and 7 use what it has learned. Step 8 is for videos of several animals. It
-needs only step 1, and the outline of every animal from another program.
+Steps 1 to 5 teach PoseR your behaviours, and steps 6 and 7 use what it has learned.
 
 You do not have to do every step:
 
 - With pose files from DeepLabCut or SLEAP, leave out step 2.
-- With a trained decoder, leave out steps 3 to 5. If it has no label for rest, like the one in the pictures, find the bouts
-  (step 3) too, because its labels count only inside them.
-- To check a decoder in step 7, you need the bouts and labels of steps 3 and 4 for at least one recording.
-
-In the film and in step 6, the labels of the person come from the published file of this recording. The **Ethogram** cannot open
-this file, so it was converted, with grey for every frame without a label. Your own labels from the **Annotation** panel look
-different: there, the frames outside your bouts are called `other` and are red.
+- With a trained decoder, leave out steps 3 to 5. If your decoder has no label for rest, do step 3 too, because its labels count
+  only inside bouts. To check your decoder in step 7, label the bouts of at least one recording.
+- With one animal in every video, leave out step 8.
 
 ## What do you want to do?
 
@@ -146,7 +144,7 @@ different: there, the frames outside your bouts are called `other` and are red.
 | let a decoder label the bouts, and correct it | [Let a decoder label first](guides/annotate-behaviours.md#let-a-decoder-label-first) | **Annotation** panel |
 | work with another species | [Another species](guides/train-a-model.md#another-species) | the terminal |
 | teach a pose model my animal | [Fine-tune a pose model](guides/fine-tune-a-pose-model.md) | **Analysis** panel, then the terminal |
-| score the published decoders | [Reproduce the paper](guides/reproduce-the-paper.md) | Python |
+| test the published decoders myself | [Test the published decoders](guides/reproduce-the-paper.md) | Python |
 | use my own network | [Add a model](guides/add-a-model.md) | Python |
 
 ## How does it work?
@@ -156,6 +154,7 @@ These pages explain in plain words what happens inside. You need no mathematics.
 - [How PoseR finds bouts](explanation/bout-detection.md)
 - [How PoseR recognises a behaviour](explanation/models.md)
 - [How PoseR tells animals apart](explanation/identity.md)
+- [How well PoseR works](explanation/results.md): how often its answers are correct
 - [How the code is built](explanation/architecture.md), for people who want to change it
 
 ## Look something up
@@ -180,6 +179,7 @@ These pages explain in plain words what happens inside. You need no mathematics.
 | **Clip** | A short stretch of a recording, which a decoder looks at as a whole. |
 | **Ethogram** | A strip that shows which behaviour happens when. |
 | **Pose model** | A trained network that finds body points in a video. A `.pt` file. |
+| **Network** | A program that has learned from examples. Decoders and pose models are networks. |
 | **Skeleton** | The list of body points of a species, and which of them are connected. |
 | **Session** | The recordings that you work on, with their bouts and labels. |
 | **Mask** | The outline of an animal in one frame, as a picture. |
@@ -234,5 +234,5 @@ These pages explain in plain words what happens inside. You need no mathematics.
 
 </details>
 
-What is planned is on the [roadmap](roadmap.md). Something does not work?
+All films and pictures show PoseR 0.0.1b8.dev. What is planned is on the [roadmap](roadmap.md). Something does not work?
 [Tell us](https://github.com/pnm4sfix/PoseR/issues), and attach the [log file](reference/file-formats.md#the-log).

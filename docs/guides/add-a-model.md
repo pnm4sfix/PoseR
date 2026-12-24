@@ -114,7 +114,10 @@ model:
 Then [train as usual](train-a-model.md), in the **Train** panel or in the terminal:
 
 ```bash
-poser train day1_pose.npy day2_pose.npy --config decoder_config.yml --name small_cnn_v1 --output runs
+poser train day1_pose.npy day2_pose.npy \
+    --config decoder_config.yml \
+    --name small_cnn_v1 \
+    --output runs
 ```
 
 `batch_size`, `max_epochs` and `early_stopping_patience` work as for the built-in network. `learning_rate`, `scheduler` and

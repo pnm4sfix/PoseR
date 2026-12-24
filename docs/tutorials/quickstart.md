@@ -1,4 +1,4 @@
-# Quick start: from a recording to its behaviours
+# Quick start
 
 This tutorial is for people who open PoseR for the first time. You take a small recording of a zebrafish larva, let PoseR
 find out when it swam and in which direction, and check the answer against labels that a person made.
@@ -125,8 +125,8 @@ A person has labelled the same recording. The **Metrics** panel compares the two
 3. Click **Browse…** beside **Class names**, set the file type to **Decoder config**, and choose `decoder_config.yml`. It holds
    the names of the behaviours.
 
-The panel compares 61 of the 62 bouts, because the person left one `unclassified`. It shows an accuracy of 0.951: the decoder
-gave 58 of 61 bouts the same name as the person.
+The person marked 62 bouts, fewer than the 83 that PoseR found in part 3. The panel compares 61 of them, because the person left
+one `unclassified`. It shows an accuracy of 0.951: the decoder gave 58 of 61 bouts the same name as the person.
 
 The square in the middle counts these bouts. A row is the label of the person, a column the answer of the decoder. The `3` in the
 lower left corner counts the mistakes: turns to the right that the decoder took for swimming forward.

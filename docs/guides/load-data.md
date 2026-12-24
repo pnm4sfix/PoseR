@@ -38,8 +38,8 @@ with.
 
 | | | |
 |-|-|-|
-| 1 | **Add Pose File(s)…** | Adds pose files from DeepLabCut (`.h5`, `.csv`), SLEAP (analysis `.h5`) or PoseR (`.h5`). |
-| 2 | **Add Video(s)…** | Adds videos: `.mp4`, `.avi`, `.mov`, `.mkv`, `.tif` or `.tiff`. |
+| 1 | **Add Pose File(s)…** | Adds pose files from DeepLabCut, SLEAP or PoseR ([which files](../reference/file-formats.md#files-that-poser-reads)). |
+| 2 | **Add Video(s)…** | Adds videos and TIFF stacks ([which files](../reference/file-formats.md#files-that-poser-reads)). |
 | 3 | **Add Zarr Video…** | Adds a recording saved as a `.zarr` folder, also with several cameras. |
 | 4 | **Add Folder of Pose Files…** | Adds every `.h5`, `.hdf5` and `.csv` file in a folder and the folders inside it. |
 | 5 | The list | The recordings of the session. A video that belongs to an entry is in square brackets. |
@@ -63,19 +63,8 @@ this list. This happens when the points were there before the video.
 
 Poses that you [find with PoseR in napari](find-poses.md) join the entry of their video, so that one double-click opens both.
 
-You can also write a session in which each pose file has its video. Run this Python code in the folder of the files:
-
-```python
-from pathlib import Path
-from poser import SessionManager
-
-session = SessionManager()
-session.add(Path("fish01.h5").resolve(), Path("fish01.mp4").resolve())
-session.add(Path("fish02.h5").resolve(), Path("fish02.mp4").resolve())
-session.save("my_session.json")
-```
-
-Open `my_session.json` with **Load Session** in the **Data** panel.
+You can also write a session in which each pose file has its video, with
+[a few lines of Python](../reference/python-api.md#prepare-a-session-for-napari).
 
 ## Recordings with several cameras
 

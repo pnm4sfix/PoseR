@@ -60,7 +60,7 @@ You can open `filelist.txt` in a text editor before the second step and delete t
 
 ## What is written
 
-```
+```text
 results/
   fish01_bouts.csv      one row per bout
   fish02_bouts.csv
@@ -70,18 +70,7 @@ results/
 A table has the name of its pose file. The first command above makes pose files like `fish01.mp4_poser_coords.h5`, so their
 tables are called `fish01.mp4_poser_coords_bouts.csv`.
 
-A table of bouts has the columns `animal`, `start`, `end` and `label`. `end` is one frame after the last frame of the bout. If
-the decoder stores the names of its behaviours, there is also a column `behaviour`.
-
-`batch_manifest.csv` has these columns:
-
-| Column | Meaning |
-|-|-|
-| `pose_file` | The file that you gave to the command |
-| `video_file` | The video, when PoseR looked for poses |
-| `output` | The file that was written. Empty if the file failed or if no bouts were found |
-| `status` | `ok` or `error` |
-| `error` | What went wrong |
+[Bouts of a batch](../reference/file-formats.md#bouts-of-a-batch) explains every column of both tables.
 
 ## Find the files that failed
 
@@ -98,7 +87,9 @@ grep ",error," results/batch_manifest.csv
 In PowerShell:
 
 ```powershell
-Import-Csv results/batch_manifest.csv | Where-Object status -eq "error" | Format-List pose_file, error
+Import-Csv results/batch_manifest.csv |
+    Where-Object status -eq "error" |
+    Format-List pose_file, error
 ```
 
 Correct the problem and run the command again with only these files. Give it another `--output` folder, because every run writes
@@ -142,8 +133,8 @@ pd.concat(tables).to_csv("all_bouts.csv", index=False)
 
 ## Good to know
 
-- A batch does not use the settings of the **Analysis** panel. It always finds bouts with the method `orthogonal` and a
-  threshold of 2, and keeps short and long bouts too.
+- A batch does not use the settings of the **Analysis** panel. It always finds bouts with the method `orthogonal` and the
+  [start value](extract-bouts.md#choose-the-settings) of its threshold, and keeps short and long bouts too.
 - PoseR needs the frame rate to find bouts. It takes `fps` from `decoder_config.yml`, if that file is in the folder or you give it
   with `--config`. Otherwise it takes the one stored in the decoder. If there is none, it assumes 25 and says so.
 - Decoders trained with earlier versions of PoseR also need the `T` of their `decoder_config.yml`.

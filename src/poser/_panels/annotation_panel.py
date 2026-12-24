@@ -3,11 +3,7 @@ _panels/annotation_panel.py
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Annotation Panel — apply behaviour labels to detected bouts.
 
-Features:
-* Shows the list of bouts for the active session entry
-* Play / seek to a bout in the viewer
-* Assign a label from the behaviour schema by button-click or keyboard shortcut
-* Export labelled bouts to HDF5 for training
+docs/guides/annotate-behaviours.md describes every button.
 """
 from __future__ import annotations
 

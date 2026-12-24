@@ -58,13 +58,8 @@ for bout in bouts:
 
 ## Documentation
 
-| | |
-|-|-|
-| [**Start here**](docs/index.md) | What PoseR can do, with a picture of every step |
-| [**Quick start**](docs/tutorials/quickstart.md) | From a recording to its behaviours |
-| **Guides** | [Load data](docs/guides/load-data.md) · [Find poses](docs/guides/find-poses.md) · [Find bouts](docs/guides/extract-bouts.md) · [Label](docs/guides/annotate-behaviours.md) · [Train](docs/guides/train-a-model.md) · [Predict](docs/guides/predict-behaviours.md) · [Check](docs/guides/check-a-decoder.md) · [Name animals](docs/guides/name-animals.md) · [Many recordings](docs/guides/batch-processing.md) |
-| **How it works** | [Bouts](docs/explanation/bout-detection.md) · [Behaviours](docs/explanation/models.md) · [Animals](docs/explanation/identity.md) |
-| **Reference** | [Commands](docs/reference/cli.md) · [Configuration](docs/reference/configuration.md) · [Files](docs/reference/file-formats.md) · [Python](docs/reference/python-api.md) · [Skeletons](docs/reference/skeletons.md) |
+- [**Start here**](docs/index.md): what PoseR can do, with a picture of every step, and the way to all other pages
+- [**How well does it work?**](docs/explanation/results.md): how often its answers were correct in public recordings
 
 ## Contributing
 

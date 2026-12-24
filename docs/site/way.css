@@ -1,0 +1,126 @@
+/* The way through PoseR: its steps as points that are connected. */
+.figure[data-name="way"] {
+  container-type: inline-size;
+  padding-inline: 18px;
+
+  .points {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    padding: 4px 0 20px;
+  }
+  svg {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--violet);
+    stroke-width: 2.5;
+  }
+
+  .points button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 6px;
+    padding: 4px 3px;
+    border: 0;
+    background: none;
+    font-size: 13.5px;
+  }
+  .dot {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 2.5px solid var(--violet);
+    border-radius: 50%;
+    background: var(--paper);
+    font: 700 17px/1 var(--title);
+  }
+  .points button:hover .dot {
+    background: var(--ice);
+  }
+  [aria-selected="true"] .dot,
+  .points [aria-selected="true"]:hover .dot {
+    background: var(--violet);
+    color: var(--paper);
+  }
+  [aria-selected="false"] .name {
+    color: var(--soft);
+  }
+  .left-out .dot {
+    border-style: dashed;
+    border-color: var(--soft);
+  }
+  .left-out .name {
+    text-decoration: line-through;
+  }
+
+  /* All panels lie on each other, so that the page below keeps its place. */
+  .panels {
+    display: grid;
+  }
+  .panel {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    font-size: 16.5px;
+    line-height: 1.5;
+  }
+  .panel[hidden] {
+    visibility: hidden;
+  }
+  /* A picture is loaded when its step is chosen for the first time. */
+  .panel[hidden] img {
+    display: none;
+  }
+  img {
+    width: 100%;
+    aspect-ratio: 720 / 456;
+  }
+  .text > :last-child {
+    margin: 0;
+  }
+
+  .group {
+    margin-top: 18px;
+  }
+  .group button {
+    padding: 6px 14px;
+    font-size: 15px;
+  }
+  [role="status"] {
+    max-width: 66ch;
+    margin: 12px 0 0;
+    color: var(--soft);
+    line-height: 1.45;
+  }
+  [role="status"]:empty {
+    margin: 0;
+  }
+}
+
+/* The table with the same pictures is seen only if the figure cannot be drawn. */
+.figure[data-name="way"]:empty + .table img {
+  display: none;
+}
+
+@container (max-width: 600px) {
+  .figure[data-name="way"] {
+    .points {
+      grid-template-columns: repeat(4, 1fr);
+      row-gap: 20px;
+      margin: 0 -18px;
+    }
+    .panel {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .panel[hidden] {
+      display: none;
+    }
+  }
+}

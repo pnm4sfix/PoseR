@@ -1,0 +1,266 @@
+/* Films: a GIF that a reader can stop and move */
+.film {
+  container-type: inline-size;
+}
+.film canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: var(--night);
+  cursor: pointer;
+}
+.film .controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+.film button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+.film button[hidden] {
+  display: none;
+}
+.film button:hover {
+  background: var(--ice);
+}
+.film button[aria-pressed="true"] {
+  background: var(--violet);
+}
+.film button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* The signs of a player: a triangle, two bars, and a triangle with a bar. */
+.film :is(.play, .before, .next)::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+}
+.film .play::before {
+  clip-path: polygon(14% 0, 100% 50%, 14% 100%);
+}
+.film .play[aria-label="Pause"]::before {
+  clip-path: polygon(
+    8% 0,
+    38% 0,
+    38% 100%,
+    8% 100%,
+    8% 0,
+    62% 0,
+    92% 0,
+    92% 100%,
+    62% 100%,
+    62% 0
+  );
+}
+.film :is(.before, .next)::before {
+  clip-path: polygon(
+    6% 0,
+    74% 50%,
+    6% 100%,
+    6% 0,
+    78% 0,
+    94% 0,
+    94% 100%,
+    78% 100%,
+    78% 0
+  );
+}
+.film .before::before {
+  transform: scaleX(-1);
+}
+.film .time {
+  --thumb: 18px;
+  position: relative;
+  flex: 1;
+  margin: 0 8px;
+}
+.film .time::before {
+  content: "";
+  position: absolute;
+  inset: 19px calc(var(--thumb) / 2);
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--violet) calc(var(--part, 0) * 100%),
+    var(--line) 0
+  );
+}
+/* A new step begins at every gap in the bar. */
+.film .time i {
+  position: absolute;
+  top: 19px;
+  left: calc(var(--thumb) / 2 + var(--part) * (100% - var(--thumb)) - 1.5px);
+  width: 3px;
+  height: 6px;
+  background: var(--paper);
+}
+.film .time i:first-child {
+  display: none;
+}
+.film input {
+  position: relative; /* The handle lies above the gaps. */
+  display: block;
+  appearance: none;
+  border-radius: 6px;
+  background: none;
+}
+.film input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--violet);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.film input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--violet);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.film .now {
+  padding-right: 8px;
+  color: var(--soft);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 440px) {
+  .film .controls {
+    flex-wrap: wrap;
+  }
+  .film .time {
+    flex: 1 0 calc(100% - 16px);
+    order: -1;
+  }
+  .film .now {
+    margin-left: auto;
+  }
+}
+
+@media print {
+  .film .controls {
+    display: none;
+  }
+}
+
+/* In Safari, a film is a GIF with one button. */
+img + button {
+  margin-top: 8px;
+}
+
+/* Pictures: a click opens a large one */
+.framed {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+}
+.enlarge,
+.enlarge:hover {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: zoom-in;
+}
+.large {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--night);
+  cursor: zoom-out;
+}
+.large[open] {
+  display: grid;
+}
+.large img {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: contain;
+}
+.large.full img {
+  width: auto;
+  max-width: none;
+  height: auto;
+  margin: auto;
+}
+/* The pictures have twice as many pixels as they need, so on a small screen their full size
+   is far too large. */
+@media (max-width: 820px) {
+  .large.full img {
+    width: max(860px, 150vw);
+  }
+}
+.large button {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+}
+html:has(.large[open]) {
+  overflow: hidden;
+}
+
+/* The numbers in a picture and the rows of its table */
+.framed .number {
+  position: absolute;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+.framed .number::before {
+  content: ""; /* A finger needs more room than the circle has. */
+  position: absolute;
+  inset: -2px -14px;
+}
+.framed .number.marked {
+  box-shadow:
+    0 0 0 3px #ffffff,
+    0 0 0 6px var(--violet);
+}
+.framed .words {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: min(340px, 92%);
+  padding: 9px 13px;
+  border: 1.5px solid var(--violet);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px rgb(27 18 48 / 30%);
+  font-size: 15px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.framed .words strong {
+  display: block;
+}
+.numbered td:first-child {
+  padding-left: 12px;
+}
+.numbered .marked {
+  background: var(--ice);
+  box-shadow: inset 4px 0 var(--violet);
+}

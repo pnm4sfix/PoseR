@@ -5,30 +5,8 @@
 - **napari version**: 0.6.6
 - **Key packages**: torch 2.10 (CPU), ultralytics, imageio 2.37, imageio-ffmpeg 0.6.0, av (pyav), dask 2026.1, napari-plot, tables (pytables)
 
-## Project Structure
-```
-src/poser/
-  _panels/
-    data_panel.py        ← session/video/pose management UI
-    inference_panel.py   ← pose estimation + behaviour decoding UI
-    annotation_panel.py  ← behaviour annotation UI
-    analysis_panel.py    ← analysis UI
-    train_panel.py       ← training UI
-    _factories.py        ← zero-arg factory functions for napari plugin
-  core/
-    session.py           ← SessionManager, SessionEntry, get_session()
-  models/                ← ST-GCN and graph conv model definitions
-  _widget.py             ← original monolithic widget (legacy, keep for reference)
-  napari.yaml            ← 5 widget contributions
-setup.cfg                ← install_requires (add new deps here)
-weights/zeb.pt           ← pretrained zebrafish pose model
-```
-
-## Architecture
-- **5 panels** registered in `napari.yaml`, each created by a zero-arg factory in `_factories.py`
-- **Shared session**: all panels share one `SessionManager` via `get_session(viewer)` singleton (keyed by `id(viewer)`) in `core/session.py`
-- **SessionEntry fields**: `video_path`, `pose_path` (optional), `status` (`"pending"` / `"active"`), `layer_names`
-- `activate(idx)` sets `entry.status = "active"` and loads layers
+## Project structure and architecture
+See [How the code is built](docs/explanation/architecture.md).
 
 ## Video Loading (data_panel.py `_load_entry_layers`)
 - Uses **pyav** (via `imageio.v3`, plugin="pyav") — ships bundled FFmpeg, no system dep

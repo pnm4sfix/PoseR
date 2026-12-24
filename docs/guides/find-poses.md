@@ -72,19 +72,7 @@ beside them says for every video if it worked. The terminal always uses the **tr
 
 ## In Python
 
-```python
-from poser import BatchJob
-
-job = BatchJob(
-    video_files=["video1.mp4", "video2.mp4"],
-    mode="pose_estimation",
-    checkpoint="zeb.pt",
-    n_individuals=1,
-    output_dir="pose_output/",
-)
-for result in job.run():
-    print(result.video_path, result.status, result.output_path)
-```
+[Find the poses in videos](../reference/python-api.md#find-the-poses-in-videos) shows a short script.
 
 ## Good to know
 

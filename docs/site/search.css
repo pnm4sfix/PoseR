@@ -1,0 +1,172 @@
+/* The search */
+@media (max-width: 480px) {
+  #search-button {
+    flex-shrink: 0;
+    padding: 0 10px;
+  }
+}
+#search {
+  width: min(680px, 100vw - 24px);
+  max-height: min(720px, 100dvh - 24px);
+  margin: 12px auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+}
+#search[open] {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 821px) {
+  /* It opens below the header. */
+  #search {
+    margin-top: calc(var(--top) + 12px);
+    max-height: min(720px, 100dvh - var(--top) - 36px);
+  }
+}
+#search::backdrop {
+  background: rgb(12 9 21 / 55%);
+}
+#search .field {
+  display: flex;
+  gap: 10px;
+  padding: 14px 14px 0;
+}
+#search input:focus-visible {
+  outline-offset: -1.5px; /* the ring takes the place of the border */
+  border-radius: 10px;
+}
+#search [role="status"] {
+  margin: 10px 18px;
+  color: var(--soft);
+  font-size: 14.5px;
+}
+#found {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 10px;
+}
+#found a {
+  display: block;
+  margin-top: 2px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 15.5px;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+#found a:hover {
+  background: var(--ice);
+}
+#found a[aria-selected="true"] {
+  background: var(--ice);
+  box-shadow: inset 4px 0 var(--violet);
+}
+@media (forced-colors: active) {
+  #found a[aria-selected="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+#found :is(b, small, span) {
+  display: block;
+}
+#found small {
+  color: var(--soft);
+  font-size: 14px;
+}
+#found span {
+  margin-top: 2px;
+  color: var(--soft);
+}
+mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pink) 38%, var(--paper));
+  color: var(--ink);
+}
+
+/* Fields for words, here and in the overviews */
+#search input,
+.filter input {
+  flex: 1;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--soft);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/1.2 var(--body);
+}
+
+/* Words with a meaning */
+.word {
+  border-bottom: 2px dotted var(--violet);
+  cursor: help;
+}
+#meaning {
+  position: absolute;
+  z-index: 10;
+  width: max-content;
+  max-width: min(340px, 100vw - 24px);
+  padding: 11px 15px;
+  border: 1.5px solid var(--violet);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px rgb(27 18 48 / 18%);
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+
+/* The overviews */
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-bottom: 40px;
+}
+.example {
+  position: relative;
+  margin-top: 26px;
+}
+.example .places {
+  align-items: end;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding-right: 100px;
+}
+.example pre {
+  position: static; /* so that the button to copy stands above the code, not on it */
+  margin-top: 0;
+}
+.example pre::before {
+  content: none;
+}
+.example .copy {
+  top: 0;
+  right: 0;
+  min-height: 44px;
+  opacity: 1;
+}
+.filter {
+  margin: 26px 0;
+}
+.filter [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filter label {
+  display: block;
+  max-width: 420px;
+  margin: 16px 0 10px;
+}
+.filter [role="status"] {
+  margin: 0;
+  color: var(--soft);
+}

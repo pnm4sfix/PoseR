@@ -1,4 +1,4 @@
-# Reproduce the paper
+# Test the published decoders
 
 This guide is for people who want to check the published decoders themselves. At the end you have the accuracy of a decoder on
 its published test set, and a table that shows which behaviours it confuses.
@@ -70,7 +70,7 @@ python score.py
 
 After some messages it prints:
 
-```
+```text
 177 clips, accuracy 0.904
               precision    recall  f1-score   support
 
@@ -87,10 +87,8 @@ weighted avg      0.916     0.904     0.906       177
  [ 13   0 102]]
 ```
 
-- **accuracy** is the share of clips that the decoder got right.
-- **precision** is the share of the clips called "left" that really are "left". **recall** is the share of the real "left" clips that
-  were found. **f1-score** combines the two.
-- **support** is the number of clips.
+- [What the numbers mean](check-a-decoder.md#what-the-numbers-mean) explains the columns and the accuracy. Here they count clips, not
+  bouts.
 - The last table counts the clips. Each row is a real behaviour, each column is the answer of the decoder. Here 13 clips of
   "right" were called "forward".
 
@@ -98,14 +96,14 @@ The answers for all clips are saved in `predictions.npy`.
 
 ## Score another decoder
 
-Change the four lines that begin with a name in capital letters. These two decoders were scored with this script and PoseR 0.0.1b8.dev:
+Change the four lines that begin with a name in capital letters. These two decoders can be scored with this script:
 
-| Test set | `DECODER` | Folder in `CLIPS` and `LABELS` | `BEHAVIOURS` | Clips | Accuracy |
-|-|-|-|-|-|-|
-| Zebrafish larvae | `zeblr.ckpt` | `ZebLR` | `forward`, `left`, `right` | 177 | 0.904 |
-| Mice in an open field | `oftfull.ckpt` | `OFT/full` | `supported`, `unsupported`, `grooming` | 255 | 0.839 |
+| Test set | `DECODER` | Folder in `CLIPS` and `LABELS` | `BEHAVIOURS` |
+|-|-|-|-|
+| Zebrafish larvae | `zeblr.ckpt` | `ZebLR` | `forward`, `left`, `right` |
+| Mice in an open field | `oftfull.ckpt` | `OFT/full` | `supported`, `unsupported`, `grooming` |
 
-The mouse test set has only 7 clips of grooming, so the numbers for grooming say little.
+Compare your scores with those in [How well does PoseR work?](../explanation/results.md#behaviours)
 
 ## Good to know
 

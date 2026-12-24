@@ -56,18 +56,11 @@ other 21 the person named no behaviour, so they have no label here either.
 
 ## What is saved
 
-Each recording gives three files. They go to `training` in
-[PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved), unless you choose another folder:
+Each recording gives three files: `<name>_pose.npy`, `<name>_labels.npy` and `<name>_schema.json`. They go to `training` in
+[PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved), unless you choose another folder. Keep the
+three files together. [Training data](../reference/file-formats.md#training-data) says what is in them.
 
-| File | What is in it |
-|-|-|
-| `<name>_pose.npy` | The body points of the whole recording |
-| `<name>_labels.npy` | One number per frame: the label. 0 is a frame outside every bout or in a bout labelled `other`, -1 a frame in a bout without a label |
-| `<name>_schema.json` | The names of the behaviours |
-
-Keep the three files together. Training does not use the frames with -1. If you labelled bouts of several animals, each
-animal gets its own files, `<name>_<animal>_pose.npy` and so on. An animal without a labelled bout is left out.
-[Files that PoseR reads and writes](../reference/file-formats.md) describes them in detail.
+If you labelled bouts of several animals, each animal gets its own files. An animal without a labelled bout is left out.
 
 ## Let a decoder label first
 
@@ -116,7 +109,7 @@ for b in bouts:
 
 # 4. Save a session with the labelled bouts
 session = SessionManager()
-session.behaviour_labels = {0: "other", 1: "swim", 2: "freeze"}   # the behaviours of the weak decoder
+session.behaviour_labels = {0: "other", 1: "swim", 2: "freeze"}  # of the weak decoder
 entry = session.add(Path("new_fish.h5").resolve(), Path("new_fish.mp4").resolve())
 entry.bouts = bouts
 session.save("new_fish_session.json")
@@ -130,8 +123,8 @@ Then open the session in napari: click **Load Session** in the **Data** panel an
 - You can also press the number of a behaviour instead of its button. This works after a click in the panel. After a click on
   the play button or in the video, napari takes the keys: click the same bout once more, then press the number. Behaviours
   from 10 on have only a button.
-- napari plays 10 frames per second. Click the play button with the right mouse button, type another number beside
-  **frames per second** and press Enter. In the film it is 50.
+- Does the video play too slowly? [Change the speed](extract-bouts.md#let-poser-find-the-bouts). In the film it is 50 frames per
+  second.
 - A new behaviour gets the highest number in use plus one. Removing a behaviour does not change the numbers of the others.
 - Use the same names in all recordings. Training matches behaviours by name.
 - The **Ethogram** panel draws your labels along the recording, in the row **Annotations**.

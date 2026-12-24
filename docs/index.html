@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PoseR</title>
+    <meta
+      name="description"
+      content="PoseR learns behaviours from examples that you label, and finds them in your videos. A plugin for napari, with guides, films and figures to try out."
+    />
+    <!-- What a chat or a social network shows of a link. It needs whole addresses. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PoseR: see what your animals do" />
+    <meta
+      property="og:description"
+      content="You label examples of a behaviour, and PoseR finds it in your other videos. A plugin for napari."
+    />
+    <meta property="og:url" content="https://pnm4sfix.github.io/PoseR/" />
+    <meta
+      property="og:image"
+      content="https://pnm4sfix.github.io/PoseR/assets/ui/step-8-identity.png"
+    />
+    <meta
+      property="og:image:alt"
+      content="Eight calves with coloured outlines and their names"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The chosen colours, before anything is painted. Some browsers forbid to remember. -->
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem("theme") ?? "";
+      } catch {}
+    </script>
+    <link rel="icon" href="site/icon.png" />
+    <link rel="stylesheet" href="site/style.css" />
+    <link rel="stylesheet" href="site/films.css" />
+    <link rel="stylesheet" href="site/results.css" />
+    <link rel="stylesheet" href="site/search.css" />
+    <link rel="stylesheet" href="site/recording.css" />
+    <link rel="stylesheet" href="site/animals.css" />
+    <link rel="stylesheet" href="site/start.css" />
+    <link rel="stylesheet" href="site/way.css" />
+    <link rel="stylesheet" href="site/settings.css" />
+    <!-- Reads the Markdown files. -->
+    <script defer src="site/vendor/marked.min.js"></script>
+    <!-- Colours the code. -->
+    <script defer src="site/vendor/highlight.min.js"></script>
+    <script type="module" src="site/main.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#page">Skip the menu</a>
+    <header>
+      <button id="menu-button" aria-expanded="false" aria-controls="menu">Menu</button>
+      <a class="name" href="#index"><img src="site/icon.png" alt="" />PoseR</a>
+      <button id="search-button">
+        <span>Search<span> all pages</span></span> <kbd>/</kbd>
+      </button>
+      <button id="theme-button" aria-label="Change between light and dark"></button>
+      <a href="https://github.com/pnm4sfix/PoseR">GitHub</a>
+    </header>
+    <nav id="menu" aria-label="Pages"></nav>
+    <main id="page" tabindex="-1">
+      <p>Loading the pages…</p>
+      <p class="late">
+        Nothing comes? Read the
+        <a href="https://github.com/pnm4sfix/PoseR/blob/main/docs/index.md"
+          >same pages on GitHub</a
+        >.
+      </p>
+    </main>
+    <aside id="contents" aria-label="On this page"></aside>
+    <script>
+      // From a folder, a browser does not even load main.js.
+      if (location.protocol === "file:") {
+        document.getElementById("page").innerHTML =
+          "<p>A browser does not load the pages from a folder. Open a terminal in <code>docs</code>, type <code>python -m http.server</code> and go to <a href='http://localhost:8000'>localhost:8000</a>.</p>";
+      }
+    </script>
+  </body>
+</html>

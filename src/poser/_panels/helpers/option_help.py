@@ -30,8 +30,9 @@ OPTION_HELP = {
         "there is one animal, because identity never has to be carried "
         "forward.\n\n"
         "track links detections between consecutive frames so each animal "
-        "keeps a stable identity. Needed for multiple animals; slower, and it "
-        "must run frames in order.\n\n"
+        "keeps its name from frame to frame. An animal that was lost for a "
+        "while can come back under a new name. Needed for multiple animals; "
+        "slower, and it must run frames in order.\n\n"
         "Example: one fish -> predict. Two fish you need to tell apart -> "
         "track.",
     ),

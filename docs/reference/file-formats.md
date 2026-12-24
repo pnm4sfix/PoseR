@@ -23,7 +23,7 @@ Python opens `.npy` and `.h5` files. A spreadsheet program opens `.csv` files.
 | Training data | `*_pose.npy` with its `*_labels.npy`, `*_classification.h5`, `classification_frames.h5` | **Train** panel, `poser train`, Python; `*_pose.npy` also in `poser predict-npy` |
 | Labels and predictions | `*_labels.npy`, `*_predictions.npy` | **Ethogram** and **Metrics** panels |
 | Session | `.json`, see [below](#sessions) | **Data** panel, **Load Session** |
-| Masks, the outlines of animals | Images with numbers in their names, `.png` or `.tif`, one `.tif` that holds all images, or one `.npz` file per animal, see [below](#named-animals) | **Identity** panel |
+| Masks, the outlines of animals | `.png`, `.tif` or `.npz`, see [below](#named-animals) | **Identity** panel |
 | Settings | `decoder_config.yml`, see [Configuration](configuration.md) | **Train** panel, `poser train`, `poser batch`, Python |
 | Skeleton | `.yaml`, see [Skeletons](skeletons.md) | Next to `decoder_config.yml` |
 
@@ -32,8 +32,7 @@ they read every file with `poser_coords` in its name or folder as a PoseR file. 
 from DeepLabCut files, or `individual1` if there are none. The animals of a SLEAP file are called `ind1`, `ind2` and so
 on.
 
-The array in a zarr video has one of these shapes: (frames, height, width), (frames, height, width, colours) or
-(frames, cameras, height, width, colours).
+The array in a zarr video has one of [three shapes](../guides/load-data.md#recordings-with-several-cameras).
 
 ## Where generated files are saved
 
@@ -144,16 +143,15 @@ the columns `number`, `classification`, `n_nodes`, `start` and `stop`.
 The **Metrics** panel saves the confusion matrix, which shows how often each behaviour was taken for another one, as a
 picture `<name>.png`, and two tables:
 
-- `<name>_metrics.csv` with one row per behaviour. `precision` is the share of right ones among the bouts that the decoder
-  gave this behaviour. `recall` is the share of its bouts that the decoder found. `f1` joins the two in one number.
-  `support` is the number of its bouts in the hand labels. The last two rows hold, in the column `f1`, the accuracy (the
-  share of right bouts) and the balanced accuracy (the average recall of all behaviours).
-- `<name>_matrix.csv` with one row per true behaviour and one column per predicted behaviour.
+- `<name>_metrics.csv` with one row per behaviour and the columns `precision`, `recall`, `f1` and `support`. The last two rows hold,
+  in the column `f1`, the accuracy and the balanced accuracy. [Check a decoder](../guides/check-a-decoder.md#what-the-numbers-mean)
+  explains all of them.
+- `<name>_matrix.csv` with one row per true behaviour and one column per predicted behaviour. It holds numbers of bouts, also if
+  the picture shows percent.
 
 ## Sessions
 
-`session.json` is a text file. It does not hold the poses or the videos, only where they are. If you move them, PoseR
-does not find them any more.
+`session.json` is a text file. [Save your work](../guides/load-data.md#save-your-work) says what it keeps and what it does not.
 
 | Key | Content |
 |-|-|
@@ -174,16 +172,12 @@ table has one row per outline:
 |-|-|
 | `frame` | The frame of the video |
 | `animal` | The name, or nothing if the outline has no name |
-| `confidence` | From 0 to 1, and 1 for a name that you gave. A higher number means a surer name, but it is not the chance that the name is correct |
+| `confidence` | The number beside the name in the panel, from 0 to 1 ([what it means](../explanation/identity.md#what-the-number-beside-a-name-means)). It is 1 for a name that you gave |
 | `head_confidence` | From 0.5 to 1: how clear it is which end is the head |
 | `head_x`, `head_y`, `centre_x`, `centre_y`, `tail_x`, `tail_y` | The place in pixels of the video |
 
-The panel reads **masks** from PNG or TIFF images. Every mask image is a file of its own, and PoseR sorts them by their names, or one
-TIFF file holds all of them. In an image, every animal has its own number, and the background is 0. Images in which every animal has its
-own colour on black work, too. Save them without smooth edges, and never as JPEG: every shade would count as another animal, so PoseR
-refuses such images. The first image belongs to the first frame of the video, and the others follow at equal distances until the end.
-
-It also reads `.npz` files with these arrays, for one animal each:
+The panel reads **masks** from images ([how they must look](../guides/name-animals.md#what-you-need)) or from `.npz` files with
+these arrays, for one animal each:
 
 | Array | Content |
 |-|-|
@@ -196,8 +190,8 @@ It also reads `.npz` files with these arrays, for one animal each:
 
 The folder of a training holds:
 
-- `checkpoints/best-epoch=….ckpt`, up to three decoders with the lowest loss, which is the error that training makes
-  smaller. An epoch is one round of training. The number in the name counts from 0.
+- `checkpoints/best-epoch=….ckpt`, up to three decoders with the lowest `val_loss`, the error on the clips that were kept for
+  checking. It is the number at the end of the name. An epoch is one round of training, and the epoch in the name counts from 0.
 - `checkpoints/last.ckpt`, a copy of the newest of these. It is not always from the last epoch.
 - A log with the numbers of every epoch: `lightning_logs/version_0/metrics.csv`, or files for TensorBoard in `version_0`
   if TensorBoard is installed.

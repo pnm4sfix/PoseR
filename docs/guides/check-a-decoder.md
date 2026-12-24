@@ -74,13 +74,9 @@ In the picture, the lowest row holds the 56 bouts that a person called `right`. 
 
 ## Export
 
-**Export PNG + CSV…** asks for one name and saves three files. They go to `metrics` in
-[PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved), unless you choose another
-folder:
-
-- `<name>.png`: the confusion matrix as you see it
-- `<name>_metrics.csv`: the scores
-- `<name>_matrix.csv`: the confusion matrix as numbers of bouts
+**Export PNG + CSV…** asks for one name and saves the confusion matrix as a picture and all numbers in two tables
+([what is in them](../reference/file-formats.md#scores)). They go to `metrics` in
+[PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved), unless you choose another folder.
 
 ## In Python
 
@@ -90,7 +86,11 @@ from pathlib import Path
 import numpy as np
 import torch
 from poser import PoseR
-from poser.core.scoring import class_names_from_checkpoint, read_labelled_frames, score_bouts
+from poser.core.scoring import (
+    class_names_from_checkpoint,
+    read_labelled_frames,
+    score_bouts,
+)
 
 # The labels that you gave. The names come from fish01_schema.json beside it
 bouts = read_labelled_frames(Path("fish01_labels.npy"))

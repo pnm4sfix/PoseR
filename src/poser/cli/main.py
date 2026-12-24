@@ -5,17 +5,8 @@ Typer-based command-line interface for PoseR.
 
 Entry-point:  ``poser``  (declared in ``setup.cfg``)
 
-Commands
---------
-``poser train``           - train a behaviour decoder from labelled pose data
-``poser predict``         - run behaviour inference on a pose file
-``poser batch``           - run pose estimation + behaviour decoding on many files
-``poser finetune``        - fine-tune a YOLO pose model on exported frames
-``poser install-torch``   - auto-detect CUDA and install matching PyTorch build
-``poser skeleton list``   - list built-in skeleton definitions
-``poser skeleton info``   - show details of a skeleton
-``poser model list``      - list registered / discovered model architectures
-``poser init``            - scaffold a new PoseR project directory
+``poser --help`` lists the commands. docs/reference/cli.md is made from their
+help texts.
 """
 from __future__ import annotations
 
@@ -290,7 +281,7 @@ def predict_npy(
     ),
     batch_size: int = typer.Option(64, "--batch", "-b", help="Inference batch size."),
     device: str = typer.Option(
-        "auto", "--device", "-d", help="'auto', 'cpu', or 'cuda'."
+        "auto", "--device", "-d", help="'auto', 'cpu', 'cuda' or 'mps'."
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
@@ -298,8 +289,8 @@ def predict_npy(
 
     Loads the model architecture and hyperparameters directly from the
     checkpoint (no extra config needed).  Produces a .npy array of
-    per-frame predicted class indices and a .csv with frame, label columns,
-    for each animal in the file.
+    per-frame predicted class indices and a .csv with the columns frame and
+    predicted_label, for each animal in the file.
     """
     _setup_logging(verbose)
 
@@ -369,7 +360,9 @@ def predict_npy(
 
 @app.command()
 def batch(
-    pose_files: List[Path] = typer.Argument(..., help="Pose files to process."),
+    pose_files: List[Path] = typer.Argument(
+        ..., help="Pose files, or videos with --mode pose_estimation."
+    ),
     mode: str = typer.Option("behaviour", "--mode", "-m",
                              help="'behaviour' or 'pose_estimation'."),
     checkpoint: Optional[Path] = typer.Option(None, "--checkpoint", "-w"),
@@ -387,7 +380,7 @@ def batch(
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
 ) -> None:
-    """Batch process multiple pose files."""
+    """Decode many pose files, or find the poses in many videos."""
     _setup_logging(verbose)
 
     from poser.core.batch import BatchJob

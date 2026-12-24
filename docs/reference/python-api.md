@@ -164,6 +164,8 @@ p = PoseR(config=config)
 
 ## Prepare a session for napari
 
+Run this in the folder of your files. The session holds only where they are, and there is no message if one of them is missing.
+
 ```python
 from pathlib import Path
 

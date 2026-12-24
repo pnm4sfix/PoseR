@@ -100,32 +100,17 @@ This labels every animal in the file. All options are in the [list of commands](
 
 ## In Python
 
-```python
-from collections import Counter
-from poser import PoseR
-
-predictions = PoseR().predict("new_recording.h5", checkpoint="my_decoder.ckpt")
-
-print(predictions[0])                  # the number of the behaviour in the first frame
-print(Counter(predictions.values()))   # how many frames each behaviour has
-```
-
-`predictions` holds one number for every frame of the first animal. `individual="name"` takes another animal.
+[Label every frame](../reference/python-api.md#label-every-frame) shows a short script.
 
 ## Where the results are
 
 The files are in `predictions` in [PoseR's data folder](../reference/file-formats.md#where-generated-files-are-saved),
-unless you choose another place. `<name>` is the name of the pose file. `poser predict-npy` leaves out `_pose` at its end.
+unless you choose another place. The panel and `poser predict-npy` save `<name>_predictions.npy` and the same as a table,
+`<name>_predictions.csv`. `poser predict` saves `<name>.predictions.json`. `<name>` is the name of the pose file, and
+`poser predict-npy` leaves out `_pose` at its end.
 
-| Made by | File | What is in it |
-|-|-|-|
-| **Inference** panel, `poser predict-npy` | `<name>_predictions.npy` | One number per frame |
-| | `<name>_predictions.csv` | The same as a table: `frame`, `predicted_label` |
-| `poser predict` | `<name>.predictions.json` | The same as pairs of frame and number |
-
-For a file with several animals, the panel and `poser predict-npy` save the files of each animal on its own,
-`<name>_<animal>_predictions.npy` and `.csv`. The first frame is 0. The numbers are those that the behaviours had in
-the training of the decoder.
+[Predictions](../reference/file-formats.md#predictions) says what is in these files. The numbers are those that the behaviours had
+in the training of the decoder.
 
 ## Good to know
 

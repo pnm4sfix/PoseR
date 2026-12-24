@@ -95,6 +95,36 @@ model](../guides/add-a-model.md) shows the class, and how to do it in a package 
 
 The tests are in `tests/`, in folders with the same names as in `src/poser`. `tests/e2e/` uses PoseR as a person does.
 
+## How these pages are made
+
+The docs are Markdown files, and GitHub shows them as they are. `docs/index.html` makes one interactive page of the same files.
+It reads them while it runs, so nothing is written twice, and nothing has to be built first. To see it on your computer, start
+a small web server and open <http://localhost:8000>:
+
+```bash
+cd docs
+python -m http.server
+```
+
+| Part | What it does |
+|-|-|
+| `site/main.js` | Shows one page at a time and starts everything else |
+| `site/pages.js`, `site/markdown.js` | Find the pages, and turn their Markdown into what the browser shows |
+| `site/films.js`, `site/pictures.js` | Let a reader stop a GIF, and enlarge a picture |
+| `site/search.js`, `site/words.js` | Search all pages, and explain the words from the table in `index.md` |
+| `site/figures/` | What readers can try out: one file for each figure |
+| `site/data/` | What the figures show. `make_recording.py` writes the part about the test recording |
+
+**A page.** Write the Markdown file into one of the folders that are there, and link to it from `index.md`. The menu is made of
+these links. A new folder needs a name in `GROUPS` in `site/pages.js`.
+
+**A figure.** Write `site/figures/<name>.js` with a function `draw(box, signal)` that fills the box, and put
+`<!-- figure: <name> -->` on a line of its own into the Markdown. GitHub does not show this comment, so the text around it has
+to make sense without the figure. Numbers belong into a table below the comment, where the figure can read them.
+
+`make_reference.py` writes the pages about commands and settings from the code. `tests/test_docs_site.py` checks that pages,
+figures and data fit together.
+
 ## Older code
 
 `_widget.py`, `_loader.py`, `animation.py` and `models/c3d.py` are from the first version of PoseR. The window in

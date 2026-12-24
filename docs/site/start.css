@@ -1,0 +1,122 @@
+/* The start page begins with a dark band over the full width of the window. */
+#start {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 76px);
+  padding: 34px 26px 38px;
+  background: var(--night);
+  /* The body ends at 1440 pixels. This paints on, and adds nothing to scroll to. */
+  box-shadow: 0 0 0 100vmax var(--night);
+  clip-path: inset(0 -100vmax);
+  overflow: clip;
+}
+#start > * {
+  color-scheme: dark;
+  color: var(--ink);
+}
+/* The name stands in the header, right above. Only screen readers need it twice. */
+#start h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* The text stands beside the picture of the film, not beside the small words below it. */
+#start .text {
+  margin-bottom: 110px;
+}
+#start .text p {
+  max-width: 34em;
+  margin-bottom: 0;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+#start .text h1 + p {
+  max-width: none;
+  margin-bottom: 22px;
+  color: var(--ink);
+  font: 700 clamp(32px, 3.9vw, 56px) / 1.12 var(--title);
+  text-wrap: balance;
+}
+/* The two links lead a new reader on, so they are buttons. */
+#start .text ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 32px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+#start .text li {
+  margin: 0;
+}
+#start .text li a {
+  display: block;
+  padding: 0 24px;
+  border: 1.5px solid var(--violet);
+  border-radius: 10px;
+  font-weight: 600;
+  line-height: 49px;
+  text-decoration: none;
+}
+#start .text li:first-child a,
+#start .text li a:hover {
+  background: var(--violet);
+  color: #1b1230;
+}
+#start .text li:first-child a:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+/* The whole film fits into the window, with its buttons and its caption below it. */
+#start .tour {
+  width: 100%;
+  max-width: max(380px, 100vh - 250px);
+  justify-self: end;
+}
+#start figure {
+  margin: 0;
+}
+#start figure img {
+  width: 100%;
+  box-shadow: 0 0 0 1px var(--line);
+}
+/* The shape of the film, so that the text beside it keeps its place until its size is known. */
+#start :is(canvas, img):not([width]) {
+  aspect-ratio: 1000 / 892;
+}
+#start :is(figcaption, .tour > p) {
+  max-width: none;
+  margin: 8px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+@media (max-width: 700px) {
+  #start {
+    display: block;
+    padding: 30px 18px 32px;
+  }
+  #start .text {
+    margin-bottom: 28px;
+  }
+  #start .tour {
+    max-width: none;
+  }
+}
+/* On a phone that lies on its side, the two buttons are in sight at once. */
+@media (max-height: 500px) {
+  #start {
+    align-items: start;
+    padding-top: 22px;
+  }
+}
+article > h2:first-child {
+  margin-top: 0;
+}

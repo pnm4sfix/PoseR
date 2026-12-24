@@ -6,22 +6,14 @@ to know what it looks at. You need no mathematics.
 ![A decoder labels every frame of a recording. Then a fish turns and swims on, and the Ethogram shows the labels of a person and of the decoder](../assets/demos/how-a-behaviour-is-recognised.gif)
 *A published decoder and the test recording of a zebrafish larva. The prediction took more than two minutes and is shortened. The fish is slowed down. PoseR 0.0.1b8.dev*
 
-A decoder never sees the video. It sees the body points: where each one is in every frame, and how sure the
-[pose model](../guides/find-poses.md) was about it. In the film:
+A decoder never sees the video. It sees the body points: where each one is in every frame, and how sure the [pose
+model](../guides/find-poses.md) was about it. The one in the film knows three behaviours: `forward`, `left` and `right`. It gives
+every frame one of these labels.
 
-1. The video is hidden. The decoder gets only what is left: the body points.
-2. The decoder is loaded. It knows three behaviours: `forward`, `left` and `right`.
-3. It gives every frame of the recording one of these three labels.
-4. The video is back. The **Ethogram** shows the whole recording as two rows: the labels of a person above, those of the
-   decoder below.
-5. The fish turns to the right, and both say so. The last line of the **Ethogram** belongs to the frame that you see: `Ann` is
-   short for annotation, the label that the person gave, and `Pred` for prediction, the label of the decoder.
-6. The fish rests. In the upper row, everything outside a [bout](bout-detection.md) is `other`. The decoder does not know this
-   word, so it still has to choose one of its three labels.
-7. The fish swims on. Both say `forward`.
-
-The two rows have their own colours: red is `other` above and `forward` below. So compare the names, not the colours. Grey is a
-bout without a label: the person labelled 61 of the 83 bouts that PoseR finds in this recording.
+The last line of the **Ethogram** belongs to the frame that you see: `Ann` is short for annotation, the label that the person
+gave, and `Pred` for prediction, the label of the decoder. In the row of the person, everything outside a
+[bout](bout-detection.md) is `other`. The decoder does not know this word, so it has to choose one of its three labels also while
+the fish rests. Compare the names in the two rows, [not the colours](../guides/predict-behaviours.md#what-the-colours-mean).
 
 <details>
 <summary>How the film was made</summary>
@@ -57,8 +49,10 @@ together, the labels of the bouts stay the same. In a mirrored copy, 51 of the 5
 turns to the left.
 
 A label begins before the movement and ends after it, because the clips around these frames hold the movement too. In the film,
-the fish turns for about 80 frames, but the decoder says `right` for 246. That is why it still says `right` in step 6, when the
-fish already rests.
+the fish turns for about 80 frames, but the decoder says `right` for 246. That is why it still says `right` in step 6 of the film,
+when the fish already rests.
+
+<!-- figure: behaviours -->
 
 ## A network that knows the body
 
@@ -68,7 +62,7 @@ This command shows what the network of a decoder takes in and gives out:
 poser model inspect zeblr.ckpt
 ```
 
-```
+```text
 ┏━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Property         ┃ Value                                                     ┃
 ┡━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -98,17 +92,16 @@ The connections come from the skeleton that you name in the config
 ([the settings that matter most](../guides/train-a-model.md#the-settings-that-matter-most)). Without one, PoseR connects every
 body point with every other one and does not turn the clips.
 
-For six built-in skeletons, this version connects other points than their list says. The skeleton of the decoder in the film is
-one of them. A decoder learns with these connections, so it works with them. The page about
-[skeletons](../reference/skeletons.md#built-in-skeletons) names all six.
+For some built-in skeletons, also that of the decoder in the film, this version connects other points than their list says. The
+page about [skeletons](../reference/skeletons.md#built-in-skeletons) names them and says why their decoders still work.
 
 ## The answer
 
 The network gives every behaviour a score. The behaviour with the highest score becomes the label of the frame. The panels show
 only this label. They do not say how close the decision was.
 
-For a whole bout, the panels take the label that comes most often in its frames. Counted like this, the decoder in the film
-agrees with the person on all 5 swims forward and on 53 of 56 turns to the right. The person found no turn to the left. The
+For a whole bout, the panels take the label that comes most often in its frames. [Check a
+decoder](../guides/check-a-decoder.md#the-confusion-matrix) shows how often the decoder in the film then agrees with the person. The
 [command for many recordings](../guides/batch-processing.md) takes the label in the middle of the bout.
 
 ## How it learns
@@ -117,11 +110,11 @@ Before the training the network knows nothing and guesses. Then it sees clips fr
 the frames between them as "other", again and again. After every step it is corrected a little, so that its answers fit your
 labels better.
 
-- PoseR keeps one clip in five aside and tests the network on them. The decoders that do best there are saved. These clips often
+- PoseR keeps some clips aside and tests the network on them. The decoders that do best there are saved. These clips often
   come from the same bouts as the others, so this test is easy. To know how good a decoder is,
   [check it](../guides/check-a-decoder.md) on a recording that was not in the training.
-- Clips are changed at random: turned by up to 30 degrees, made smaller or up to three times larger, and every body point is
-  moved by up to 2 pixels. This makes it harder to learn single clips by heart.
+- Clips are changed at random: turned, made smaller or larger, and every body point is moved a little
+  ([how much](../reference/configuration.md#augmentation)). This makes it harder to learn single clips by heart.
 - Rare behaviours are shown as often as common ones.
 
 ## What this means for you

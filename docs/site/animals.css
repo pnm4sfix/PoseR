@@ -1,0 +1,491 @@
+/* The figures about the eight calves, on the page that explains how PoseR tells animals
+   apart. */
+.figure:where(
+  [data-name="pieces"],
+  [data-name="follow"],
+  [data-name="cutouts"],
+  [data-name="looks"],
+  [data-name="layers"],
+  [data-name="names"]
+) {
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cut-out,
+  .cut-out div {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* The pieces as bars. The panel is dark in both themes, because one calf is yellow. */
+[data-name="pieces"] {
+  .controls {
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .panel {
+    --row-height: 34px;
+    color-scheme: dark;
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 16px 18px 12px;
+    border-radius: 12px;
+    background: var(--ice);
+    color: var(--ink);
+  }
+  .names span {
+    display: block;
+    line-height: var(--row-height);
+  }
+  .bars {
+    position: relative;
+    height: calc(8 * var(--row-height));
+    overflow: hidden;
+    cursor: crosshair;
+    touch-action: pan-y;
+  }
+  .bars i {
+    position: absolute;
+    top: 4px;
+    left: calc(var(--start) / var(--length) * 100%);
+    width: calc((var(--end) - var(--start)) / var(--length) * 100%);
+    min-width: 2px;
+    height: calc(var(--row-height) - 8px);
+    border-right: 1px solid var(--ice);
+    border-radius: 3px;
+    background: var(--colour, color-mix(in srgb, var(--soft) 60%, var(--ice)));
+    translate: 0 calc(var(--row) * var(--row-height));
+  }
+  .bars .wrong {
+    background: repeating-linear-gradient(
+      45deg,
+      var(--colour) 0 4px,
+      var(--ice) 4px 7px
+    );
+  }
+  .bars .chosen {
+    z-index: 1;
+    outline: 2px solid var(--ink);
+  }
+  .axis {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    color: var(--soft);
+    font-size: 13px;
+  }
+}
+
+/* Two calves that meet and part */
+[data-name="follow"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: center;
+
+  .picture {
+    aspect-ratio: 368 / 381;
+    overflow: hidden;
+    border-radius: 12px;
+  }
+  svg {
+    display: block;
+  }
+  polygon {
+    fill: none;
+    stroke: var(--pink);
+    stroke-width: 2.5;
+  }
+  circle {
+    fill: var(--pink);
+  }
+  text {
+    fill: var(--night);
+    font: 700 16px var(--body);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .new polygon {
+    stroke: #ffffff;
+    stroke-width: 4;
+  }
+  .new circle {
+    fill: #ffffff;
+  }
+  .bars {
+    position: relative;
+    height: 132px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--ice);
+  }
+  /* What comes after the present moment is not known yet. */
+  .bars::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 calc(var(--now) / var(--length) * 100%);
+    border-left: 2px solid var(--ink);
+    background: color-mix(in srgb, var(--ice) 82%, transparent);
+  }
+  .bars i {
+    position: absolute;
+    top: calc(var(--row) * 44px + 4px);
+    left: calc(var(--start) / var(--length) * 100%);
+    width: calc((var(--end) - var(--start)) / var(--length) * 100%);
+    height: 36px;
+    overflow: hidden;
+    border-right: 1px solid var(--paper);
+    border-radius: 4px;
+    background: var(--pink);
+    color: var(--night);
+    font-style: normal;
+    container-type: inline-size;
+  }
+  .bars b {
+    padding-left: 7px;
+    line-height: 36px;
+  }
+  .controls {
+    flex-wrap: nowrap;
+    margin-top: 10px;
+  }
+  .controls button {
+    flex: none;
+    width: 78px;
+  }
+}
+/* A narrow bar has no room for its number. The outline in the picture shows it. */
+@container (max-width: 24px) {
+  [data-name="follow"] .bars b {
+    display: none;
+  }
+}
+
+/* Eight calves that a slider turns and cuts out */
+[data-name="cutouts"] {
+  .controls {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 10px;
+  }
+  .controls input {
+    flex: 1;
+  }
+  .controls span {
+    max-width: 42%;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .picture {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--night);
+  }
+  .cut-out {
+    filter: grayscale(var(--share));
+    rotate: calc(var(--share) * var(--turn));
+    scale: calc(1 + var(--share) * 0.25);
+  }
+  .surroundings {
+    opacity: calc(1 - var(--share));
+  }
+  b {
+    display: block;
+    margin-top: 6px;
+  }
+}
+
+/* The rows of a grid have a gap already. */
+:is([data-name="follow"], [data-name="looks"]) > .title {
+  margin-bottom: 0;
+}
+[data-name="layers"] > .title {
+  margin-bottom: 8px;
+}
+
+/* The map of cut-outs */
+[data-name="looks"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 14px 24px;
+  align-items: start;
+
+  .controls {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+  canvas {
+    color-scheme: dark;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 0.86;
+    border-radius: 12px;
+    background: var(--ice);
+    color: var(--ink);
+    cursor: crosshair;
+    touch-action: manipulation;
+  }
+  p {
+    margin: 0;
+  }
+  strong {
+    font: 700 34px/1.2 var(--title);
+  }
+  h3 {
+    margin: 14px 0 6px;
+    font: 700 15px/1.4 var(--body);
+  }
+  .thumbs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .thumbs button {
+    padding: 0;
+    border: none;
+    background: none;
+    font-weight: 400;
+    font-size: 14px;
+    text-align: left;
+  }
+  .thumbs span {
+    font-size: 14px;
+  }
+  .thumb {
+    aspect-ratio: 72 / 40;
+    border: 3px solid var(--soft);
+    border-radius: 8px;
+    background-origin: border-box;
+  }
+}
+
+/* What the layers make of three pictures */
+[data-name="layers"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.6fr);
+  gap: 6px 10px;
+  align-items: end;
+
+  > b:nth-of-type(5),
+  .print,
+  > input {
+    margin-left: 8px;
+  }
+  > label {
+    grid-column: 1 / 5;
+    align-self: center;
+    text-align: right;
+  }
+  > input {
+    grid-column: 5;
+    width: calc(100% - 8px);
+  }
+  p {
+    grid-column: 1 / -1;
+    margin: 10px 0 0;
+  }
+  .tile {
+    aspect-ratio: 220 / 124;
+    border-radius: 6px;
+    image-rendering: pixelated;
+  }
+  .print {
+    display: flex;
+    align-items: flex-end;
+    align-self: stretch;
+    border-bottom: 1.5px solid var(--soft);
+    touch-action: pan-y;
+  }
+  .print i {
+    flex: 1;
+    margin-right: 0.5px;
+    background: color-mix(in srgb, var(--soft) 75%, var(--paper));
+  }
+  .print .chosen {
+    min-height: 3px;
+    background: var(--violet);
+    outline: 1.5px solid var(--violet);
+  }
+}
+
+/* The table of chances */
+[data-name="names"] {
+  table {
+    width: 100%;
+    margin-top: 14px;
+    border-collapse: separate;
+    border-spacing: 3px;
+    font-size: 15px;
+    table-layout: fixed;
+  }
+  th,
+  td {
+    padding: 2px;
+    border: none;
+    text-align: center;
+    vertical-align: middle;
+  }
+  tr > :first-child {
+    width: 88px;
+    text-align: left;
+  }
+  thead th {
+    vertical-align: bottom;
+  }
+  tbody td {
+    border: 3px solid transparent;
+    border-radius: 8px;
+    background: color-mix(
+      in srgb,
+      var(--colour) calc(4% + var(--chance) * 34%),
+      var(--paper)
+    );
+  }
+  tbody .chosen {
+    border-color: var(--ink);
+    font-weight: 700;
+  }
+  tbody th div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .picture {
+    position: relative;
+    flex: none;
+    width: 54px;
+    height: 54px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--night);
+  }
+  .cut-out {
+    scale: 1.5;
+    filter: brightness(1.45);
+  }
+  .surroundings {
+    opacity: 0.3; /* the neighbours stay dark */
+  }
+  tfoot .impossible {
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--violet) 20%, var(--paper));
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 620px) {
+  :is([data-name="pieces"], [data-name="looks"]) .controls button {
+    padding: 0 9px;
+  }
+  [data-name="pieces"] .panel {
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 4px 6px;
+    padding: 12px;
+    font-size: 14px;
+  }
+  [data-name="follow"],
+  [data-name="looks"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The result of the training stands right below its buttons, above the map. */
+  [data-name="looks"] {
+    .side {
+      display: contents;
+    }
+    canvas,
+    h4,
+    .thumbs {
+      order: 1;
+    }
+    h4 {
+      margin: 0;
+    }
+    .thumbs {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  [data-name="cutouts"] {
+    .controls {
+      position: sticky; /* the last calves are far below the slider */
+      top: var(--top);
+      z-index: 1;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 14px;
+      padding-top: 6px;
+      background: var(--paper);
+    }
+    .controls input {
+      flex: 1 0 100%;
+      order: 1;
+    }
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  [data-name="layers"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+
+    > b {
+      font-size: 13px;
+    }
+    > b:nth-of-type(5) {
+      grid-column: 1 / -1;
+      margin-left: 0;
+    }
+    > label,
+    .print,
+    > input {
+      grid-column: 1 / -1;
+      width: 100%;
+      margin-left: 0;
+      text-align: left;
+    }
+    .print {
+      height: 44px;
+    }
+  }
+  [data-name="names"] {
+    overflow-x: auto; /* with a large zoom, the numbers need more room than there is */
+
+    table {
+      min-width: 318px;
+      border-spacing: 1px;
+      font-size: 13px;
+    }
+    tr > :first-child {
+      width: 52px;
+    }
+    thead th:not(:first-child) span {
+      writing-mode: vertical-rl;
+      rotate: 180deg;
+    }
+    tbody td {
+      padding: 0;
+      border-width: 2px;
+    }
+    tbody th div {
+      gap: 4px;
+    }
+    .picture {
+      width: 36px;
+      height: 36px;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-name="pieces"] .bars i {
+    transition: translate 0.8s cubic-bezier(0.6, 0, 0.2, 1);
+  }
+}
